@@ -122,7 +122,17 @@ const who = p => PHONES.find(x=>x.id===p).name;
 function act(p, a, arg) {
   const u = p ? S.ui[p] : null;
   switch (a) {
-    case 'add': S.carts[p][arg] = (S.carts[p][arg]||0)+1; break;
+    case 'add': S.carts[p][arg] = (S.carts[p][arg]||0)+1;
+      { const lp = S.lastPick = { by:p, itemId:arg }; setTimeout(()=>{ if (S.lastPick===lp) { S.lastPick=null; render(); } }, 4000); } break;
+    case 'togglepicks': { const o = u.openPicks || (u.openPicks = {}); o[arg] = !o[arg]; break; }
+    case 'copycart': {
+      const [from, id] = arg.split(':'); const src = S.carts[from];
+      const ids = (id==='*' ? Object.keys(src) : [id]).filter(i=>!item(i).soldOut);
+      ids.forEach(i => S.carts[p][i] = (S.carts[p][i]||0) + src[i]);
+      u.screen = 'menu'; u.sheet = null; u.top = true;
+      u.toast = `Added ${ids.reduce((s,i)=>s+src[i],0)} item(s) from ${who(from)}’s picks to your Cart. Change them or send.`;
+      setTimeout(()=>{ if (u.toast?.startsWith('Added')) { u.toast=null; render(); } }, 3000);
+      break; }
     case 'dec': if (--S.carts[p][arg] <= 0) delete S.carts[p][arg]; break;
     case 'cat': u.cat = arg; if (variant()!=='A') { const el = document.querySelector(`#ph-${p} [data-anchor="${arg}"]`); el?.scrollIntoView({block:'start'}); } break;
     case 'screen': u.screen = arg; u.sheet = null; u.top = true; break;
@@ -190,12 +200,21 @@ function roundCard(p, r, compact, copy) {
     ${r.status==='failed'?`<button class="btn small" style="margin-top:6px" data-a="retry" data-x="${r.id}">Retry sending</button>`:''}
   </div>`;
 }
+// Other Guests' Carts, visible live to the whole Table (not sent yet).
+function tablePicks(p, collapsible) {
+  const open = S.ui[p].openPicks || (S.ui[p].openPicks = {});
+  return PHONES.filter(x=>x.id!==p && cartCount(x.id)).map(x=> collapsible && !open[x.id]
+    ? `<button data-a="togglepicks" data-x="${x.id}" class="row" style="width:100%;justify-content:space-between;border:1px dashed var(--brand);background:#fffaf6;border-radius:10px;padding:8px 10px;margin:6px 0"><span>👀 <b>${x.name}</b> · ${cartCount(x.id)} item(s) picked</span><span class="muted">Show ▸</span></button>`
+    : `<div style="border:1px dashed var(--brand);background:#fffaf6;border-radius:10px;padding:10px;margin:8px 0">
+    <div class="row" style="justify-content:space-between"><b>${x.name}</b>${collapsible?`<button class="muted tiny" data-a="togglepicks" data-x="${x.id}">Hide ▾</button>`:'<span class="pill s-sending">Picking · not sent yet</span>'}</div>
+    ${Object.entries(S.carts[x.id]).map(([id,q])=>`<div class="row" style="justify-content:space-between;padding:2px 0"><span>${q}× ${L(p,item(id))}</span>${item(id).soldOut?'':`<button class="add" style="font-size:12px" data-a="copycart" data-x="${x.id}:${id}">+ Me too</button>`}</div>`).join('')}
+    <button class="btn small ghost" style="margin-top:6px;width:100%" data-a="copycart" data-x="${x.id}:*">Copy ${x.name}’s picks to my Cart</button></div>`).join('');
+}
 function cartSheet(p) {
   const rows = Object.entries(S.carts[p]).map(([id,q])=>`<div class="row" style="justify-content:space-between;padding:6px 0"><span>${L(p,item(id))}</span><span class="row">${tk(item(id).price*q)} ${qtyCtl(p,id)}</span></div>`).join('');
-  const others = PHONES.filter(x=>x.id!==p && cartCount(x.id));
-  return `<h3 style="margin:0 0 4px">Your Cart</h3><div class="tiny muted">Only you see this until you send it.</div>
+  return `<h3 style="margin:0 0 4px">Your Cart</h3><div class="tiny muted">Everyone at the Table sees your picks as you make them. Only you can change or send them.</div>
     ${rows || '<p class="muted">Empty.</p>'}
-    ${others.map(x=>`<div class="tiny muted" style="margin:6px 0">${x.name} is also picking ${cartCount(x.id)} item(s) — they send their own.</div>`).join('')}
+    ${tablePicks(p, true)}
     <div class="row" style="justify-content:space-between;margin:10px 0"><b>Round total</b><b>${tk(cartTotal(p))}</b></div>
     <button class="btn" data-a="submit" ${cartCount(p)?'':'disabled'}>Send Round to kitchen</button>
     <div class="tiny muted" style="margin-top:6px">After sending, you can add more but not change this Round.</div>
@@ -228,7 +247,7 @@ function VariantA(p) {
     body = `<div style="position:sticky;top:0;background:#fff;z-index:5;padding:8px 10px;border-bottom:1px solid var(--line);white-space:nowrap;overflow-x:auto">
       ${MENU.map(c=>`<button data-a="cat" data-x="${c.id}" class="pill" style="font-size:13px;padding:6px 12px;margin-right:4px;${u.cat===c.id?'background:var(--ink);color:#fff':'background:#f1f3f5'}">${L(p,c)}</button>`).join('')}</div>
       ${its.map(i=>`<div class="row" data-a="item" data-x="${i.id}" style="cursor:pointer;padding:10px 12px;border-bottom:1px solid var(--line);${i.soldOut?'opacity:.5':''}" >
-        ${pic(i,64)}<div style="flex:1"><b>${L(p,i)}</b>${i.video?' <span class="tiny muted">▶</span>':''} ${i.pop?'<span class="pill s-accepted">Popular</span>':''}<div class="tiny muted">${i.desc}</div><div class="tiny muted">Serves ${i.serves} · ${i.tags.join(' · ')}</div><b>${tk(i.price)}</b></div>${qtyCtl(p,i.id)}</div>`).join('')}`;
+        ${pic(i,64)}<div style="flex:1"><b>${L(p,i)}</b>${i.video?' <span class="tiny muted">▶</span>':''} ${i.pop?'<span class="pill s-accepted">Popular</span>':''}<div class="tiny muted">${i.desc}</div>${(()=>{ const by = PHONES.filter(x=>x.id!==p && S.carts[x.id][i.id]).map(x=>x.name); return by.length?`<div class="tiny" style="color:var(--brand)">👀 ${by.join(', ')} picked this</div>`:''; })()}<div class="tiny muted">Serves ${i.serves} · ${i.tags.join(' · ')}</div><b>${tk(i.price)}</b></div>${qtyCtl(p,i.id)}</div>`).join('')}`;
   } else if (u.screen==='item') {
     const i = item(u.detail), other = u.lang==='en' ? i.bn : i.en;
     const already = liveLines().filter(l=>l.itemId===i.id).reduce((a,l)=>a+l.qty,0);
@@ -253,10 +272,15 @@ function VariantA(p) {
         <div class="tiny muted" style="margin-top:12px;border:1px dashed var(--line);padding:8px;border-radius:8px">Placeholder: options such as size or spice level go here, once the Menu Item content ticket decides them.</div>
       </div>`;
   } else if (u.screen==='order') {
+    const mine = cartCount(p);
+    const picking = tablePicks(p) + (mine ? `<div class="row" style="justify-content:space-between;border:1px dashed var(--line);border-radius:10px;padding:10px;margin:8px 0"><span><b>You</b> · ${mine} item(s) picked</span><button class="btn small" data-a="sheet" data-x="cart">Review & send</button></div>` : '');
     body = `<div style="padding:12px"><h3 style="margin:0">Table 7 · our Order</h3><div class="tiny muted">Everyone at this Table sees the same list.</div>
+      ${picking ? `<h4 style="margin:12px 0 0">Picking now</h4>${picking}<h4 style="margin:12px 0 0">Sent to kitchen</h4>` : ''}
       ${S.order ? S.order.rounds.map(r=>roundCard(p,r,false,true)).join('') : '<p class="muted">Nothing sent yet.</p>'}</div>`;
   } else body = `<div style="padding:12px"><h3 style="margin:0 0 8px">Bill</h3>${billView(p)}</div>`;
   const n = cartCount(p);
+  const lp = S.lastPick;
+  const pickstrip = lp && lp.by!==p && u.screen!=='order' ? `<button data-a="screen" data-x="order" style="display:block;width:100%;text-align:left;background:#fffaf6;border-top:1px solid var(--line);padding:8px 12px;font-size:13px">👀 <b>${who(lp.by)}</b> just picked ${L(p,item(lp.itemId))} <span class="muted">· see Table picks →</span></button>` : '';
   const detailbar = u.screen==='item' ? (() => { const i=item(u.detail), q=S.carts[p][i.id]||0;
     return i.soldOut ? `<div style="padding:12px;text-align:center;border-top:1px solid var(--line)" class="muted">Sold out today</div>`
       : `<div class="row" style="padding:8px;border-top:1px solid var(--line)">${q?`<span class="qty" style="padding:10px"><button data-a="dec" data-x="${i.id}">−</button>${q}<button data-a="add" data-x="${i.id}">+</button></span><button class="btn" data-a="sheet" data-x="cart">Review Round · ${tk(cartTotal(p))}</button>`
@@ -264,7 +288,7 @@ function VariantA(p) {
   const cartbar = n && u.screen==='menu' ? `<button style="margin:8px;width:calc(100% - 16px)" class="btn" data-a="sheet" data-x="cart">${n} item(s) · ${tk(cartTotal(p))} — Review Round</button>` : '';
   const nav = [['menu','Menu'],['order','Order'+(S.order?` (${S.order.rounds.length})`:'')],['bill','Bill']].map(([k,t])=>`<button data-a="screen" data-x="${k}" style="flex:1;padding:12px 0;font-weight:600;${(u.screen===k||(k==='menu'&&u.screen==='item'))?'color:var(--brand);border-top:3px solid var(--brand)':'border-top:3px solid transparent'}">${t}</button>`).join('');
   return `<div class="row" style="padding:10px 12px;justify-content:space-between;border-bottom:1px solid var(--line)"><b>Spice Garden · Table 7</b>${langBtn(p)}</div>
-    <div class="scroll">${body}</div>${detailbar}${cartbar}<div class="row" style="border-top:1px solid var(--line)">${nav}</div>
+    <div class="scroll">${body}</div>${pickstrip}${detailbar}${cartbar}<div class="row" style="border-top:1px solid var(--line)">${nav}</div>
     ${u.sheet==='cart'?sheet(p,cartSheet(p)):''}${toast(p)}`;
 }
 
