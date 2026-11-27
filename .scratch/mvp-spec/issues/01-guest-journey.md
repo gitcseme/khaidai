@@ -33,3 +33,7 @@ Prototype: `prototype/guest-journey-prototype.html` on the branch `prototype/gue
 7. The Bill shows subtotal, service charge, VAT and a visible rounding-down line.
 
 **Copying picks ("me too"):** this works both on other Guests' unsent Carts (Picking now, or the folded lines in Cart review) and on sent Rounds. Each sent Round on the Order tab has "+ Me too" on every line and "Copy <Guest>'s picks to my Cart" for the whole Round. This works on your own earlier Rounds too. Copied items are added to the Guest's existing Cart, with Voided and sold-out items skipped. The Guest then lands back on the Menu to change the items or send them as their own new Round. The original Round is never touched. Copying from a Round is allowed only once the kitchen has received it, and not after the Bill is paid.
+
+## Comments
+
+- Amended by Staff workflow: **Served is dropped.** Round statuses are Sending → Waiting for kitchen → Cooking · ~N min → Ready, or Not sent → Retry. Ready is the last status. Rounds submitted by Staff are labelled "by Staff". After the Bill is paid, every phone shows the final Bill read-only ("Paid, thank you") until the Guest leaves the page.

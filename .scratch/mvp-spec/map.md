@@ -28,6 +28,7 @@ A build-ready spec for the Khaidai MVP: multi-tenant SaaS where Guests scan a Ta
 - [Guest devices and networks in Bangladesh](issues/08-guest-devices-bangladesh.md): Android/Chrome on 360 px budget phones over flaky 4G, no Wi-Fi assumed; tight page-weight budget, and Rounds must survive retries and dropped connections.
 - [Bill rules in Bangladesh](issues/04-bill-rules-bangladesh.md): VAT is set per Restaurant (5%, or 15% for 3-star+ hotels and bars, or none); service charge is taxed; amounts are kept in poisha; the layout follows Mushak-6.3, but the Khaidai Bill isn't the official VAT receipt, which comes from NBR-approved fiscal software.
 - [Guest journey](issues/01-guest-journey.md): bottom tabs Menu · Order · Bill; each Menu Item has a detail page with photos and a Restaurant-uploaded video that plays only on tap; every Cart is visible live to the whole Table, but each Guest sends their own Round; Guests can copy another Guest's picks ("me too") into their own Cart.
+- [Staff workflow](issues/02-staff-workflow.md): a web app with Kitchen, Cashier and Manager Roles and personal PIN accounts; Rounds arrive live with a repeating sound and are escalated if not Accepted in 3 minutes; Kitchen Accepts with a preset ETA and marks Ready (Served dropped); changes are only Void plus a new Round; Bills are paid by one or more cash or card Payments and get their gapless number when paid; Clear Table is Manager only.
 
 ## Not yet specified
 
@@ -36,6 +37,7 @@ A build-ready spec for the Khaidai MVP: multi-tenant SaaS where Guests scan a Ta
 - Subscription pricing for Restaurants. The spec may only need to know that it exists.
 - Privacy and data retention for Order history.
 - How Khaidai coexists with NBR's mandatory fiscal software (EFD/SDC/PKI POS): does Staff key Bills into it and record the challan number, should Khaidai seek NBR approval later, and which areas fall under the mandate? Raised by Bill rules in Bangladesh. It shapes Staff workflow and may pull part of the POS question back toward scope.
+- Kitchen ticket printers and routing Rounds to stations (bar vs kitchen). The MVP is screen-only with one kitchen queue, but many kitchens may want paper. Raised by Staff workflow.
 - How the finished MVP spec breaks into implementation slices. This is the hand-off step at the edge of the map.
 
 ## Out of scope
@@ -46,3 +48,4 @@ A build-ready spec for the Khaidai MVP: multi-tenant SaaS where Guests scan a Ta
 - Multi-branch chains. The MVP tenant is one location, but the model shouldn't rule chains out.
 - Takeaway and delivery orders.
 - Guest accounts and loyalty.
+- Merging Orders from two Tables, splitting an Order, and splitting a Bill per Guest. The MVP only moves an Order to a free Table and records several Payments against one Bill (Staff workflow).
