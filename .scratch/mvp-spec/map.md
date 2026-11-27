@@ -27,10 +27,11 @@ A build-ready spec for the Khaidai MVP: multi-tenant SaaS where Guests scan a Ta
 
 - [Guest devices and networks in Bangladesh](issues/08-guest-devices-bangladesh.md): Android/Chrome on 360 px budget phones over flaky 4G, no Wi-Fi assumed; tight page-weight budget, and Rounds must survive retries and dropped connections.
 - [Bill rules in Bangladesh](issues/04-bill-rules-bangladesh.md): VAT is set per Restaurant (5%, or 15% for 3-star+ hotels and bars, or none); service charge is taxed; amounts are kept in poisha; the layout follows Mushak-6.3, but the Khaidai Bill isn't the official VAT receipt, which comes from NBR-approved fiscal software.
+- [Guest journey](issues/01-guest-journey.md): bottom tabs Menu · Order · Bill; each Menu Item has a detail page with photos and a Restaurant-uploaded video that plays only on tap; every Cart is visible live to the whole Table, but each Guest sends their own Round; Guests can copy another Guest's picks ("me too") into their own Cart.
 
 ## Not yet specified
 
-- Guest notifications ("your Round is ready") and a "call Staff" button that replaces waving at a waiter.
+- Guest notifications when the app isn't open, and a "call Staff" button that replaces waving at a waiter. In-app notices for Round accepted, ready and Voided are settled by Guest journey.
 - Staff-side reporting beyond popularity, such as daily sales or Table turnover.
 - Subscription pricing for Restaurants. The spec may only need to know that it exists.
 - Privacy and data retention for Order history.

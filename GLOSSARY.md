@@ -47,7 +47,7 @@ One submission of Menu Items added to a Table's open Order, prepared and timed b
 _Avoid_: Order (for a single submission), batch, add-on
 
 **Cart**:
-The Menu Items a Guest has picked on their own phone but not yet submitted as a Round.
+The Menu Items a Guest has picked on their own phone but not yet submitted as a Round. The whole Table can see it as it changes, but only its Guest can change or send it.
 _Avoid_: Basket
 
 **Void**:
