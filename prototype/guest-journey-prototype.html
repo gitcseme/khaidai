@@ -1,0 +1,367 @@
+<!doctype html>
+<!--
+  PROTOTYPE — throwaway. Answers the "Guest journey" wayfinder ticket
+  (.scratch/mvp-spec/issues/01-guest-journey.md):
+  "What should the Guest experience look like, and how do several phones at one Table see the shared Order?"
+
+  Three structurally different variants, switchable via ?variant=A|B|C (bottom bar or ← → keys).
+  Two Guest phones (360 px wide) share one in-memory Order; the Staff panel simulates the restaurant side.
+  No persistence. Open the file in a browser.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Guest journey prototype</title>
+<style>
+  :root { --bg:#eef0f3; --ink:#1d2330; --mute:#6b7280; --line:#e3e5ea; --brand:#d9480f; --brand2:#fff1e8; --ok:#2b8a3e; --warn:#e67700; --bad:#c92a2a; }
+  * { box-sizing:border-box; }
+  body { margin:0; font:14px/1.35 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; background:var(--bg); color:var(--ink); }
+  header.top { padding:12px 16px; display:flex; flex-wrap:wrap; gap:12px; align-items:center; }
+  header.top h1 { font-size:16px; margin:0; }
+  header.top .q { color:var(--mute); font-size:12px; max-width:720px; }
+  .stage { display:flex; gap:20px; padding:0 16px 90px; align-items:flex-start; overflow-x:auto; }
+  .phonewrap { flex:none; }
+  .phonewrap .who { font-size:12px; color:var(--mute); margin:0 0 4px 4px; }
+  .phone { width:360px; height:720px; background:#fff; border:8px solid #111; border-radius:28px; overflow:hidden; position:relative; display:flex; flex-direction:column; }
+  .scroll { flex:1; overflow-y:auto; position:relative; }
+  button { font:inherit; cursor:pointer; border:0; background:none; color:inherit; }
+  .btn { background:var(--brand); color:#fff; border-radius:10px; padding:12px 14px; font-weight:600; width:100%; }
+  .btn.ghost { background:var(--brand2); color:var(--brand); }
+  .btn.small { width:auto; padding:6px 10px; font-size:13px; border-radius:8px; }
+  .btn[disabled] { opacity:.45; cursor:default; }
+  .add { background:var(--brand2); color:var(--brand); border-radius:8px; padding:5px 10px; font-weight:700; }
+  .qty { display:inline-flex; align-items:center; gap:8px; background:var(--brand); color:#fff; border-radius:8px; padding:3px 6px; font-weight:700; }
+  .qty button { color:#fff; width:20px; }
+  .pic { border-radius:10px; display:flex; align-items:center; justify-content:center; flex:none; }
+  .muted { color:var(--mute); }
+  .tiny { font-size:11px; }
+  .pill { display:inline-block; border-radius:99px; padding:2px 8px; font-size:11px; font-weight:600; }
+  .s-sending { background:#fff3bf; color:#8a6d00; } .s-failed { background:#ffe3e3; color:var(--bad); }
+  .s-received { background:#e7f5ff; color:#1864ab; } .s-accepted { background:#fff4e6; color:var(--warn); }
+  .s-ready { background:#ebfbee; color:var(--ok); } .s-served { background:#f1f3f5; color:#495057; }
+  .row { display:flex; gap:10px; align-items:center; }
+  .sheet-bg { position:absolute; inset:0; background:rgba(0,0,0,.35); display:flex; align-items:flex-end; z-index:20; }
+  .sheet { background:#fff; width:100%; max-height:85%; overflow:auto; border-radius:16px 16px 0 0; padding:16px; }
+  .void { text-decoration:line-through; color:var(--mute); }
+  .billline { display:flex; justify-content:space-between; padding:3px 0; }
+  .toast { position:absolute; left:12px; right:12px; top:12px; background:#1d2330; color:#fff; border-radius:10px; padding:10px 12px; z-index:30; font-size:13px; }
+  /* staff panel */
+  .staff { width:340px; flex:none; background:#fff; border-radius:12px; padding:12px; border:1px solid var(--line); }
+  .staff h2 { font-size:14px; margin:0 0 8px; }
+  .staff .rnd { border:1px solid var(--line); border-radius:8px; padding:8px; margin:6px 0; }
+  .staff label { font-size:12px; display:flex; gap:6px; align-items:center; margin:4px 0; }
+  .statebox { font:11px/1.3 ui-monospace, Consolas, monospace; background:#f8f9fa; border-radius:8px; padding:8px; white-space:pre-wrap; max-height:240px; overflow:auto; }
+  /* switcher */
+  .switcher { position:fixed; bottom:16px; left:50%; transform:translateX(-50%); background:#111; color:#fff; border-radius:99px; padding:6px 8px; display:flex; gap:6px; align-items:center; box-shadow:0 6px 20px rgba(0,0,0,.35); z-index:100; font-size:13px; }
+  .switcher button { color:#fff; padding:6px 12px; font-size:16px; }
+  @keyframes vid { from { width:0 } to { width:100% } }
+  .switcher .lbl { min-width:220px; text-align:center; font-weight:600; }
+</style>
+</head>
+<body>
+<header class="top">
+  <h1>Guest journey · PROTOTYPE</h1>
+  <div class="q">Two phones at <b>Table 7</b> share one Order. Each has its own Cart. Use the Staff panel to accept Rounds, set ETAs, Void, and mark the Bill paid. Toggle “flaky network” to see a Round fail and retry.</div>
+</header>
+<div class="stage" id="stage"></div>
+<div class="switcher" id="switcher"></div>
+
+<script>
+// ---------- data ----------
+const MENU = [
+  { id:'c1', en:'Starters', bn:'স্টার্টার' },
+  { id:'c2', en:'Rice & Biryani', bn:'ভাত ও বিরিয়ানি' },
+  { id:'c3', en:'Curries', bn:'তরকারি' },
+  { id:'c4', en:'Drinks', bn:'পানীয়' },
+];
+const ITEMS = [
+  { id:'i1', cat:'c1', en:'Beef Chop', bn:'গরুর চপ', price:180, serves:2, emoji:'🥩', col:'#f3d9c4', desc:'Crispy minced beef cutlet with potato.', tags:['Spicy'], pop:true },
+  { id:'i2', cat:'c1', en:'Vegetable Pakora', bn:'সবজি পাকোড়া', price:120, serves:2, emoji:'🥬', col:'#dcefd0', desc:'Gram-flour fritters, mint chutney.', tags:['Veg'] },
+  { id:'i3', cat:'c2', en:'Kacchi Biryani', bn:'কাচ্চি বিরিয়ানি', price:420, serves:1, emoji:'🍛', col:'#f6e3b4', desc:'Mutton and aromatic rice, slow-cooked with potato.', tags:[], pop:true },
+  { id:'i4', cat:'c2', en:'Morog Polao', bn:'মোরগ পোলাও', price:350, serves:1, emoji:'🍗', col:'#f9edd2', desc:'Chicken roast on fragrant polao.', tags:[] },
+  { id:'i5', cat:'c3', en:'Beef Bhuna', bn:'গরুর ভুনা', price:320, serves:2, emoji:'🍲', col:'#ecc8b5', desc:'Dry slow-fried beef curry.', tags:['Spicy'] },
+  { id:'i6', cat:'c3', en:'Dal', bn:'ডাল', price:90, serves:3, emoji:'🥣', col:'#fbecc0', desc:'Yellow lentils, tempered with garlic.', tags:['Veg'], soldOut:true },
+  { id:'i7', cat:'c4', en:'Borhani', bn:'বোরহানি', price:80, serves:1, emoji:'🥛', col:'#e6f0e6', desc:'Spiced yoghurt drink.', tags:[], pop:true },
+  { id:'i8', cat:'c4', en:'Lemon Mint', bn:'লেবু পুদিনা', price:100, serves:1, emoji:'🍋', col:'#eef6c8', desc:'Fresh lemon, mint, soda.', tags:['Veg'] },
+];
+const ING = { i1:['Beef mince','Potato','Onion','Green chilli','Breadcrumbs'], i2:['Gram flour','Spinach','Onion','Potato','Mint chutney'],
+  i3:['Mutton','Basmati rice','Potato','Yoghurt','Ghee','Saffron'], i4:['Chicken','Polao rice','Ghee','Cashew','Raisins'],
+  i5:['Beef','Onion','Garlic','Ginger','Mustard oil','Garam masala'], i6:['Mosur dal','Garlic','Turmeric','Cumin'],
+  i7:['Yoghurt','Mint','Black salt','Roasted cumin','Green chilli'], i8:['Lemon','Mint','Soda','Sugar'] };
+ITEMS.forEach(i => { i.ing = ING[i.id]; i.photos = 3; i.video = ['i1','i3','i5','i7'].includes(i.id) ? { secs:12, mb:1.8 } : null; });
+const item = id => ITEMS.find(i => i.id === id);
+const SERVICE = 0.10, VAT = 0.05;
+
+// ---------- state ----------
+const PHONES = [ { id:'g1', name:'Asha' }, { id:'g2', name:'Rafi' } ];
+const S = {
+  flaky:false,
+  order:null,               // { status:'open'|'billRequested'|'paid', rounds:[...] }
+  carts:{ g1:{}, g2:{} },
+  ui:{ g1:{ screen:'menu', cat:'c1', sheet:null, lang:'en', toast:null }, g2:{ screen:'menu', cat:'c1', sheet:null, lang:'en', toast:null } },
+};
+let roundSeq = 0;
+const variant = () => new URLSearchParams(location.search).get('variant') || 'A';
+const VARIANTS = { A:'Tabs (Menu · Order · Bill)', B:'Photo feed + status banner', C:'Table board first' };
+
+const tk = n => '৳' + n.toLocaleString('en-IN');
+const L = (p, o) => S.ui[p].lang === 'bn' ? o.bn : o.en;
+const cartCount = p => Object.values(S.carts[p]).reduce((a,b)=>a+b,0);
+const cartTotal = p => Object.entries(S.carts[p]).reduce((a,[id,q])=>a+item(id).price*q,0);
+const liveLines = () => (S.order?.rounds||[]).filter(r=>r.status!=='failed'&&r.status!=='sending').flatMap(r=>r.items.filter(l=>!l.void));
+function bill() {
+  const sub = liveLines().reduce((a,l)=>a+item(l.itemId).price*l.qty,0);
+  const sc = Math.round(sub*SERVICE*100)/100, vat = Math.round((sub+sc)*VAT*100)/100;
+  const raw = sub+sc+vat, total = Math.floor(raw);
+  return { sub, sc, vat, adj: Math.round((total-raw)*100)/100, total };
+}
+const who = p => PHONES.find(x=>x.id===p).name;
+
+// ---------- actions ----------
+function act(p, a, arg) {
+  const u = p ? S.ui[p] : null;
+  switch (a) {
+    case 'add': S.carts[p][arg] = (S.carts[p][arg]||0)+1; break;
+    case 'dec': if (--S.carts[p][arg] <= 0) delete S.carts[p][arg]; break;
+    case 'cat': u.cat = arg; if (variant()!=='A') { const el = document.querySelector(`#ph-${p} [data-anchor="${arg}"]`); el?.scrollIntoView({block:'start'}); } break;
+    case 'screen': u.screen = arg; u.sheet = null; u.top = true; break;
+    case 'copyround': case 'copyline': {
+      const [rid, ix] = arg.split(':'); const r = S.order.rounds.find(r=>r.id===rid);
+      const ls = (a==='copyline' ? [r.items[+ix]] : r.items).filter(l=>!l.void && !item(l.itemId).soldOut);
+      ls.forEach(l => S.carts[p][l.itemId] = (S.carts[p][l.itemId]||0) + l.qty);
+      const n = ls.reduce((s,l)=>s+l.qty,0), from = r.by===p ? 'your earlier' : who(r.by)+'’s';
+      u.screen = 'menu'; u.sheet = null; u.top = true;
+      u.toast = `Added ${n} item(s) from ${from} picks to your Cart. Change them or send.`;
+      setTimeout(()=>{ if (u.toast?.startsWith('Added')) { u.toast=null; render(); } }, 3000);
+      break; }
+    case 'item': u.detail = arg; u.screen = 'item'; u.sheet = null; u.top = true; u.playing = null; break;
+    case 'playvid': u.playing = arg; setTimeout(()=>{ if (u.playing===arg) { u.playing=null; render(); } }, item(arg).video.secs*1000); break;
+    case 'stopvid': u.playing = null; break;
+    case 'sheet': u.sheet = arg; break;
+    case 'close': u.sheet = null; break;
+    case 'lang': u.lang = u.lang==='en'?'bn':'en'; break;
+    case 'submit': submitRound(p); break;
+    case 'retry': sendRound(S.order.rounds.find(r=>r.id===arg)); break;
+    case 'bill': if (S.order) { S.order.status = 'billRequested'; toastAll(`${who(p)} asked for the Bill`); u.sheet=null; } break;
+    case 'flaky': S.flaky = !S.flaky; break;
+    case 'accept': { const r = S.order.rounds.find(r=>r.id===arg); r.status='accepted'; r.eta = +document.getElementById('eta-'+arg).value; r.etaAt = Date.now()+r.eta*60000; toastAll(`Round ${r.n} accepted · about ${r.eta} min`); break; }
+    case 'ready': { const r = S.order.rounds.find(r=>r.id===arg); r.status='ready'; toastAll(`Round ${r.n} is ready`); break; }
+    case 'served': S.order.rounds.find(r=>r.id===arg).status='served'; break;
+    case 'void': { const [rid, idx] = arg.split(':'); const l = S.order.rounds.find(r=>r.id===rid).items[+idx]; l.void = true; toastAll(`Staff removed ${item(l.itemId).en} from the Order`); break; }
+    case 'paid': S.order.status='paid'; toastAll('Bill paid. Thank you!'); break;
+    case 'reset': S.order=null; S.carts={g1:{},g2:{}}; PHONES.forEach(x=>Object.assign(S.ui[x.id],{screen:'menu',sheet:null})); roundSeq=0; break;
+  }
+  render();
+}
+function submitRound(p) {
+  if (!cartCount(p)) return;
+  if (!S.order || S.order.status==='paid') S.order = { status:'open', rounds:[] };
+  const r = { id:'r'+(++roundSeq), n:roundSeq, by:p, items:Object.entries(S.carts[p]).map(([itemId,qty])=>({itemId,qty})), status:'sending', attempts:0 };
+  S.order.rounds.push(r); S.carts[p] = {}; S.ui[p].sheet = null;
+  if (variant()==='A') S.ui[p].screen = 'order';
+  sendRound(r);
+}
+function sendRound(r) {
+  r.status='sending'; r.attempts++; render();
+  setTimeout(()=>{ r.status = (S.flaky && r.attempts===1) ? 'failed' : 'received';
+    if (r.status==='received') toastAll(`${who(r.by)} sent Round ${r.n}`, r.by); render(); }, 1200);
+}
+function toastAll(msg, except) {
+  PHONES.forEach(x => { if (x.id!==except) { S.ui[x.id].toast = msg; setTimeout(()=>{ if (S.ui[x.id].toast===msg){ S.ui[x.id].toast=null; render(); } }, 2600); } });
+}
+
+// ---------- shared bits ----------
+const statusText = r => ({ sending:'Sending…', failed:'Not sent', received:'Waiting for kitchen', accepted:`Cooking · ~${Math.max(1,Math.ceil((r.etaAt-Date.now())/60000))} min`, ready:'Ready', served:'Served' })[r.status];
+const pill = r => `<span class="pill s-${r.status}">${statusText(r)}</span>`;
+const qtyCtl = (p,id) => { const q = S.carts[p][id]; const it=item(id);
+  if (it.soldOut) return `<span class="pill s-failed">Sold out</span>`;
+  return q ? `<span class="qty"><button data-a="dec" data-x="${id}">−</button>${q}<button data-a="add" data-x="${id}">+</button></span>` : `<button class="add" data-a="add" data-x="${id}">+ Add</button>`; };
+const pic = (it, size) => `<div class="pic" style="width:${size}px;height:${size}px;background:${it.col};font-size:${size*.5}px">${it.emoji}</div>`;
+function roundCard(p, r, compact, copy) {
+  const sent = !['sending','failed'].includes(r.status);
+  const canCopy = copy && sent && S.order.status!=='paid';
+  const lines = r.items.map((l,ix)=>`<div class="row" style="justify-content:space-between;padding:2px 0"><span class="${l.void?'void':''}">${l.qty}× ${L(p,item(l.itemId))}${l.void?' <span class="tiny">(removed by Staff)</span>':''}</span>${canCopy&&!l.void&&!item(l.itemId).soldOut?`<button class="add" style="font-size:12px" data-a="copyline" data-x="${r.id}:${ix}">+ Me too</button>`:''}</div>`).join('')
+    + (canCopy && r.items.some(l=>!l.void) ? `<button class="btn small ghost" style="margin-top:6px;width:100%" data-a="copyround" data-x="${r.id}">Copy ${r.by===p?'my':who(r.by)+'’s'} picks to my Cart</button>` : '');
+  return `<div style="border:1px solid var(--line);border-radius:10px;padding:10px;margin:8px 0">
+    <div class="row" style="justify-content:space-between"><b>Round ${r.n}</b> ${pill(r)}</div>
+    <div class="tiny muted">by ${r.by===p?'you':who(r.by)}</div>
+    ${compact?'':`<div style="margin-top:6px">${lines}</div>`}
+    ${r.status==='failed'?`<button class="btn small" style="margin-top:6px" data-a="retry" data-x="${r.id}">Retry sending</button>`:''}
+  </div>`;
+}
+function cartSheet(p) {
+  const rows = Object.entries(S.carts[p]).map(([id,q])=>`<div class="row" style="justify-content:space-between;padding:6px 0"><span>${L(p,item(id))}</span><span class="row">${tk(item(id).price*q)} ${qtyCtl(p,id)}</span></div>`).join('');
+  const others = PHONES.filter(x=>x.id!==p && cartCount(x.id));
+  return `<h3 style="margin:0 0 4px">Your Cart</h3><div class="tiny muted">Only you see this until you send it.</div>
+    ${rows || '<p class="muted">Empty.</p>'}
+    ${others.map(x=>`<div class="tiny muted" style="margin:6px 0">${x.name} is also picking ${cartCount(x.id)} item(s) — they send their own.</div>`).join('')}
+    <div class="row" style="justify-content:space-between;margin:10px 0"><b>Round total</b><b>${tk(cartTotal(p))}</b></div>
+    <button class="btn" data-a="submit" ${cartCount(p)?'':'disabled'}>Send Round to kitchen</button>
+    <div class="tiny muted" style="margin-top:6px">After sending, you can add more but not change this Round.</div>
+    <button class="btn ghost" style="margin-top:8px" data-a="close">Keep browsing</button>`;
+}
+function billView(p) {
+  if (!S.order) return `<p class="muted">Nothing ordered yet.</p>`;
+  const b = bill();
+  const lines = S.order.rounds.filter(r=>!['failed','sending'].includes(r.status)).flatMap(r=>r.items.map(l=>`<div class="billline ${l.void?'void':''}"><span>${l.qty}× ${L(p,item(l.itemId))}</span><span>${tk(item(l.itemId).price*l.qty)}</span></div>`)).join('');
+  const st = S.order.status;
+  return `${lines}<hr style="border:0;border-top:1px dashed var(--line)">
+    <div class="billline"><span>Subtotal</span><span>${tk(b.sub)}</span></div>
+    <div class="billline muted"><span>Service charge 10%</span><span>${tk(b.sc)}</span></div>
+    <div class="billline muted"><span>VAT 5%</span><span>${tk(b.vat)}</span></div>
+    <div class="billline muted"><span>Rounding</span><span>${tk(b.adj)}</span></div>
+    <div class="billline" style="font-size:18px;font-weight:700"><span>Total</span><span>${tk(b.total)}</span></div>
+    <div style="margin-top:12px">${ st==='paid' ? `<div class="pill s-ready" style="font-size:14px;padding:8px 12px">Paid — thank you!</div>`
+      : st==='billRequested' ? `<div class="pill s-accepted" style="font-size:13px;padding:8px 12px">Bill requested · Staff are coming. Pay cash or card at the counter.</div>`
+      : `<button class="btn" data-a="bill">Ask for the Bill</button><div class="tiny muted" style="margin-top:6px">Anyone at the Table can ask. You pay Staff, not in the app.</div>`}</div>`;
+}
+const toast = p => S.ui[p].toast ? `<div class="toast">${S.ui[p].toast}</div>` : '';
+const sheet = (p, body) => `<div class="sheet-bg" data-a="close"><div class="sheet">${body}</div></div>`;
+const langBtn = p => `<button class="btn small ghost" data-a="lang">${S.ui[p].lang==='en'?'বাংলা':'English'}</button>`;
+
+// ---------- Variant A: tabs ----------
+function VariantA(p) {
+  const u = S.ui[p]; let body = '';
+  if (u.screen==='menu') {
+    const its = ITEMS.filter(i=>i.cat===u.cat);
+    body = `<div style="position:sticky;top:0;background:#fff;z-index:5;padding:8px 10px;border-bottom:1px solid var(--line);white-space:nowrap;overflow-x:auto">
+      ${MENU.map(c=>`<button data-a="cat" data-x="${c.id}" class="pill" style="font-size:13px;padding:6px 12px;margin-right:4px;${u.cat===c.id?'background:var(--ink);color:#fff':'background:#f1f3f5'}">${L(p,c)}</button>`).join('')}</div>
+      ${its.map(i=>`<div class="row" data-a="item" data-x="${i.id}" style="cursor:pointer;padding:10px 12px;border-bottom:1px solid var(--line);${i.soldOut?'opacity:.5':''}" >
+        ${pic(i,64)}<div style="flex:1"><b>${L(p,i)}</b>${i.video?' <span class="tiny muted">▶</span>':''} ${i.pop?'<span class="pill s-accepted">Popular</span>':''}<div class="tiny muted">${i.desc}</div><div class="tiny muted">Serves ${i.serves} · ${i.tags.join(' · ')}</div><b>${tk(i.price)}</b></div>${qtyCtl(p,i.id)}</div>`).join('')}`;
+  } else if (u.screen==='item') {
+    const i = item(u.detail), other = u.lang==='en' ? i.bn : i.en;
+    const already = liveLines().filter(l=>l.itemId===i.id).reduce((a,l)=>a+l.qty,0);
+    body = `<div style="position:relative">
+        <div style="display:flex;overflow-x:auto;scroll-snap-type:x mandatory">${i.video ? `<div class="pic" style="flex:none;width:344px;height:230px;border-radius:0;scroll-snap-align:start;background:${i.col};filter:brightness(.8);font-size:110px;position:relative">${i.emoji}
+          ${u.playing===i.id
+            ? `<div style="position:absolute;inset:0;background:rgba(0,0,0,.55);color:#fff;font-size:14px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px">▶ Playing video (prototype)<div style="width:70%;height:4px;background:rgba(255,255,255,.3);border-radius:2px"><div style="height:4px;width:100%;background:#fff;border-radius:2px;animation:vid ${i.video.secs}s linear"></div></div><button data-a="stopvid" class="btn small ghost">Stop</button></div>`
+            : `<button data-a="playvid" data-x="${i.id}" style="position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;color:#fff;gap:6px"><span style="width:60px;height:60px;border-radius:99px;background:rgba(0,0,0,.6);display:flex;align-items:center;justify-content:center;font-size:26px">▶</span><span class="pill" style="background:rgba(0,0,0,.6);color:#fff">Video · ${i.video.secs}s · about ${i.video.mb} MB</span></button>`}
+          </div>` : ''}${[0,1,2].slice(0,i.photos).map(k=>`<div class="pic" style="flex:none;width:344px;height:230px;border-radius:0;scroll-snap-align:start;background:${i.col};filter:brightness(${1-k*.07});font-size:${110-k*20}px">${i.emoji}</div>`).join('')}</div>
+        <button data-a="screen" data-x="menu" style="position:absolute;left:10px;top:10px;background:#fff;border-radius:99px;width:34px;height:34px;font-size:18px;box-shadow:0 1px 4px rgba(0,0,0,.25)">←</button>
+        <span class="pill" style="position:absolute;right:10px;bottom:10px;background:rgba(0,0,0,.55);color:#fff">${i.video?'Video + ':''}${i.photos} photos · swipe</span></div>
+      <div style="padding:12px">
+        <div class="row" style="justify-content:space-between;align-items:flex-start"><div><div style="font-size:20px;font-weight:700">${L(p,i)}</div><div class="muted">${other}</div></div><div style="font-size:20px;font-weight:700">${tk(i.price)}</div></div>
+        <div style="margin:8px 0;display:flex;gap:6px;flex-wrap:wrap">
+          <span class="pill" style="background:#f1f3f5">🍽 Serves ${i.serves}</span>
+          ${i.tags.map(t=>`<span class="pill" style="background:#f1f3f5">${t==='Spicy'?'🌶':'🌱'} ${t}</span>`).join('')}
+          ${i.pop?'<span class="pill s-accepted">🔥 Popular today</span>':''}
+          ${i.soldOut?'<span class="pill s-failed">Sold out today</span>':''}</div>
+        <p style="margin:8px 0">${i.desc}</p>
+        <h4 style="margin:12px 0 4px">Ingredients</h4><div class="muted">${i.ing.join(', ')}</div>
+        ${already?`<div class="tiny" style="margin-top:12px;background:var(--brand2);color:var(--brand);padding:8px;border-radius:8px">Your Table has already ordered ${already}× of this.</div>`:''}
+        <div class="tiny muted" style="margin-top:12px;border:1px dashed var(--line);padding:8px;border-radius:8px">Placeholder: options such as size or spice level go here, once the Menu Item content ticket decides them.</div>
+      </div>`;
+  } else if (u.screen==='order') {
+    body = `<div style="padding:12px"><h3 style="margin:0">Table 7 · our Order</h3><div class="tiny muted">Everyone at this Table sees the same list.</div>
+      ${S.order ? S.order.rounds.map(r=>roundCard(p,r,false,true)).join('') : '<p class="muted">Nothing sent yet.</p>'}</div>`;
+  } else body = `<div style="padding:12px"><h3 style="margin:0 0 8px">Bill</h3>${billView(p)}</div>`;
+  const n = cartCount(p);
+  const detailbar = u.screen==='item' ? (() => { const i=item(u.detail), q=S.carts[p][i.id]||0;
+    return i.soldOut ? `<div style="padding:12px;text-align:center;border-top:1px solid var(--line)" class="muted">Sold out today</div>`
+      : `<div class="row" style="padding:8px;border-top:1px solid var(--line)">${q?`<span class="qty" style="padding:10px"><button data-a="dec" data-x="${i.id}">−</button>${q}<button data-a="add" data-x="${i.id}">+</button></span><button class="btn" data-a="sheet" data-x="cart">Review Round · ${tk(cartTotal(p))}</button>`
+        : `<button class="btn" data-a="add" data-x="${i.id}">Add to Cart · ${tk(i.price)}</button>`}</div>`; })() : '';
+  const cartbar = n && u.screen==='menu' ? `<button style="margin:8px;width:calc(100% - 16px)" class="btn" data-a="sheet" data-x="cart">${n} item(s) · ${tk(cartTotal(p))} — Review Round</button>` : '';
+  const nav = [['menu','Menu'],['order','Order'+(S.order?` (${S.order.rounds.length})`:'')],['bill','Bill']].map(([k,t])=>`<button data-a="screen" data-x="${k}" style="flex:1;padding:12px 0;font-weight:600;${(u.screen===k||(k==='menu'&&u.screen==='item'))?'color:var(--brand);border-top:3px solid var(--brand)':'border-top:3px solid transparent'}">${t}</button>`).join('');
+  return `<div class="row" style="padding:10px 12px;justify-content:space-between;border-bottom:1px solid var(--line)"><b>Spice Garden · Table 7</b>${langBtn(p)}</div>
+    <div class="scroll">${body}</div>${detailbar}${cartbar}<div class="row" style="border-top:1px solid var(--line)">${nav}</div>
+    ${u.sheet==='cart'?sheet(p,cartSheet(p)):''}${toast(p)}`;
+}
+
+// ---------- Variant B: photo feed + status banner ----------
+function VariantB(p) {
+  const u = S.ui[p];
+  const active = (S.order?.rounds||[]).filter(r=>r.status!=='served');
+  const banner = S.order ? `<button data-a="sheet" data-x="order" style="display:block;width:100%;text-align:left;background:var(--ink);color:#fff;padding:10px 12px">
+      ${active.length ? active.map(r=>`<div class="row" style="justify-content:space-between"><span>Round ${r.n}</span>${pill(r)}</div>`).join('') : 'All Rounds served'}
+      <div class="tiny" style="opacity:.7">Tap for the whole Table's Order</div></button>` : '';
+  const feed = MENU.map(c=>`<h2 data-anchor="${c.id}" style="margin:16px 12px 8px;font-size:20px">${L(p,c)}</h2>` +
+    ITEMS.filter(i=>i.cat===c.id).map(i=>`<div style="margin:0 12px 16px;${i.soldOut?'opacity:.5':''}">
+      <div class="pic" style="width:100%;height:170px;background:${i.col};font-size:80px">${i.emoji}</div>
+      <div class="row" style="justify-content:space-between;margin-top:6px"><div><b style="font-size:16px">${L(p,i)}</b>${i.pop?' <span class="pill s-accepted">❤ People love this</span>':''}
+      <div class="tiny muted">${i.desc} Serves ${i.serves}.</div></div></div>
+      <div class="row" style="justify-content:space-between;margin-top:4px"><b>${tk(i.price)}</b>${qtyCtl(p,i.id)}</div></div>`).join('')).join('');
+  const n = cartCount(p);
+  const fab = n ? `<button data-a="sheet" data-x="cart" style="position:absolute;right:16px;bottom:16px;background:var(--brand);color:#fff;border-radius:99px;padding:14px 18px;font-weight:700;box-shadow:0 4px 12px rgba(0,0,0,.3);z-index:10">🛒 ${n} · ${tk(cartTotal(p))}</button>` : '';
+  const orderSheet = `<h3 style="margin:0">Table 7 · our Order</h3>${S.order?S.order.rounds.map(r=>roundCard(p,r)).join(''):''}
+    <h3>Bill</h3>${billView(p)}<button class="btn ghost" style="margin-top:8px" data-a="close">Back to menu</button>`;
+  return `<div class="row" style="padding:10px 12px;justify-content:space-between"><b>Spice Garden</b><span class="row"><span class="tiny muted">Table 7</span>${langBtn(p)}<button class="btn small ghost" data-a="sheet" data-x="order">⋯ Bill</button></span></div>
+    ${banner}
+    <div style="padding:6px 8px;white-space:nowrap;overflow-x:auto;border-bottom:1px solid var(--line)">${MENU.map(c=>`<button data-a="cat" data-x="${c.id}" style="padding:4px 10px;color:var(--mute)">${L(p,c)}</button>`).join('')}</div>
+    <div class="scroll">${feed}<div style="height:70px"></div></div>${fab}
+    ${u.sheet==='cart'?sheet(p,cartSheet(p)):''}${u.sheet==='order'?sheet(p,orderSheet):''}${toast(p)}`;
+}
+
+// ---------- Variant C: table board first ----------
+function VariantC(p) {
+  const u = S.ui[p];
+  if (u.screen==='menu' && u.sheet!=='browse' && S.order) {} // board is home when an order exists
+  const browsing = u.sheet==='browse' || u.sheet==='cart' || (!S.order && u.screen!=='board');
+  if (browsing) {
+    const grid = MENU.map(c=>`<div data-anchor="${c.id}" style="padding:12px 12px 4px;font-weight:700">${L(p,c)}</div><div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;padding:0 12px">` +
+      ITEMS.filter(i=>i.cat===c.id).map(i=>`<div style="border:1px solid var(--line);border-radius:10px;padding:6px;${i.soldOut?'opacity:.5':''}">
+        <div class="pic" style="width:100%;height:90px;background:${i.col};font-size:44px">${i.emoji}</div>
+        <div style="font-weight:600;margin-top:4px">${L(p,i)}</div><div class="tiny muted">Serves ${i.serves}${i.pop?' · 🔥 Popular today':''}</div>
+        <div class="row" style="justify-content:space-between;margin-top:4px"><b>${tk(i.price)}</b>${qtyCtl(p,i.id)}</div></div>`).join('') + '</div>').join('');
+    const n = cartCount(p);
+    return `<div class="row" style="padding:10px 12px;justify-content:space-between;border-bottom:1px solid var(--line)">
+        ${S.order?`<button data-a="close" style="font-weight:600">← Table 7</button>`:'<b>Spice Garden · Table 7</b>'}${langBtn(p)}</div>
+      <div style="padding:6px 8px;white-space:nowrap;overflow-x:auto">${MENU.map(c=>`<button data-a="cat" data-x="${c.id}" class="pill" style="background:#f1f3f5;font-size:12px;padding:5px 10px;margin-right:4px">${L(p,c)}</button>`).join('')}</div>
+      <div class="scroll">${grid}<div style="height:16px"></div></div>
+      ${n?`<button class="btn" style="margin:8px;width:calc(100% - 16px)" data-a="sheet" data-x="cart">Review my ${n} item(s) · ${tk(cartTotal(p))}</button>`:''}
+      ${u.sheet==='cart'?sheet(p,cartSheet(p)):''}${toast(p)}`;
+  }
+  const picking = PHONES.map(x=>`<div class="row" style="justify-content:space-between;padding:4px 0"><span>${x.id===p?'You':x.name}</span><span class="muted">${cartCount(x.id)?`picking ${cartCount(x.id)} item(s)`:'—'}</span></div>`).join('');
+  const b = bill();
+  return `<div style="background:var(--brand);color:#fff;padding:14px 12px"><div class="row" style="justify-content:space-between"><b style="font-size:18px">Table 7</b>${langBtn(p)}</div>
+      <div class="tiny" style="opacity:.85">Spice Garden · ${S.order?.rounds.length||0} Round(s) · running total ${tk(b.total)}</div></div>
+    <div class="scroll" style="padding:0 12px">
+      <h4 style="margin:12px 0 0">Coming to your Table</h4>
+      ${(S.order?.rounds||[]).slice().reverse().map(r=>roundCard(p,r, r.status==='served')).join('')}
+      <h4 style="margin:12px 0 4px">At the Table right now</h4>${picking}
+      ${u.sheet==='billview'?`<h4>Bill</h4>${billView(p)}`:''}
+    </div>
+    <div style="padding:8px;display:flex;gap:8px;border-top:1px solid var(--line)">
+      <button class="btn" data-a="sheet" data-x="browse" ${S.order?.status==='paid'?'disabled':''}>+ Add to Order</button>
+      <button class="btn ghost" data-a="sheet" data-x="billview" style="width:45%">Bill</button></div>
+    ${u.sheet==='cart'?sheet(p,cartSheet(p)):''}${toast(p)}`;
+}
+
+// ---------- staff panel ----------
+function Staff() {
+  const rounds = S.order?.rounds.filter(r=>!['sending','failed'].includes(r.status)) || [];
+  return `<h2>Staff simulator (not a design)</h2>
+    <label><input type="checkbox" data-a="flaky" ${S.flaky?'checked':''}> Flaky network (first send of each Round fails)</label>
+    ${rounds.map(r=>`<div class="rnd"><div class="row" style="justify-content:space-between"><b>Round ${r.n} · ${who(r.by)}</b>${pill(r)}</div>
+      ${r.items.map((l,ix)=>`<div class="row" style="justify-content:space-between"><span class="${l.void?'void':''}">${l.qty}× ${item(l.itemId).en}</span>${l.void?'':`<button class="btn small ghost" data-a="void" data-x="${r.id}:${ix}">Void</button>`}</div>`).join('')}
+      <div class="row" style="margin-top:6px">
+      ${r.status==='received'?`<input id="eta-${r.id}" type="number" value="15" style="width:56px"> min <button class="btn small" data-a="accept" data-x="${r.id}">Accept</button>`:''}
+      ${r.status==='accepted'?`<button class="btn small" data-a="ready" data-x="${r.id}">Mark ready</button>`:''}
+      ${r.status==='ready'?`<button class="btn small" data-a="served" data-x="${r.id}">Mark served</button>`:''}</div></div>`).join('') || '<p class="muted">No Rounds yet.</p>'}
+    ${S.order&&S.order.status!=='paid'?`<button class="btn small" data-a="paid" ${S.order.status==='billRequested'?'':'style="opacity:.6"'}>Mark Bill paid${S.order.status==='billRequested'?' (requested)':''}</button>`:''}
+    <button class="btn small ghost" data-a="reset" style="margin-left:6px">Reset Table</button>
+    <h2 style="margin-top:12px">State</h2><div class="statebox">${JSON.stringify({ order:S.order, carts:S.carts }, (k,v)=>k==='etaAt'?undefined:v, 1)}</div>`;
+}
+
+// ---------- render ----------
+function render() {
+  const V = { A:VariantA, B:VariantB, C:VariantC }[variant()] || VariantA;
+  const keep = {}; document.querySelectorAll('.phone .scroll').forEach(s=>keep[s.closest('.phone').id]=s.scrollTop);
+  document.getElementById('stage').innerHTML = PHONES.map(x=>`<div class="phonewrap"><div class="who">${x.name}'s phone</div><div class="phone" id="ph-${x.id}" data-p="${x.id}">${V(x.id)}</div></div>`).join('') + `<div class="staff" id="staff">${Staff()}</div>`;
+  document.querySelectorAll('.phone .scroll').forEach(s=>{ const ph=s.closest('.phone'), u=S.ui[ph.dataset.p], k=keep[ph.id]; if (u.top) u.top=false; else if (k) s.scrollTop=k; });
+  document.getElementById('switcher').innerHTML = `<button data-sw="-1">←</button><span class="lbl">${variant()} · ${VARIANTS[variant()]}</span><button data-sw="1">→</button>`;
+}
+document.addEventListener('click', e => {
+  const sw = e.target.closest('[data-sw]'); if (sw) return cycle(+sw.dataset.sw);
+  const t = e.target.closest('[data-a]'); if (!t) return;
+  if (t.classList.contains('sheet-bg') && e.target !== t) return;
+  const ph = t.closest('.phone'); act(ph?.dataset.p, t.dataset.a, t.dataset.x);
+});
+function cycle(d) { const ks = Object.keys(VARIANTS); const i = (ks.indexOf(variant())+d+ks.length)%ks.length;
+  const u = new URL(location); u.searchParams.set('variant', ks[i]); history.replaceState(null,'',u); PHONES.forEach(x=>Object.assign(S.ui[x.id],{screen:'menu',sheet:null})); render(); }
+document.addEventListener('keydown', e => { if (e.target.closest('input,textarea,[contenteditable]')) return; if (e.key==='ArrowLeft') cycle(-1); if (e.key==='ArrowRight') cycle(1); });
+setInterval(()=>{ if (S.order?.rounds.some(r=>r.status==='accepted')) render(); }, 30000);
+render();
+</script>
+</body>
+</html>
