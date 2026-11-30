@@ -1,0 +1,17 @@
+# Restaurant finder and Plan screens
+
+Type: prototype
+Status: open
+Blocked by: —
+Map: [Khaidai MVP spec](../map.md)
+
+## Question
+
+What do the screens for planning before the visit look like, mobile-first at 360 px, building on the Guest journey prototype (variant A)? Cover:
+- the Restaurant finder: search by name, area filter, results list, and a Restaurant's page (what it shows besides the Menu);
+- browsing a Menu from a distance, with "Add to Plan" instead of "Add to Cart";
+- creating a Plan: naming it, getting and sharing the Plan URL (Messenger / WhatsApp);
+- opening a Plan URL: entering a display name, everyone's Carts live, "me too", the "available until" date;
+- "Choose Plan" at the Table: the list of remembered Plans, opening a Plan URL, and the "what changed" summary as the picks land in the chooser's Cart.
+
+The rules are settled in the map's Notes ("Settled while adding the Plan"). This ticket decides how it looks and how easy it feels; the goal is that making and choosing a Plan is effortless.

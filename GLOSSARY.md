@@ -70,6 +70,10 @@ _Avoid_: Served, done, complete
 A Menu Item Kitchen has marked as unavailable for the rest of the business day; Guests can't add it to a Cart.
 _Avoid_: Out of stock, unavailable, disabled
 
+**Plan**:
+The Menu Items a group picks together for one Restaurant before they arrive, shared by a link; once they are seated it becomes what they send to the kitchen. The Restaurant sees nothing of it until then.
+_Avoid_: Pre-order, wishlist, saved cart, shortlist
+
 **Void**:
 Staff removing a submitted item from an Order so it no longer counts toward the Bill.
 _Avoid_: Cancel, delete, refund

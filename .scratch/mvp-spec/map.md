@@ -4,7 +4,7 @@ Label: wayfinder:map
 
 ## Destination
 
-A build-ready spec for the Khaidai MVP: multi-tenant SaaS where Guests scan a Table's QR code, browse a rich Menu, submit Rounds to a shared Order, see an ETA, and request the Bill, while Staff receive Rounds and settle the Bill offline. Done when nothing is left to decide before implementation slicing begins.
+A build-ready spec for the Khaidai MVP: multi-tenant SaaS where Guests scan a Table's QR code, browse a rich Menu, submit Rounds to a shared Order, see an ETA, and request the Bill, while Staff receive Rounds and settle the Bill offline. Before the visit, a group can find a Restaurant and build a Plan together from home, then choose it at the Table, so the time spent choosing happens before they arrive. Done when nothing is left to decide before implementation slicing begins.
 
 ## Notes
 
@@ -20,6 +20,17 @@ A build-ready spec for the Khaidai MVP: multi-tenant SaaS where Guests scan a Ta
 - An Order is opened by the first Round and closed when Staff mark the Bill paid; Staff can also clear a Table manually, and idle open Orders get flagged.
 - After a Round is submitted, Guests can only add more Rounds; only Staff can Void items.
 - Payment is taken offline (cash or card at the counter).
+
+### Settled while adding the Plan (2026-11-30)
+
+The guiding goal: **making a Plan and choosing it must be easy.**
+
+- **Restaurant finder:** Guests search Restaurants by name and filter by area. A Restaurant is listed once its Menu is published, and it can hide itself. Each Restaurant also has its own public Menu link to share on Facebook, Google Maps and posters. Opening a Restaurant shows the same Menu Guests see at the Table.
+- **One Guest app:** scanning a QR code puts you at a Table; coming in through the finder or a link means browsing from a distance. The screens are the same, except that from a distance the button adds to a Plan and nothing can be sent to the kitchen.
+- **Plan:** someone taps Plan on a Restaurant, names the Plan, and gets a Plan URL. No sign-in. Everyone who opens the URL enters a display name and gets their own Cart. Every Cart is visible live to the whole group, "me too" works, and changes save themselves (the last change wins). There is no "send" in a Plan.
+- **Lifetime:** a Plan is available for 30 days from its last change, and shows the date it will be deleted.
+- **At the Table:** after the QR scan, "Choose Plan" lists the Plans for this Restaurant that this phone has opened, or takes a Plan URL. The whole Plan lands in the chooser's Cart, with each line keeping the name of who picked it, and is sent as one Round as usual. It uses current prices, skips Sold Out or removed items, and shows one summary of what changed. A Plan is copied into the Table, not used up, so it can be chosen again. A Plan for another Restaurant can't be chosen.
+- The Restaurant sees nothing of a Plan until a Round is sent from the Table.
 
 ## Decisions so far
 
@@ -37,12 +48,15 @@ A build-ready spec for the Khaidai MVP: multi-tenant SaaS where Guests scan a Ta
 - Subscription pricing for Restaurants. The spec may only need to know that it exists.
 - Privacy and data retention for Order history.
 - How Khaidai coexists with NBR's mandatory fiscal software (EFD/SDC/PKI POS): does Staff key Bills into it and record the challan number, should Khaidai seek NBR approval later, and which areas fall under the mandate? Raised by Bill rules in Bangladesh. It shapes Staff workflow and may pull part of the POS question back toward scope.
+- "Near me" in the Restaurant finder, sorted by distance. It needs location permission and accurate coordinates for each Restaurant.
+- Abuse of Plan URLs: anyone with the link can edit, so think about spam, and about Plans that leak through public posts. This may fold into QR abuse or the privacy fog.
 - Kitchen ticket printers and routing Rounds to stations (bar vs kitchen). The MVP is screen-only with one kitchen queue, but many kitchens may want paper. Raised by Staff workflow.
 - How the finished MVP spec breaks into implementation slices. This is the hand-off step at the edge of the map.
 
 ## Out of scope
 
-- Cross-restaurant discovery marketplace: searching foods and Restaurants, and network-wide trending. It needs many tenants first, so it's a later effort.
+- Cross-restaurant discovery marketplace: searching foods across Restaurants, network-wide trending, and Restaurant ratings. It needs many tenants first, so it's a later effort. (Finding one Restaurant by name or area was brought into scope with the Plan.)
+- Pre-ordering: the kitchen cooking before arrival, timing food to an arrival time, booking a Table, or paying in advance. A Plan only moves the choosing before the visit.
 - In-app payment (bKash, Nagad, cards). The MVP settles Bills offline.
 - Integration with existing POS systems.
 - Multi-branch chains. The MVP tenant is one location, but the model shouldn't rule chains out.
