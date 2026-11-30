@@ -27,6 +27,10 @@ _Avoid_: Waiter, permission group, position
 **Table**:
 A numbered seating place inside a Restaurant, identified to guests by its QR code.
 
+**Table Code**:
+A short code, changed after every visit, that Staff give to Guests so they can order at a Table.
+_Avoid_: PIN, password, table password
+
 **Guest**:
 A person who browses a Restaurant's Menu on their phone, either seated at a Table to order or from a distance to build a Plan.
 _Avoid_: Customer, user, diner
@@ -97,6 +101,10 @@ _Avoid_: Out of stock, unavailable, disabled
 **Plan**:
 The Menu Items a group picks together for one Restaurant before they arrive, shared by a link; once they are seated it becomes what they send to the kitchen. The Restaurant sees nothing of it until then.
 _Avoid_: Pre-order, wishlist, saved cart, shortlist
+
+**Plan Code**:
+The short code that brings back a Plan at its Restaurant.
+_Avoid_: Plan ID, plan password
 
 **Void**:
 Staff removing a submitted item from an Order so it no longer counts toward the Bill.

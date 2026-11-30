@@ -44,3 +44,7 @@ Each Staff member has a personal account (phone number + PIN). A shared device s
 Splitting the Bill per Guest is out of scope. A Manager can reopen a paid Bill, with a reason, and it keeps the same number. After payment, Guests' phones show the final Bill read-only ("Paid, thank you") until the Guest leaves the page. The next scan of that Table's QR code starts a fresh Order.
 
 **Clear Table and Idle Orders.** Clear Table closes an Order **without payment** (walk-out, test Order). It is Manager only, needs a reason, and assigns no Bill number. An Order with no new Round for 3 hours (the Restaurant can change this) is flagged as an Idle Order. The flag is only an alert; it never closes the Order.
+
+## Comments
+
+- Amended by QR abuse: every Staff Role sees the current **Table Code** for each Table and tells it to seated Guests. The code changes when the Order closes. A Manager can generate a new one mid-visit. Cashier or Manager can **remove a phone** from an Order (PIN and reason required).

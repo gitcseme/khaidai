@@ -29,7 +29,7 @@ The guiding goal: **making a Plan and choosing it must be easy.**
 - **One Guest app:** scanning a QR code puts you at a Table; coming in through the finder or a link means browsing from a distance. The screens are the same, except that from a distance the button adds to a Plan and nothing can be sent to the kitchen.
 - **Plan:** someone taps Plan on a Restaurant, names the Plan, and gets a Plan URL. No sign-in. Everyone who opens the URL enters a display name and gets their own Cart. Every Cart is visible live to the whole group, "me too" works, and changes save themselves (the last change wins). There is no "send" in a Plan.
 - **Lifetime:** a Plan is available for 30 days from its last change, and shows the date it will be deleted.
-- **At the Table:** after the QR scan, "Choose Plan" lists the Plans for this Restaurant that this phone has opened, or takes a Plan URL. The whole Plan lands in the chooser's Cart, with each line keeping the name of who picked it, and is sent as one Round as usual. It uses current prices, skips Sold Out or removed items, and shows one summary of what changed. A Plan is copied into the Table, not used up, so it can be chosen again. A Plan for another Restaurant can't be chosen.
+- **At the Table:** after the QR scan, "Choose Plan" lists the Plans for this Restaurant that this phone has opened, or takes a Plan URL or Plan Code (added by QR abuse). The whole Plan lands in the chooser's Cart, with each line keeping the name of who picked it, and is sent as one Round as usual. It uses current prices, skips Sold Out or removed items, and shows one summary of what changed. A Plan is copied into the Table, not used up, so it can be chosen again. A Plan for another Restaurant can't be chosen.
 - The Restaurant sees nothing of a Plan until a Round is sent from the Table.
 
 ## Decisions so far
@@ -42,6 +42,7 @@ The guiding goal: **making a Plan and choosing it must be easy.**
 - [Staff workflow](issues/02-staff-workflow.md): a web app with Kitchen, Cashier and Manager Roles and personal PIN accounts; Rounds arrive live with a repeating sound and are escalated if not Accepted in 3 minutes; Kitchen Accepts with a preset ETA and marks Ready (Served dropped); changes are only Void plus a new Round; Bills are paid by one or more cash or card Payments and get their gapless number when paid; Clear Table is Manager only.
 - [Menu Item content model](issues/03-menu-item-content.md): Bangla and English text with fallback; whole-taka prices (the Bill stays exact in poisha) frozen on each sent line; flat Option Groups that can add to the price, plus a 100-character note per line; a fixed tag list; Khaidai Admin sets photo and video limits per Restaurant; Sold Out, Hidden, and Serving Hours per Category.
 - [Popularity signals](issues/05-popularity-signals.md): two signals only. Popular is the top 5 Menu Items by distinct paid Orders over a rolling 7 days, each needing at least 5 Orders, with Voids, Clear Table and Plans not counted. Recommended is picked by a Manager (up to 5). Both show as badges and a "Popular" chip first in the Category chips. No ratings.
+- [QR abuse](issues/06-qr-abuse.md): every phone must enter the Table's 4-digit Table Code, which Staff tell the Guests. It is always on, changes when the Order closes, and has a guessing limit. Each Plan gets a 6-character Plan Code that works only at its Restaurant. Spam limits per phone and per Order; Staff can remove a phone from an Order.
 
 ## Not yet specified
 
@@ -52,7 +53,6 @@ The guiding goal: **making a Plan and choosing it must be easy.**
 - Privacy and data retention for Order history.
 - How Khaidai coexists with NBR's mandatory fiscal software (EFD/SDC/PKI POS): does Staff key Bills into it and record the challan number, should Khaidai seek NBR approval later, and which areas fall under the mandate? Raised by Bill rules in Bangladesh. It shapes Staff workflow and may pull part of the POS question back toward scope.
 - "Near me" in the Restaurant finder, sorted by distance. It needs location permission and accurate coordinates for each Restaurant.
-- Abuse of Plan URLs: anyone with the link can edit, so think about spam, and about Plans that leak through public posts. This may fold into QR abuse or the privacy fog.
 - Kitchen ticket printers and routing Rounds to stations (bar vs kitchen). The MVP is screen-only with one kitchen queue, but many kitchens may want paper. Raised by Staff workflow.
 - How the finished MVP spec breaks into implementation slices. This is the hand-off step at the edge of the map.
 

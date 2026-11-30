@@ -38,3 +38,4 @@ Prototype: `prototype/guest-journey-prototype.html` on the branch `prototype/gue
 
 - Amended by Staff workflow: **Served is dropped.** Round statuses are Sending → Waiting for kitchen → Cooking · ~N min → Ready, or Not sent → Retry. Ready is the last status. Rounds submitted by Staff are labelled "by Staff". After the Bill is paid, every phone shows the final Bill read-only ("Paid, thank you") until the Guest leaves the page.
 - Amended by Popularity signals: the label is **"Popular"** (rolling 7 days), not "Popular today". There is also a **"Recommended"** badge picked by the Manager, and a "Popular" chip comes first in the Category chips.
+- Amended by QR abuse: after scanning, a Guest **enters the 4-digit Table Code** (told to them by Staff) before they can join the Order. A phone that has entered it stays joined until the Order closes. Up to 15 phones per Order; spam limits apply.
