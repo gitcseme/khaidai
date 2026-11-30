@@ -41,6 +41,7 @@ The guiding goal: **making a Plan and choosing it must be easy.**
 - [Guest journey](issues/01-guest-journey.md): bottom tabs Menu · Order · Bill; each Menu Item has a detail page with photos and a Restaurant-uploaded video that plays only on tap; every Cart is visible live to the whole Table, but each Guest sends their own Round; Guests can copy another Guest's picks ("me too") into their own Cart.
 - [Staff workflow](issues/02-staff-workflow.md): a web app with Kitchen, Cashier and Manager Roles and personal PIN accounts; Rounds arrive live with a repeating sound and are escalated if not Accepted in 3 minutes; Kitchen Accepts with a preset ETA and marks Ready (Served dropped); changes are only Void plus a new Round; Bills are paid by one or more cash or card Payments and get their gapless number when paid; Clear Table is Manager only.
 - [Menu Item content model](issues/03-menu-item-content.md): Bangla and English text with fallback; whole-taka prices (the Bill stays exact in poisha) frozen on each sent line; flat Option Groups that can add to the price, plus a 100-character note per line; a fixed tag list; Khaidai Admin sets photo and video limits per Restaurant; Sold Out, Hidden, and Serving Hours per Category.
+- [Popularity signals](issues/05-popularity-signals.md): two signals only. Popular is the top 5 Menu Items by distinct paid Orders over a rolling 7 days, each needing at least 5 Orders, with Voids, Clear Table and Plans not counted. Recommended is picked by a Manager (up to 5). Both show as badges and a "Popular" chip first in the Category chips. No ratings.
 
 ## Not yet specified
 
@@ -57,7 +58,7 @@ The guiding goal: **making a Plan and choosing it must be easy.**
 
 ## Out of scope
 
-- Cross-restaurant discovery marketplace: searching foods across Restaurants, network-wide trending, and Restaurant ratings. It needs many tenants first, so it's a later effort. (Finding one Restaurant by name or area was brought into scope with the Plan.)
+- Cross-restaurant discovery marketplace: searching foods across Restaurants, network-wide trending, and Restaurant ratings. Menu Item ratings are out too (Popularity signals). It needs many tenants first, so it's a later effort. (Finding one Restaurant by name or area was brought into scope with the Plan.)
 - Pre-ordering: the kitchen cooking before arrival, timing food to an arrival time, booking a Table, or paying in advance. A Plan only moves the choosing before the visit.
 - In-app payment (bKash, Nagad, cards). The MVP settles Bills offline.
 - Integration with existing POS systems.

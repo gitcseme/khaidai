@@ -48,6 +48,14 @@ _Avoid_: Time slot, availability window
 One orderable dish or drink, with its price, photos, ingredients and how many people it serves.
 _Avoid_: Recipe, food, product, combo (a set menu is just a Menu Item)
 
+**Popular**:
+A Menu Item among the Restaurant's most ordered over the past week, counted by the paid Orders that included it.
+_Avoid_: Trending, best seller, top item
+
+**Recommended**:
+A Menu Item a Manager has chosen to highlight to Guests, such as a chef's special.
+_Avoid_: Featured, chef's pick, promoted
+
 **Option Group**:
 A named question a Guest answers about a Menu Item, such as Portion, Spice or Extras; either pick one or pick several, and required or optional.
 _Avoid_: Modifier group, variant, customisation

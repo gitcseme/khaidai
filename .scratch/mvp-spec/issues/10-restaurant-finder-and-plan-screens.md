@@ -19,3 +19,4 @@ The rules are settled in the map's Notes ("Settled while adding the Plan"). This
 ## Comments
 
 - From Menu Item content model: Cart lines in a Plan carry Options (e.g. Portion: Full) and an optional note, just as at the Table. Categories outside their Serving Hours are shown greyed out, not hidden, so a group can plan breakfast the night before. Menu filters: Vegetarian and "No beef".
+- From Popularity signals: the "Popular" chip (the Popular and Recommended items) comes first in the Category chips. It's especially useful when a group plans from home.

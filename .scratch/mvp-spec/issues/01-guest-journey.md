@@ -37,3 +37,4 @@ Prototype: `prototype/guest-journey-prototype.html` on the branch `prototype/gue
 ## Comments
 
 - Amended by Staff workflow: **Served is dropped.** Round statuses are Sending → Waiting for kitchen → Cooking · ~N min → Ready, or Not sent → Retry. Ready is the last status. Rounds submitted by Staff are labelled "by Staff". After the Bill is paid, every phone shows the final Bill read-only ("Paid, thank you") until the Guest leaves the page.
+- Amended by Popularity signals: the label is **"Popular"** (rolling 7 days), not "Popular today". There is also a **"Recommended"** badge picked by the Manager, and a "Popular" chip comes first in the Category chips.
