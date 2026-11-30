@@ -40,12 +40,14 @@ The guiding goal: **making a Plan and choosing it must be easy.**
 - [Bill rules in Bangladesh](issues/04-bill-rules-bangladesh.md): VAT is set per Restaurant (5%, or 15% for 3-star+ hotels and bars, or none); service charge is taxed; amounts are kept in poisha; the layout follows Mushak-6.3, but the Khaidai Bill isn't the official VAT receipt, which comes from NBR-approved fiscal software.
 - [Guest journey](issues/01-guest-journey.md): bottom tabs Menu · Order · Bill; each Menu Item has a detail page with photos and a Restaurant-uploaded video that plays only on tap; every Cart is visible live to the whole Table, but each Guest sends their own Round; Guests can copy another Guest's picks ("me too") into their own Cart.
 - [Staff workflow](issues/02-staff-workflow.md): a web app with Kitchen, Cashier and Manager Roles and personal PIN accounts; Rounds arrive live with a repeating sound and are escalated if not Accepted in 3 minutes; Kitchen Accepts with a preset ETA and marks Ready (Served dropped); changes are only Void plus a new Round; Bills are paid by one or more cash or card Payments and get their gapless number when paid; Clear Table is Manager only.
+- [Menu Item content model](issues/03-menu-item-content.md): Bangla and English text with fallback; whole-taka prices (the Bill stays exact in poisha) frozen on each sent line; flat Option Groups that can add to the price, plus a 100-character note per line; a fixed tag list; Khaidai Admin sets photo and video limits per Restaurant; Sold Out, Hidden, and Serving Hours per Category.
 
 ## Not yet specified
 
 - Guest notifications when the app isn't open, and a "call Staff" button that replaces waving at a waiter. In-app notices for Round accepted, ready and Voided are settled by Guest journey.
 - Staff-side reporting beyond popularity, such as daily sales or Table turnover.
-- Subscription pricing for Restaurants. The spec may only need to know that it exists.
+- Subscription pricing for Restaurants. The spec may only need to know that it exists. The photo and video limits Khaidai Admin sets for each Restaurant (Menu Item content model) will probably follow subscription tiers.
+- What else the Khaidai Admin back office does beyond media limits: creating and suspending Restaurants, support, viewing usage. Raised by Menu Item content model; Restaurant onboarding may settle part of it.
 - Privacy and data retention for Order history.
 - How Khaidai coexists with NBR's mandatory fiscal software (EFD/SDC/PKI POS): does Staff key Bills into it and record the challan number, should Khaidai seek NBR approval later, and which areas fall under the mandate? Raised by Bill rules in Bangladesh. It shapes Staff workflow and may pull part of the POS question back toward scope.
 - "Near me" in the Restaurant finder, sorted by distance. It needs location permission and accurate coordinates for each Restaurant.

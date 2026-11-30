@@ -14,6 +14,10 @@ _Avoid_: Hotel, shop, vendor, client
 A person working for a Restaurant who uses Khaidai to handle orders or bills, acting in one or more Roles.
 _Avoid_: Waiter (as a system role), employee, admin
 
+**Khaidai Admin**:
+A person on the Khaidai team who manages Restaurants on the platform, such as setting how many photos and whether video each Restaurant may upload.
+_Avoid_: Admin (alone), super admin, operator
+
 **Role**:
 What a Staff member is allowed to do: Kitchen, Cashier or Manager. One Staff member may hold several.
 _Avoid_: Waiter, permission group, position
@@ -24,7 +28,7 @@ _Avoid_: Waiter, permission group, position
 A numbered seating place inside a Restaurant, identified to guests by its QR code.
 
 **Guest**:
-A person seated at a Table who browses and orders through their phone.
+A person who browses a Restaurant's Menu on their phone, either seated at a Table to order or from a distance to build a Plan.
 _Avoid_: Customer, user, diner
 
 ### Menu
@@ -34,11 +38,23 @@ The full set of food and drink a Restaurant offers, organised into Categories.
 _Avoid_: Catalog, catalogue
 
 **Category**:
-A named grouping of Menu Items within a Menu, such as starters or drinks.
+A named grouping of Menu Items within a Menu, such as starters or drinks. Every Menu Item belongs to exactly one Category.
+
+**Serving Hours**:
+The time window in which a Category's Menu Items can be ordered, such as breakfast from 7:00 to 11:00.
+_Avoid_: Time slot, availability window
 
 **Menu Item**:
 One orderable dish or drink, with its price, photos, ingredients and how many people it serves.
-_Avoid_: Recipe, food, product
+_Avoid_: Recipe, food, product, combo (a set menu is just a Menu Item)
+
+**Option Group**:
+A named question a Guest answers about a Menu Item, such as Portion, Spice or Extras; either pick one or pick several, and required or optional.
+_Avoid_: Modifier group, variant, customisation
+
+**Option**:
+One answer within an Option Group, such as Full or Extra egg, which may add to the Menu Item's price.
+_Avoid_: Modifier, add-on, choice
 
 ### Ordering and billing
 
