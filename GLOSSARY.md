@@ -15,12 +15,24 @@ A person working for a Restaurant who uses Khaidai to handle orders or bills, ac
 _Avoid_: Waiter (as a system role), employee, admin
 
 **Khaidai Admin**:
-A person on the Khaidai team who manages Restaurants on the platform, such as setting how many photos and whether video each Restaurant may upload.
+A person on the Khaidai team who manages Restaurants on the platform: creating them, taking them offline, and setting how many photos and whether video each may upload.
 _Avoid_: Admin (alone), super admin, operator
 
 **Role**:
-What a Staff member is allowed to do: Kitchen, Cashier or Manager. One Staff member may hold several.
+What a Staff member is allowed to do: Kitchen, Cashier, Manager or Owner. One Staff member may hold several.
 _Avoid_: Waiter, permission group, position
+
+**Owner**:
+The Role that can do everything a Manager can, and also see the Restaurant's sales history and reports and manage its Managers.
+_Avoid_: Admin, proprietor, super user
+
+**Go live**:
+A Restaurant opening itself to Guests. Before it, its QR codes and public Menu link show "Opening soon" and it isn't listed in the finder.
+_Avoid_: Publish, launch, activate
+
+**Area**:
+The part of a city a Restaurant is in, picked from a fixed list (such as Dhaka › Dhanmondi); Guests filter the finder by it.
+_Avoid_: Location, zone, neighbourhood
 
 ### Dining
 

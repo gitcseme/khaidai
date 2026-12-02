@@ -48,3 +48,4 @@ Splitting the Bill per Guest is out of scope. A Manager can reopen a paid Bill, 
 ## Comments
 
 - Amended by QR abuse: every Staff Role sees the current **Table Code** for each Table and tells it to seated Guests. The code changes when the Order closes. A Manager can generate a new one mid-visit. Cashier or Manager can **remove a phone** from an Order (PIN and reason required).
+- Amended by Restaurant onboarding: there is a fourth Role, **Owner** (all Manager powers, plus sales history and reports). Managers see only today's sales. Only an Owner manages Managers and Owners. Staff choose their own 4-digit PIN at first sign-in. A forgotten PIN is cleared by a Manager (or by an Owner, for a Manager), and no one else ever sees a PIN.

@@ -43,13 +43,13 @@ The guiding goal: **making a Plan and choosing it must be easy.**
 - [Menu Item content model](issues/03-menu-item-content.md): Bangla and English text with fallback; whole-taka prices (the Bill stays exact in poisha) frozen on each sent line; flat Option Groups that can add to the price, plus a 100-character note per line; a fixed tag list; Khaidai Admin sets photo and video limits per Restaurant; Sold Out, Hidden, and Serving Hours per Category.
 - [Popularity signals](issues/05-popularity-signals.md): two signals only. Popular is the top 5 Menu Items by distinct paid Orders over a rolling 7 days, each needing at least 5 Orders, with Voids, Clear Table and Plans not counted. Recommended is picked by a Manager (up to 5). Both show as badges and a "Popular" chip first in the Category chips. No ratings.
 - [QR abuse](issues/06-qr-abuse.md): every phone must enter the Table's 4-digit Table Code, which Staff tell the Guests. It is always on, changes when the Order closes, and has a guessing limit. Each Plan gets a 6-character Plan Code that works only at its Restaurant. Spam limits per phone and per Order; Staff can remove a phone from an Order.
+- [Restaurant onboarding](issues/07-restaurant-onboarding.md): Khaidai Admin creates each Restaurant and its first Owner (no self-serve) and may enter the Menu for it; one Go live switch; a new Owner Role sees sales history and reports; Staff choose their own PIN at first sign-in and Managers clear forgotten ones; permanent Table QR codes printed from a PDF; a fixed Area list; public link `khaidai.app/r/<slug>`.
 
 ## Not yet specified
 
 - Guest notifications when the app isn't open, and a "call Staff" button that replaces waving at a waiter. In-app notices for Round accepted, ready and Voided are settled by Guest journey.
-- Staff-side reporting beyond popularity, such as daily sales or Table turnover.
 - Subscription pricing for Restaurants. The spec may only need to know that it exists. The photo and video limits Khaidai Admin sets for each Restaurant (Menu Item content model) will probably follow subscription tiers.
-- What else the Khaidai Admin back office does beyond media limits: creating and suspending Restaurants, support, viewing usage. Raised by Menu Item content model; Restaurant onboarding may settle part of it.
+- What else the Khaidai Admin back office does beyond what Restaurant onboarding settled (creating Restaurants and first Owners, slugs, media limits, the Area list, taking a Restaurant offline, editing a Menu on its behalf): support tools and viewing usage across Restaurants.
 - Privacy and data retention for Order history.
 - How Khaidai coexists with NBR's mandatory fiscal software (EFD/SDC/PKI POS): does Staff key Bills into it and record the challan number, should Khaidai seek NBR approval later, and which areas fall under the mandate? Raised by Bill rules in Bangladesh. It shapes Staff workflow and may pull part of the POS question back toward scope.
 - "Near me" in the Restaurant finder, sorted by distance. It needs location permission and accurate coordinates for each Restaurant.
