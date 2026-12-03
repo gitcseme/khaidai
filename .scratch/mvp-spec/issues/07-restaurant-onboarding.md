@@ -15,6 +15,7 @@ How does a new Restaurant get onto Khaidai in the MVP? Self-serve signup or set 
 - From adding the Plan: onboarding must capture what the **Restaurant finder** needs: the Restaurant's area (a fixed list or free text?), its address, and a listing switch (listed by default once the Menu is published). It must also give the Restaurant its own **public Menu link** to share. Decide what the Restaurant's page shows besides the Menu (photos, opening hours, phone number?).
 - From Menu Item content model: **Khaidai Admin** (the Khaidai team) is a separate actor from a Restaurant's Manager. For each Restaurant they set the maximum photos per Menu Item (default 3) and whether video is allowed (default off). Decide who does what during onboarding: does Khaidai Admin create the Restaurant, or the Restaurant sign itself up? Menu entry must cover Option Groups, Serving Hours per Category, Hidden items, the default language, and the "prices include VAT" setting.
 - From Popularity signals: Managers pick up to 5 **Recommended** Menu Items in Menu editing.
+- Amended by Architecture and stack: Staff sign in with phone number + PIN **from any device** (no pairing), so lockouts escalate: **3 lockouts in a row lock the account until its PIN is cleared** (by a Manager, or an Owner for a Manager or Owner), and Managers and Owners see the lockouts. Video is now **15 s max**.
 
 ## Answer
 
@@ -52,4 +53,4 @@ Resolved by grilling. New and changed terms (Owner as a Role, Go live, Area; Kha
 - **Owner:** all of the Manager's settings, plus managing Managers and Owners.
 - **Khaidai Admin only:** media limits, the slug, going offline or suspending, and the Area list.
 
-**Media upload.** Photos and video are uploaded from the phone's camera or gallery in the Staff app's Menu editor. Photos are cropped to a fixed shape and compressed on the phone before upload. Video can be trimmed to 30 s. A short in-app tips screen covers filming (good light, a steady hand, 10–20 s, the dish close up).
+**Media upload.** Photos and video are uploaded from the phone's camera or gallery in the Staff app's Menu editor. Photos are cropped to a fixed shape and compressed on the phone before upload. Video can be trimmed to 15 s (lowered from 30 s by Architecture and stack). A short in-app tips screen covers filming (good light, a steady hand, 10–15 s, the dish close up).

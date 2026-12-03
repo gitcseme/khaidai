@@ -27,7 +27,7 @@ Resolved by grilling. New terms (Khaidai Admin, Serving Hours, Option Group, Opt
 
 **Serves N.** Optional, and can be a number or a range ("2–3"). An Option can override it (Half serves 1, Full serves 2–3), and the detail page updates as the Guest picks.
 
-**Photos and video.** Both are optional. For each Restaurant, Khaidai Admin sets **the maximum photos per Menu Item** (default 3, up to 10) and **whether video is allowed** (default off). Lowering a limit keeps media that's already uploaded and only blocks new uploads. The first photo is the Menu thumbnail. An item with no photo shows a placeholder (its initials on the Category colour). Video: at most 1 per Menu Item, up to 30 seconds. Its poster frame is taken automatically and the Restaurant can change it. It plays only on tap, starting muted.
+**Photos and video.** Both are optional. For each Restaurant, Khaidai Admin sets **the maximum photos per Menu Item** (default 3, up to 10) and **whether video is allowed** (default off). Lowering a limit keeps media that's already uploaded and only blocks new uploads. The first photo is the Menu thumbnail. An item with no photo shows a placeholder (its initials on the Category colour). Video: at most 1 per Menu Item, up to 15 seconds (lowered from 30 s by Architecture and stack). Its poster frame is taken automatically and the Restaurant can change it. It plays only on tap, starting muted.
 
 **Tags.** A fixed list Khaidai defines: Vegetarian, Contains beef, Contains seafood, Contains nuts, and a spice level from 0 to 3 chillies. Halal is assumed, not tagged. Restaurants can't add their own tags. Guests can filter the Menu by Vegetarian and "No beef".
 

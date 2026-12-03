@@ -49,3 +49,5 @@ Splitting the Bill per Guest is out of scope. A Manager can reopen a paid Bill, 
 
 - Amended by QR abuse: every Staff Role sees the current **Table Code** for each Table and tells it to seated Guests. The code changes when the Order closes. A Manager can generate a new one mid-visit. Cashier or Manager can **remove a phone** from an Order (PIN and reason required).
 - Amended by Restaurant onboarding: there is a fourth Role, **Owner** (all Manager powers, plus sales history and reports). Managers see only today's sales. Only an Owner manages Managers and Owners. Staff choose their own 4-digit PIN at first sign-in. A forgotten PIN is cleared by a Manager (or by an Owner, for a Manager), and no one else ever sees a PIN.
+
+- Amended by Architecture and stack: the Staff app is an installable PWA; Kitchen mode starts with a **Start shift** tap (unlocks sound, keeps the screen awake) and shows a loud banner when offline or sound is blocked. Staff can sign in from any device; 3 PIN lockouts in a row lock the account until cleared, and Managers and Owners see the lockouts.

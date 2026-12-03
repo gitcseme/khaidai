@@ -44,6 +44,7 @@ The guiding goal: **making a Plan and choosing it must be easy.**
 - [Popularity signals](issues/05-popularity-signals.md): two signals only. Popular is the top 5 Menu Items by distinct paid Orders over a rolling 7 days, each needing at least 5 Orders, with Voids, Clear Table and Plans not counted. Recommended is picked by a Manager (up to 5). Both show as badges and a "Popular" chip first in the Category chips. No ratings.
 - [QR abuse](issues/06-qr-abuse.md): every phone must enter the Table's 4-digit Table Code, which Staff tell the Guests. It is always on, changes when the Order closes, and has a guessing limit. Each Plan gets a 6-character Plan Code that works only at its Restaurant. Spam limits per phone and per Order; Staff can remove a phone from an Order.
 - [Restaurant onboarding](issues/07-restaurant-onboarding.md): Khaidai Admin creates each Restaurant and its first Owner (no self-serve) and may enter the Menu for it; one Go live switch; a new Owner Role sees sales history and reports; Staff choose their own PIN at first sign-in and Managers clear forgotten ones; permanent Table QR codes printed from a PDF; a fixed Area list; public link `khaidai.app/r/<slug>`.
+- [Architecture and stack](issues/09-architecture-and-stack.md): a .NET modular monolith plus a worker; Postgres with one shared schema (RestaurantId, EF filters, RLS); SignalR (push a hint, reload the state); Next.js Guest app and a Vite Staff SPA; ffmpeg video (now 15 s max) to a CDN; a Kitchen PWA with Start shift; Staff PIN from any device with escalating lockouts; Admin with TOTP; anonymous device tokens; Hangfire. Hosting left open.
 
 ## Not yet specified
 
@@ -51,6 +52,7 @@ The guiding goal: **making a Plan and choosing it must be easy.**
 - Subscription pricing for Restaurants. The spec may only need to know that it exists. The photo and video limits Khaidai Admin sets for each Restaurant (Menu Item content model) will probably follow subscription tiers.
 - What else the Khaidai Admin back office does beyond what Restaurant onboarding settled (creating Restaurants and first Owners, slugs, media limits, the Area list, taking a Restaurant offline, editing a Menu on its behalf): support tools and viewing usage across Restaurants.
 - Privacy and data retention for Order history.
+- Hosting: the cloud provider (leaning Azure), a region near Dhaka, object storage and CDN for media, and edge WAF and rate limiting. Left open on purpose by Architecture and stack, whose decisions hold on any provider.
 - How Khaidai coexists with NBR's mandatory fiscal software (EFD/SDC/PKI POS): does Staff key Bills into it and record the challan number, should Khaidai seek NBR approval later, and which areas fall under the mandate? Raised by Bill rules in Bangladesh. It shapes Staff workflow and may pull part of the POS question back toward scope.
 - "Near me" in the Restaurant finder, sorted by distance. It needs location permission and accurate coordinates for each Restaurant.
 - Kitchen ticket printers and routing Rounds to stations (bar vs kitchen). The MVP is screen-only with one kitchen queue, but many kitchens may want paper. Raised by Staff workflow.
