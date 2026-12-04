@@ -107,7 +107,7 @@ The last status of a Round: Kitchen has finished it and it can be taken to the T
 _Avoid_: Served, done, complete
 
 **Sold Out**:
-A Menu Item Kitchen has marked as unavailable for the rest of the business day; Guests can't add it to a Cart.
+A Menu Item Kitchen has marked as unavailable for the rest of the business day; Guests can't add it to a Cart, and a Cart line for it (brought in by a Plan) can't be sent.
 _Avoid_: Out of stock, unavailable, disabled
 
 **Plan**:
