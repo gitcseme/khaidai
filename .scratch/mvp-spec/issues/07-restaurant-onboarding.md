@@ -16,6 +16,7 @@ How does a new Restaurant get onto Khaidai in the MVP? Self-serve signup or set 
 - From Menu Item content model: **Khaidai Admin** (the Khaidai team) is a separate actor from a Restaurant's Manager. For each Restaurant they set the maximum photos per Menu Item (default 3) and whether video is allowed (default off). Decide who does what during onboarding: does Khaidai Admin create the Restaurant, or the Restaurant sign itself up? Menu entry must cover Option Groups, Serving Hours per Category, Hidden items, the default language, and the "prices include VAT" setting.
 - From Popularity signals: Managers pick up to 5 **Recommended** Menu Items in Menu editing.
 - Amended by Architecture and stack: Staff sign in with phone number + PIN **from any device** (no pairing), so lockouts escalate: **3 lockouts in a row lock the account until its PIN is cleared** (by a Manager, or an Owner for a Manager or Owner), and Managers and Owners see the lockouts. Video is now **15 s max**.
+- Amended by Owner reports: "sales history and reports" is, for the MVP, just a **list of Orders by date** (Today, Yesterday, or a date range) with tap-through to each Bill, and a count and sum on top. The Manager sees the same list for Today only.
 
 ## Answer
 
