@@ -12,15 +12,19 @@ _Avoid_: Hotel, shop, vendor, client
 
 **Staff**:
 A person working for a Restaurant who uses Khaidai to handle orders or bills, acting in one or more Roles.
-_Avoid_: Waiter (as a system role), employee, admin
+_Avoid_: Employee, admin
 
 **Khaidai Admin**:
 A person on the Khaidai team who manages Restaurants on the platform: creating them, taking them offline, and setting how many photos and whether video each may upload.
 _Avoid_: Admin (alone), super admin, operator
 
 **Role**:
-What a Staff member is allowed to do: Kitchen, Cashier, Manager or Owner. One Staff member may hold several.
-_Avoid_: Waiter, permission group, position
+What a Staff member is allowed to do: Kitchen, Waiter, Cashier, Manager or Owner. One Staff member may hold several.
+_Avoid_: Permission group, position
+
+**Waiter**:
+The Role that serves Tables: answers Waiter Calls and Bill requests, submits Rounds for Guests and sends Table Messages, but takes no Payments and makes no Voids or Discounts.
+_Avoid_: Server, steward, bearer
 
 **Owner**:
 The Role that can do everything a Manager can, and also see the Restaurant's sales history and reports and manage its Managers.
@@ -141,3 +145,11 @@ _Avoid_: Cancel Order, reset table
 **Idle Order**:
 An open Order with no new Round for longer than the Restaurant's idle limit; flagged to Staff, never closed automatically.
 _Avoid_: Stale order, abandoned order
+
+**Waiter Call**:
+A Guest asking for Staff to come to their Table; a Table has at most one open at a time, and it ends when a Staff member answers it or the Order closes.
+_Avoid_: Call Waiter (that is the button), service request, ping
+
+**Table Message**:
+A message from the Restaurant to every phone at one Table; Guests can read it but not reply.
+_Avoid_: Notification (alone), chat, announcement

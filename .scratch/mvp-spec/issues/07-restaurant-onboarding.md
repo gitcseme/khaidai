@@ -17,6 +17,7 @@ How does a new Restaurant get onto Khaidai in the MVP? Self-serve signup or set 
 - From Popularity signals: Managers pick up to 5 **Recommended** Menu Items in Menu editing.
 - Amended by Architecture and stack: Staff sign in with phone number + PIN **from any device** (no pairing), so lockouts escalate: **3 lockouts in a row lock the account until its PIN is cleared** (by a Manager, or an Owner for a Manager or Owner), and Managers and Owners see the lockouts. Video is now **15 s max**.
 - Amended by Owner reports: "sales history and reports" is, for the MVP, just a **list of Orders by date** (Today, Yesterday, or a date range) with tap-through to each Bill, and a count and sum on top. The Manager sees the same list for Today only.
+- Amended by Call Waiter and Table messages: there is a fifth Role, **Waiter**, which Managers add and remove like Kitchen and Cashier Staff.
 
 ## Answer
 

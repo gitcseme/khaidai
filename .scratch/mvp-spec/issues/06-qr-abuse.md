@@ -42,3 +42,4 @@ This settles the "abuse of Plan URLs" question from the map's fog.
 **Removing a phone.** Cashier or Manager can remove a phone from an Order (PIN and reason required). That phone can't rejoin the Order. Rounds it already sent are handled by the normal Void.
 
 **Phones after the visit.** A phone's link to an Order ends when the Order closes. Sending again needs a new scan and the new Table Code.
+- Amended by Call Waiter and Table messages: more limits. At most one open Waiter Call per Table, and a phone can call again only 1 minute after the last call was answered. Staff can send at most 5 Table Messages per Table every 10 minutes.

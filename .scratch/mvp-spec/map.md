@@ -47,18 +47,10 @@ The guiding goal: **making a Plan and choosing it must be easy.**
 - [Architecture and stack](issues/09-architecture-and-stack.md): a .NET modular monolith plus a worker; Postgres with one shared schema (RestaurantId, EF filters, RLS); SignalR (push a hint, reload the state); Next.js Guest app and a Vite Staff SPA; ffmpeg video (now 15 s max) to a CDN; a Kitchen PWA with Start shift; Staff PIN from any device with escalating lockouts; Admin with TOTP; anonymous device tokens; Hangfire. Hosting left open.
 - [Restaurant finder and Plan screens](issues/10-restaurant-finder-and-plan-screens.md): variant A, a Plan tab like the Table's Cart. Finder by name and area chips; the first "+ Plan" starts the Plan, then the share sheet with the Plan Code shown large; per-person sections with "Me too", each person's own total without VAT, and one estimated Bill for the whole Plan. "Choose Plan" pops up after the Table Code; Sold Out and out-of-hours items land as disabled lines, never sent.
 - [Owner reports](issues/11-owner-reports.md): kept minimal. The Owner sees a list of Orders by the calendar day they were completed (Today, Yesterday, or a date range), each tapping through to its Bill, with only a count and sum on top. Today also shows Orders in progress, and Cleared Tables are marked and left out of the sum. The Manager sees Today only.
+- [Call Waiter and Table messages](issues/12-call-waiter-and-table-messages.md): a new Waiter Role. Guests tap a header bell to call (one open call per Table, no reason to pick); Waiter, Cashier and Manager screens ring until someone taps "Going", escalating after 3 minutes. Any Role can send a preset or free-text Table Message, shown as a banner and kept in the Order timeline; Guests can't reply. In-app only.
 
 ## Not yet specified
 
-- Guest notifications when the app isn't open, and a "call Staff" button that replaces waving at a waiter. In-app notices for Round accepted, ready and Voided are settled by Guest journey.
-- Subscription pricing for Restaurants. The spec may only need to know that it exists. The photo and video limits Khaidai Admin sets for each Restaurant (Menu Item content model) will probably follow subscription tiers.
-- What else the Khaidai Admin back office does beyond what Restaurant onboarding settled (creating Restaurants and first Owners, slugs, media limits, the Area list, taking a Restaurant offline, editing a Menu on its behalf): support tools and viewing usage across Restaurants.
-- Privacy and data retention for Order history.
-- Richer Owner reports, once the owner decides what's needed: sales summaries by payment method, VAT and service charge; a cash-drawer close; an audit list of Voids, Discounts, Clear Tables and reopened Bills per Staff member; Menu Item sales; service figures (average Bill, busy hours, time to Accept); CSV export for the accountant. Deliberately left out of the MVP by Owner reports.
-- Hosting: the cloud provider (leaning Azure), a region near Dhaka, object storage and CDN for media, and edge WAF and rate limiting. Left open on purpose by Architecture and stack, whose decisions hold on any provider.
-- How Khaidai coexists with NBR's mandatory fiscal software (EFD/SDC/PKI POS): does Staff key Bills into it and record the challan number, should Khaidai seek NBR approval later, and which areas fall under the mandate? Raised by Bill rules in Bangladesh. It shapes Staff workflow and may pull part of the POS question back toward scope.
-- "Near me" in the Restaurant finder, sorted by distance. It needs location permission and accurate coordinates for each Restaurant.
-- Kitchen ticket printers and routing Rounds to stations (bar vs kitchen). The MVP is screen-only with one kitchen queue, but many kitchens may want paper. Raised by Staff workflow.
 - How the finished MVP spec breaks into implementation slices. This is the hand-off step at the edge of the map.
 
 ## Out of scope
@@ -71,3 +63,13 @@ The guiding goal: **making a Plan and choosing it must be easy.**
 - Takeaway and delivery orders.
 - Guest accounts and loyalty.
 - Merging Orders from two Tables, splitting an Order, and splitting a Bill per Guest. The MVP only moves an Order to a free Table and records several Payments against one Bill (Staff workflow).
+- Ruled out on 2026-12-05 to keep the MVP lean (the owner may bring any back as a fresh effort):
+  - Push notifications to Guests whose app isn't open. Call Waiter and Table messages are in-app only ([Call Waiter and Table messages](issues/12-call-waiter-and-table-messages.md)).
+  - Subscription pricing for Restaurants. Khaidai Admin sets media limits per Restaurant by hand.
+  - Khaidai Admin back office beyond what Restaurant onboarding settled: support tools and viewing usage across Restaurants.
+  - A privacy and data-retention policy for Order history. Guests stay anonymous (device tokens and display names only); Order records are kept.
+  - Richer Owner reports: sales summaries by payment method and tax, cash-drawer close, an audit list of Voids, Discounts, Clear Tables and reopened Bills, Menu Item sales, service figures, and CSV export (Owner reports).
+  - Hosting choice: provider (leaning Azure), region, media storage and CDN, edge WAF. Decided at deployment; the architecture holds on any provider (Architecture and stack).
+  - Working alongside NBR fiscal software (EFD/SDC/PKI POS) and seeking NBR approval. The Khaidai Bill stays non-fiscal, with an optional VAT challan number field (Bill rules in Bangladesh, Staff workflow).
+  - "Near me" in the Restaurant finder.
+  - Kitchen ticket printers and routing Rounds to stations. The MVP is screen-only with one kitchen queue.
