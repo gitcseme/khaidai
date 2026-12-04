@@ -1,0 +1,615 @@
+<!doctype html>
+<!--
+  PROTOTYPE: throwaway. Answers the "Restaurant finder and Plan screens" wayfinder ticket
+  (.scratch/mvp-spec/issues/10-restaurant-finder-and-plan-screens.md):
+  "What do the screens for planning before the visit look like, mobile-first at 360 px?"
+
+  Three structurally different variants, switchable via ?variant=A|B|C (bottom bar or ← → keys):
+    A  Plan tab: the Plan works like the Table's Cart, with tabs Menu · Plan; the first "+ Plan" starts it.
+    B  Plan hub first: "Plan with friends" creates the Plan; the hub is home, and the Menu is a picker.
+    C  Dish-first: no Plan screen; Menu rows show who picked what, and a drawer groups the Plan by dish.
+  Three phones share one in-memory Plan and Table. No persistence. Open the file in a browser.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Restaurant finder and Plan screens · prototype</title>
+<style>
+  :root { --bg:#eef0f3; --ink:#1d2330; --mute:#6b7280; --line:#e3e5ea; --brand:#d9480f; --brand2:#fff1e8; --ok:#2b8a3e; --warn:#e67700; --bad:#c92a2a; --plan:#5f3dc4; --plan2:#f3f0ff; }
+  * { box-sizing:border-box; }
+  body { margin:0; font:14px/1.35 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; background:var(--bg); color:var(--ink); }
+  header.top { padding:12px 16px; }
+  header.top h1 { font-size:16px; margin:0 0 4px; }
+  header.top .q { color:var(--mute); font-size:12px; max-width:980px; }
+  .stage { display:flex; gap:18px; padding:0 16px 90px; align-items:flex-start; overflow-x:auto; }
+  .phonewrap { flex:none; }
+  .phonewrap .who { font-size:12px; color:var(--mute); margin:0 0 4px 4px; font-weight:600; }
+  .phone { width:360px; height:740px; background:#fff; border:8px solid #111; border-radius:28px; overflow:hidden; position:relative; display:flex; flex-direction:column; }
+  .url { background:#f1f3f5; font-size:11px; color:#495057; padding:6px 10px; border-bottom:1px solid var(--line); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .distance { background:var(--plan2); color:var(--plan); font-size:11px; font-weight:600; padding:4px 10px; }
+  .scroll { flex:1; overflow-y:auto; position:relative; }
+  button { font:inherit; cursor:pointer; border:0; background:none; color:inherit; }
+  input, select { font:inherit; border:1px solid #ced4da; border-radius:8px; padding:9px 10px; width:100%; }
+  .btn { background:var(--brand); color:#fff; border-radius:10px; padding:12px 14px; font-weight:600; width:100%; }
+  .btn.plan { background:var(--plan); }
+  .btn.ghost { background:var(--brand2); color:var(--brand); }
+  .btn.pghost { background:var(--plan2); color:var(--plan); }
+  .btn.small { width:auto; padding:6px 10px; font-size:13px; border-radius:8px; }
+  .add { background:var(--brand2); color:var(--brand); border-radius:8px; padding:5px 10px; font-weight:700; white-space:nowrap; }
+  .add.plan { background:var(--plan2); color:var(--plan); }
+  .qty { display:inline-flex; align-items:center; gap:8px; background:var(--brand); color:#fff; border-radius:8px; padding:3px 6px; font-weight:700; }
+  .qty.plan { background:var(--plan); }
+  .qty button { color:#fff; width:20px; }
+  .pic { border-radius:10px; display:flex; align-items:center; justify-content:center; flex:none; }
+  .muted { color:var(--mute); } .tiny { font-size:11px; } .b { font-weight:600; }
+  .pill { display:inline-block; border-radius:99px; padding:1px 7px; font-size:10px; font-weight:700; margin-right:3px; }
+  .p-pop { background:#fff4e6; color:var(--warn); } .p-rec { background:#e7f5ff; color:#1864ab; } .p-veg { background:#ebfbee; color:var(--ok); } .p-sold { background:#ffe3e3; color:var(--bad); }
+  .row { display:flex; gap:10px; align-items:center; }
+  .chips { display:flex; gap:6px; overflow-x:auto; padding:8px 12px; position:sticky; top:0; background:#fff; z-index:5; border-bottom:1px solid var(--line); }
+  .chip { border:1px solid var(--line); border-radius:99px; padding:5px 10px; white-space:nowrap; font-size:12px; }
+  .chip.on { background:var(--ink); color:#fff; border-color:var(--ink); }
+  .note { margin:8px 12px; padding:8px 10px; background:#f8f9fa; border-radius:8px; font-size:12px; color:#495057; }
+  .item { display:flex; gap:10px; padding:10px 12px; border-bottom:1px solid var(--line); }
+  .item.grey { opacity:.55; }
+  .sheet-bg { position:absolute; inset:0; background:rgba(0,0,0,.35); display:flex; align-items:flex-end; z-index:20; }
+  .sheet { background:#fff; width:100%; max-height:88%; overflow:auto; border-radius:16px 16px 0 0; padding:16px; }
+  .sheet h3 { margin:0 0 8px; font-size:16px; }
+  .toast { position:absolute; left:12px; right:12px; top:44px; background:#1d2330; color:#fff; border-radius:10px; padding:10px 12px; z-index:30; font-size:13px; }
+  .strip { margin:8px 12px; padding:7px 10px; background:var(--plan2); color:var(--plan); border-radius:8px; font-size:12px; font-weight:600; }
+  .bar { border-top:1px solid var(--line); padding:10px 12px; background:#fff; }
+  .tabs { display:flex; border-top:1px solid var(--line); }
+  .tabs button { flex:1; padding:10px 0; font-size:12px; font-weight:600; color:var(--mute); }
+  .tabs button.on { color:var(--plan); box-shadow:inset 0 3px 0 var(--plan); }
+  .sec { padding:10px 12px; border-bottom:6px solid #f1f3f5; }
+  .sec h4 { margin:0 0 6px; font-size:13px; display:flex; justify-content:space-between; align-items:center; }
+  .line { display:flex; justify-content:space-between; align-items:center; gap:8px; padding:5px 0; }
+  .av { display:inline-flex; width:22px; height:22px; border-radius:50%; align-items:center; justify-content:center; font-size:10px; font-weight:700; color:#fff; border:2px solid #fff; margin-left:-6px; }
+  .avs { display:inline-flex; padding-left:6px; align-items:center; }
+  .codebig { font:700 26px/1 ui-monospace, Consolas, monospace; letter-spacing:4px; text-align:center; padding:10px; background:var(--plan2); color:var(--plan); border-radius:10px; }
+  .digits { display:flex; gap:10px; justify-content:center; margin:14px 0; }
+  .digits div { width:48px; height:56px; border:2px solid #ced4da; border-radius:10px; display:flex; align-items:center; justify-content:center; font:700 24px ui-monospace, monospace; }
+  .keypad { display:grid; grid-template-columns:repeat(3,1fr); gap:8px; padding:0 30px; }
+  .keypad button { background:#f1f3f5; border-radius:10px; padding:12px 0; font-size:18px; font-weight:600; }
+  .rest { padding:10px 12px; border-bottom:1px solid var(--line); display:flex; gap:10px; align-items:center; }
+  .chat { background:#e5ddd5; min-height:100%; padding:12px; }
+  .bubble { background:#fff; border-radius:10px; padding:10px; max-width:85%; font-size:13px; box-shadow:0 1px 1px rgba(0,0,0,.1); margin-bottom:8px; }
+  .bubble a { color:#1864ab; text-decoration:underline; cursor:pointer; }
+  .err { color:var(--bad); font-size:12px; margin-top:6px; }
+  .changes li { margin:4px 0; }
+  /* sim panel */
+  .sim { width:320px; flex:none; background:#fff; border-radius:12px; padding:12px; border:1px solid var(--line); }
+  .sim h2 { font-size:14px; margin:0 0 8px; }
+  .sim label { font-size:12px; display:flex; gap:6px; align-items:flex-start; margin:8px 0; }
+  .sim label input { width:auto; }
+  .statebox { font:11px/1.3 ui-monospace, Consolas, monospace; background:#f8f9fa; border-radius:8px; padding:8px; white-space:pre-wrap; max-height:330px; overflow:auto; }
+  /* switcher */
+  .switcher { position:fixed; bottom:16px; left:50%; transform:translateX(-50%); background:#111; color:#fff; border-radius:99px; padding:6px 8px; display:flex; gap:6px; align-items:center; box-shadow:0 6px 20px rgba(0,0,0,.35); z-index:100; font-size:13px; }
+  .switcher button { color:#fff; padding:6px 12px; font-size:16px; }
+  .switcher .lbl { min-width:260px; text-align:center; font-weight:600; }
+</style>
+</head>
+<body>
+<header class="top">
+  <h1>Restaurant finder and Plan screens · PROTOTYPE</h1>
+  <div class="q">
+    <b>Your phone</b> (left) finds a Restaurant and starts a Plan, then shares it to WhatsApp. <b>Asha's phone</b> opens the link and picks too, live.
+    The next day, <b>your phone at Table 7</b> scans the QR code, enters the Table Code <b>4821</b>, and chooses the Plan.
+    The panel on the right adds a third person and changes the Menu between planning and the visit. Purple = planning from a distance (nothing reaches the kitchen).
+  </div>
+</header>
+<div class="stage" id="stage"></div>
+<div class="switcher" id="switcher"></div>
+
+<script>
+// ---------- data ----------
+const RESTS = [
+  { id:'r1', en:'Star Kabab', bn:'স্টার কাবাব', slug:'star-kabab-dhanmondi', area:'Dhaka › Dhanmondi', addr:'House 12, Road 2, Dhanmondi', phone:'01711-000111', hours:'11 am – 11 pm', logo:'⭐', col:'#f6e3b4', popular:'Kacchi Biryani' },
+  { id:'r2', en:'Kacchi Bhai', bn:'কাচ্চি ভাই', slug:'kacchi-bhai-gulshan', area:'Dhaka › Gulshan', addr:'Road 11, Gulshan 2', phone:'01711-000222', hours:'12 pm – 11 pm', logo:'🍛', col:'#f9edd2', popular:'Kacchi Biryani' },
+  { id:'r3', en:'Sultan’s Dine', bn:'সুলতান’স ডাইন', slug:'sultans-dine-dhanmondi', area:'Dhaka › Dhanmondi', addr:'Satmasjid Road', phone:'01711-000333', hours:'12 pm – 11 pm', logo:'👑', col:'#ecc8b5', popular:'Borhani' },
+  { id:'r4', en:'Nanna Biryani', bn:'নান্না বিরিয়ানি', slug:'nanna-biryani', area:'Dhaka › Old Dhaka', addr:'Becharam Dewri', phone:'01711-000444', hours:'10 am – 10 pm', logo:'🍗', col:'#fbecc0', popular:'Morog Polao' },
+  { id:'r5', en:'Panshi', bn:'পানসী', slug:'panshi-sylhet', area:'Sylhet › Zindabazar', addr:'Zindabazar Point', phone:'01711-000555', hours:'7 am – 11 pm', logo:'🐟', col:'#dcefd0', popular:'Vorta platter' },
+];
+const AREAS = ['Dhaka › Dhanmondi', 'Dhaka › Gulshan', 'Dhaka › Old Dhaka', 'Sylhet › Zindabazar'];
+const CATS = [
+  { id:'c0', en:'Breakfast', bn:'নাস্তা', hours:'7–11 am' },
+  { id:'c1', en:'Starters', bn:'স্টার্টার' },
+  { id:'c2', en:'Rice & Biryani', bn:'ভাত ও বিরিয়ানি' },
+  { id:'c3', en:'Curries', bn:'তরকারি' },
+  { id:'c4', en:'Drinks', bn:'পানীয়' },
+];
+const ITEMS = [
+  { id:'i9', cat:'c0', en:'Paratha & Bhaji', bn:'পরোটা ভাজি', price:90, serves:1, emoji:'🫓', col:'#f3e6cf', desc:'Two parathas with mixed vegetable bhaji.', veg:true },
+  { id:'i1', cat:'c1', en:'Beef Chop', bn:'গরুর চপ', price:180, serves:2, emoji:'🥩', col:'#f3d9c4', desc:'Crispy minced beef cutlet with potato.', beef:true, pop:true, video:true },
+  { id:'i2', cat:'c1', en:'Vegetable Pakora', bn:'সবজি পাকোড়া', price:120, serves:2, emoji:'🥬', col:'#dcefd0', desc:'Gram-flour fritters, mint chutney.', veg:true, rec:true },
+  { id:'i3', cat:'c2', en:'Kacchi Biryani', bn:'কাচ্চি বিরিয়ানি', price:420, serves:1, emoji:'🍛', col:'#f6e3b4', desc:'Mutton and aromatic rice, slow-cooked with potato.', pop:true, video:true, opt:'Full' },
+  { id:'i4', cat:'c2', en:'Morog Polao', bn:'মোরগ পোলাও', price:350, serves:1, emoji:'🍗', col:'#f9edd2', desc:'Chicken roast on fragrant polao.', rec:true },
+  { id:'i5', cat:'c3', en:'Beef Bhuna', bn:'গরুর ভুনা', price:320, serves:2, emoji:'🍲', col:'#ecc8b5', desc:'Dry slow-fried beef curry.', beef:true, video:true },
+  { id:'i6', cat:'c3', en:'Dal', bn:'ডাল', price:90, serves:3, emoji:'🥣', col:'#fbecc0', desc:'Yellow lentils, tempered with garlic.', veg:true },
+  { id:'i7', cat:'c4', en:'Borhani', bn:'বোরহানি', price:80, serves:1, emoji:'🥛', col:'#e6f0e6', desc:'Spiced yoghurt drink.', pop:true, veg:true },
+  { id:'i8', cat:'c4', en:'Lemon Mint', bn:'লেবু পুদিনা', price:100, serves:1, emoji:'🍋', col:'#eef6c8', desc:'Fresh lemon, mint, soda.', veg:true },
+];
+const item = id => ITEMS.find(i => i.id === id);
+const rest = id => RESTS.find(r => r.id === id);
+const tk = n => '৳' + n.toLocaleString('en-IN');
+const NOW = new Date('2026-12-04T19:00:00');
+const fmtDate = d => d.toLocaleDateString('en-GB', { day:'numeric', month:'short', year:'numeric' });
+const until = () => fmtDate(new Date(S.plan.changed.getTime() + 30*864e5));
+const COLORS = { p1:'#d9480f', p2:'#1971c2', rafi:'#2b8a3e' };
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c]));
+
+// The Restaurant's Menu at the visit (next day), when the panel's "Menu changed" box is ticked.
+const tablePrice = i => (S.menuChanged && i.id === 'i5') ? 340 : i.price;
+const tableSoldOut = i => S.menuChanged && i.id === 'i6';
+
+// ---------- state ----------
+const PHONES = [
+  { id:'p1', label:'Your phone · planning at home, Thursday' },
+  { id:'p2', label:'Asha’s phone · gets the link on WhatsApp' },
+  { id:'p3', label:'Your phone again · at Table 7, Friday' },
+];
+const OTHER_PLAN = { id:'Zq81bTn4Wd', code:'Q4ZP8M', name:'Lunch at Kacchi Bhai', rest:'r2' };
+const blankUi = screen => ({ screen, sheet:null, toast:null, cat:'pop', veg:false, nobeef:false, q:'', area:'', tab:'menu', rest:'r1' });
+let S;
+function reset() {
+  S = {
+    plan: null,          // { id, code, name, rest, people:{pid:name}, carts:{pid:{itemId:qty}}, changed, shared }
+    opened: { p1:[OTHER_PLAN.id], p2:[] },   // Plans each phone has opened (your Table phone is the same phone as p1)
+    menuChanged: true,
+    table: { joined:false, digits:'', tries:0, cart:[], sent:0, chosen:false },
+    lastPick: null,
+    ui: { p1:blankUi('finder'), p2:blankUi('chat'), p3:blankUi('scan') },
+  };
+}
+reset();
+const variant = () => { const v = new URLSearchParams(location.search).get('variant'); return VARIANTS[v] ? v : 'A'; };
+const VARIANTS = { A:'Plan tab (like the Table’s Cart)', B:'Plan hub first', C:'Dish-first: who picked what' };
+
+const myName = p => S.plan?.people[p];
+const cart = pid => S.plan.carts[pid] || (S.plan.carts[pid] = {});
+const count = pid => Object.values(S.plan?.carts[pid] || {}).reduce((a, b) => a + b, 0);
+const planCount = () => S.plan ? Object.keys(S.plan.carts).reduce((a, pid) => a + count(pid), 0) : 0;
+const planTotal = () => S.plan ? Object.values(S.plan.carts).flatMap(c => Object.entries(c)).reduce((a, [id, q]) => a + item(id).price * q, 0) : 0;
+const peopleIds = () => Object.keys(S.plan?.people || {});
+const avatar = pid => `<span class="av" style="background:${COLORS[pid]}">${esc(S.plan.people[pid][0])}</span>`;
+const pickers = id => peopleIds().filter(pid => (S.plan.carts[pid] || {})[id]);
+// At the visit (Friday dinner) Breakfast is outside its Serving Hours.
+const unavailable = i => tableSoldOut(i) ? 'Sold out today' : (CATS.find(c => c.id === i.cat).hours ? 'Served ' + CATS.find(c => c.id === i.cat).hours : null);
+const live = () => S.table.cart.filter(l => !unavailable(item(l.itemId)));
+const tableCount = () => live().reduce((a, l) => a + l.qty, 0);
+const tableTotal = () => live().reduce((a, l) => a + tablePrice(item(l.itemId)) * l.qty, 0);
+
+// ---------- actions ----------
+function toast(p, msg, ms = 2600) { const u = S.ui[p]; u.toast = msg; setTimeout(() => { if (u.toast === msg) { u.toast = null; render(); } }, ms); }
+function addTo(pid, id, n = 1) {
+  const c = cart(pid); c[id] = (c[id] || 0) + n; S.plan.changed = new Date(NOW);
+  const lp = S.lastPick = { by:pid, id }; setTimeout(() => { if (S.lastPick === lp) { S.lastPick = null; render(); } }, 4000);
+}
+function createPlan(p, name, me) {
+  S.plan = { id:'9fK2xQ7aLm', code:'K7M2QX', name: name || `Plan for ${rest(S.ui[p].rest).en}`, rest:S.ui[p].rest, people:{ [p]: me || 'You' }, carts:{}, changed:new Date(NOW), shared:false };
+  S.opened[p].push(S.plan.id);
+}
+const val = id => (document.getElementById(id)?.value || '').trim();
+function setv(p, k, v) { S.ui[p][k] = v; render(); }
+
+function act(p, a, arg) {
+  const u = S.ui[p], V = variant();
+  switch (a) {
+    // finder
+    case 'open': u.rest = arg; u.screen = 'rest'; u.cat = 'pop'; break;
+    case 'area': u.area = arg; break;
+    case 'back': u.screen = arg; u.sheet = null; break;
+    // menu
+    case 'cat': u.cat = arg; break;
+    case 'veg': u.veg = !u.veg; break;
+    case 'nobeef': u.nobeef = !u.nobeef; break;
+    case 'tab': u.tab = arg; break;
+    case 'sheet': u.sheet = arg; break;
+    case 'close': u.sheet = null; break;
+    // plan
+    case 'padd':
+      if (S.plan && S.plan.rest !== u.rest) { toast(p, 'This prototype holds one Plan, and it is for another Restaurant. Reset to start again.'); break; }
+      if (!S.plan || !myName(p)) {
+        u.pending = arg; u.sheet = V === 'A' ? 'startplan' : 'name'; break;
+      }
+      addTo(p, arg); break;
+    case 'pdec': { const c = cart(p); if (--c[arg] <= 0) delete c[arg]; S.plan.changed = new Date(NOW); break; }
+    case 'startplanA': createPlan(p, val(p + '-pname'), val(p + '-me')); addTo(p, u.pending); u.sheet = 'share'; break;
+    case 'startplanB': createPlan(p, val(p + '-pname'), val(p + '-me')); u.screen = 'hub'; u.sheet = 'share'; break;
+    case 'nameok': {
+      const n = val(p + '-me') || 'Guest';
+      if (!S.plan) { createPlan(p, '', n); addTo(p, u.pending); u.sheet = null; toast(p, `Plan started. Tap “Share” when you’re ready to invite friends.`, 3500); break; }
+      S.plan.people[p] = n; if (!S.opened[p].includes(S.plan.id)) S.opened[p].push(S.plan.id);
+      u.sheet = null; u.rest = S.plan.rest;
+      u.screen = V === 'A' ? 'rest' : V === 'B' ? 'hub' : 'rest'; u.tab = V === 'A' ? 'plan' : 'menu';
+      if (u.pending) { addTo(p, u.pending); u.pending = null; }
+      break; }
+    case 'share': S.plan.shared = true; u.sheet = null; toast(p, `Sent to “Friday crew” on ${arg}.`); break;
+    case 'copylink': u.sheet = null; toast(p, 'Link copied.'); break;
+    case 'link': u.sheet = 'name'; u.pending = null; break;
+    case 'metoo': { const [from, id] = arg.split(':'); addTo(p, id, 1); toast(p, `Added ${item(id).en} to your picks.`, 1800); break; }
+    case 'copyall': { const src = S.plan.carts[arg]; Object.entries(src).forEach(([id, q]) => addTo(p, id, q)); toast(p, `Copied ${S.plan.people[arg]}’s picks to yours.`); break; }
+    case 'picker': u.screen = 'picker'; break;
+    // table
+    case 'scan': u.screen = 'tablecode'; S.table.digits = ''; break;
+    case 'digit': {
+      const t = S.table; if (t.tries >= 5) break;
+      if (arg === 'del') { t.digits = t.digits.slice(0, -1); break; }
+      t.digits += arg;
+      if (t.digits.length === 4) {
+        if (t.digits === '4821') { t.joined = true; u.screen = 'tablemenu'; u.rest = 'r1'; if (V === 'A' && remembered().length) u.sheet = 'chooser'; }
+        else { t.tries++; t.digits = ''; u.codeErr = t.tries >= 5 ? 'Too many tries. Wait 5 minutes, or ask Staff.' : `That isn’t this Table’s code. ${5 - t.tries} tries left.`; }
+      }
+      break; }
+    case 'choose': choosePlan(p, arg); break;
+    case 'usecode': {
+      const v = val(p + '-code').toUpperCase(), byLink = v.match(/P\/(\w+)/i);
+      u.chooseErr = null;
+      const isThis = S.plan && (v === S.plan.code || (byLink && byLink[1].toLowerCase() === S.plan.id.toLowerCase()));
+      const isOther = v === OTHER_PLAN.code;
+      if (isThis && S.plan.rest === 'r1') choosePlan(p, S.plan.id);
+      else if (isThis || isOther) u.chooseErr = `That Plan is for ${rest(isOther ? OTHER_PLAN.rest : S.plan.rest).en}. It can only be chosen there.`;
+      else u.chooseErr = 'No Plan with that code at Star Kabab.';
+      break; }
+    case 'tadd': { const l = S.table.cart.find(l => l.itemId === arg && l.by === 'You'); if (l) l.qty++; else S.table.cart.push({ itemId:arg, qty:1, by:'You' }); break; }
+    case 'tdec': { const l = S.table.cart[+arg]; if (--l.qty <= 0) S.table.cart.splice(+arg, 1); break; }
+    case 'tinc': S.table.cart[+arg].qty++; break;
+    case 'tdel': S.table.cart.splice(+arg, 1); break;
+    case 'send': S.table.sent++; S.table.cart = S.table.cart.filter(l => unavailable(item(l.itemId))); u.screen = 'tablemenu'; toast(p, 'Round sent. Waiting for the kitchen…'); break;
+  }
+  render();
+}
+function remembered() {
+  return S.opened.p1.map(id => id === OTHER_PLAN.id ? OTHER_PLAN : (S.plan && S.plan.id === id ? S.plan : null))
+    .filter(pl => pl && pl.rest === 'r1');
+}
+function choosePlan(p, id) {
+  const u = S.ui[p], changed = [], skipped = [];
+  let n = 0;
+  peopleIds().forEach(pid => Object.entries(S.plan.carts[pid] || {}).forEach(([iid, q]) => {
+    const i = item(iid), by = S.plan.people[pid];
+    const off = unavailable(i);
+    if (off) skipped.push(`${i.en}: ${off.toLowerCase()}. It’s in your Cart greyed out and won’t be sent (${by}’s pick).`);
+    else if (tablePrice(i) !== i.price && !changed.some(c => c.startsWith(i.en))) changed.push(`${i.en} is now ${tk(tablePrice(i))} (it was ${tk(i.price)} when you planned).`);
+    S.table.cart.push({ itemId:iid, qty:q, by, opt:i.opt }); if (!off) n += q;
+  }));
+  S.table.chosen = true;
+  u.summary = { name:S.plan.name, n, people:peopleIds().map(pid => S.plan.people[pid]), changed, skipped };
+  u.sheet = 'changed'; u.chooseErr = null;
+}
+function rafi() {
+  if (!S.plan) return;
+  S.plan.people.rafi = 'Rafi'; addTo('rafi', 'i3'); addTo('rafi', 'i7'); addTo('rafi', 'i6'); addTo('rafi', 'i9');
+  render();
+}
+
+// ---------- shared pieces ----------
+const lang = p => S.ui[p].lang === 'bn';
+function restHeader(r, compact) {
+  if (compact) return `<div class="rest"><div class="pic" style="width:36px;height:36px;background:${r.col};font-size:20px">${r.logo}</div><div><div class="b">${r.en} · ${r.bn}</div><div class="tiny muted">Table 7</div></div></div>`;
+  return `<div style="height:84px;background:linear-gradient(135deg,${r.col},#fff)"></div>
+  <div style="padding:0 12px 10px;margin-top:-28px">
+    <div class="pic" style="width:56px;height:56px;background:#fff;border:2px solid ${r.col};font-size:30px">${r.logo}</div>
+    <div class="b" style="font-size:17px;margin-top:6px">${r.en}</div><div class="muted">${r.bn}</div>
+    <div class="tiny muted" style="margin-top:4px">${r.area} · ${r.addr}</div>
+    <div class="row tiny" style="margin-top:6px;justify-content:space-between"><span>🕐 Open ${r.hours}</span><span class="add">📞 Call</span></div>
+  </div>`;
+}
+function menuList(p, mode, control, extra) {
+  const u = S.ui[p];
+  let h = `<div class="chips"><button class="chip ${u.cat === 'pop' ? 'on' : ''}" onclick="act('${p}','cat','pop')">⭐ Popular</button>`
+    + CATS.map(c => `<button class="chip ${u.cat === c.id ? 'on' : ''}" onclick="act('${p}','cat','${c.id}')">${c.en}</button>`).join('')
+    + `<button class="chip ${u.veg ? 'on' : ''}" onclick="act('${p}','veg')">Veg</button><button class="chip ${u.nobeef ? 'on' : ''}" onclick="act('${p}','nobeef')">No beef</button></div>`;
+  let items = u.cat === 'pop' ? ITEMS.filter(i => i.pop || i.rec) : ITEMS.filter(i => i.cat === u.cat);
+  if (u.veg) items = items.filter(i => i.veg);
+  if (u.nobeef) items = items.filter(i => !i.beef);
+  const cat = CATS.find(c => c.id === u.cat);
+  if (cat?.hours) h += `<div class="note">Served ${cat.hours}.${mode === 'plan' ? ' You can still add it to a Plan for a morning visit.' : ''}</div>`;
+  h += items.map(i => {
+    const grey = CATS.find(c => c.id === i.cat).hours, sold = mode === 'table' && unavailable(i), price = mode === 'table' ? tablePrice(i) : i.price;
+    return `<div class="item ${grey || sold ? 'grey' : ''}">
+      <div class="pic" style="width:64px;height:64px;background:${i.col};font-size:30px;position:relative">${i.emoji}${i.video ? '<span style="position:absolute;right:3px;bottom:2px;font-size:11px">▶</span>' : ''}</div>
+      <div style="flex:1;min-width:0">
+        <div class="b">${lang(p) ? i.bn : i.en}</div>
+        <div class="tiny muted">${i.desc}</div>
+        <div style="margin-top:3px">${i.pop ? '<span class="pill p-pop">Popular</span>' : ''}${i.rec ? '<span class="pill p-rec">Recommended</span>' : ''}${i.veg ? '<span class="pill p-veg">Veg</span>' : ''}${sold ? '<span class="pill p-sold">${unavailable(i)}</span>' : ''}</div>
+        <div class="row" style="justify-content:space-between;margin-top:4px"><span class="b">${tk(price)} <span class="tiny muted">· serves ${i.serves}</span></span>${sold ? '' : control(i)}</div>
+        ${extra ? extra(i) : ''}
+      </div></div>`;
+  }).join('');
+  return h;
+}
+function shell(p, url, body, foot = '', distance = false) {
+  const u = S.ui[p];
+  return `<div class="phone" id="ph-${p}">
+    <div class="url">🔒 ${url}</div>
+    ${distance ? '<div class="distance">Planning from a distance · nothing is sent to the kitchen</div>' : ''}
+    <div class="scroll">${body}</div>${foot}
+    ${u.toast ? `<div class="toast">${esc(u.toast)}</div>` : ''}
+    ${u.sheet ? `<div class="sheet-bg" onclick="if(event.target===this)act('${p}','close')"><div class="sheet">${sheet(p)}</div></div>` : ''}
+  </div>`;
+}
+const planUrl = () => `khaidai.app/p/${S.plan.id}`;
+function liveStrip(p) {
+  const lp = S.lastPick;
+  if (!lp || lp.by === p || !S.plan?.people[lp.by]) return '';
+  return `<div class="strip">${esc(S.plan.people[lp.by])} just picked ${item(lp.id).en}</div>`;
+}
+function myControl(p) {
+  return i => {
+    const q = S.plan && (S.plan.carts[p] || {})[i.id];
+    return q ? `<span class="qty plan"><button onclick="act('${p}','pdec','${i.id}')">−</button>${q}<button onclick="act('${p}','padd','${i.id}')">+</button></span>`
+             : `<button class="add plan" onclick="act('${p}','padd','${i.id}')">+ Plan</button>`;
+  };
+}
+// Plan grouped by person (used by A and B)
+function personSections(p) {
+  const ids = peopleIds().sort((a, b) => (a === p ? -1 : b === p ? 1 : 0));
+  return ids.map(pid => {
+    const lines = Object.entries(S.plan.carts[pid] || {}), mine = pid === p;
+    return `<div class="sec"><h4><span>${avatar(pid)} ${mine ? 'You' : esc(S.plan.people[pid])} <span class="muted tiny">· ${count(pid)} item${count(pid) === 1 ? '' : 's'} · ${tk(personTotal(pid))}</span></span>
+      ${!mine && lines.length ? `<button class="add plan" onclick="act('${p}','copyall','${pid}')">Copy all to mine</button>` : ''}</h4>
+      ${lines.length ? lines.map(([id, q]) => `<div class="line"><span>${q}× ${item(id).en}${item(id).opt ? ` <span class="tiny muted">(${item(id).opt})</span>` : ''} <span class="tiny muted">· ${tk(item(id).price * q)}</span></span>
+        ${mine ? `<span class="qty plan"><button onclick="act('${p}','pdec','${id}')">−</button>${q}<button onclick="act('${p}','padd','${id}')">+</button></span>`
+               : `<button class="add plan" onclick="act('${p}','metoo','${pid}:${id}')">+ Me too</button>`}</div>`).join('')
+        : `<div class="tiny muted">${mine ? 'Nothing picked yet.' : 'Still choosing…'}</div>`}
+    </div>`;
+  }).join('');
+}
+const personTotal = pid => Object.entries(S.plan.carts[pid] || {}).reduce((a, [id, q]) => a + item(id).price * q, 0);
+// Estimated Bill, built like the Table's Bill (Bill rules in Bangladesh): service charge, then VAT on subtotal + service charge, then round down to whole taka.
+const SERVICE = 0.10, VAT = 0.05;
+const tk2 = n => '৳' + n.toLocaleString('en-IN', { minimumFractionDigits:2, maximumFractionDigits:2 });
+function planBill() {
+  const sub = planTotal(), sc = Math.round(sub * SERVICE * 100) / 100, vat = Math.round((sub + sc) * VAT * 100) / 100;
+  const raw = sub + sc + vat, total = Math.floor(raw);
+  return { sub, sc, vat, adj: Math.round((total - raw) * 100) / 100, total };
+}
+function billEstimate() {
+  const b = planBill(), row = (l, v, cls = '') => `<div class="line ${cls}" style="padding:2px 0"><span>${l}</span><span>${v}</span></div>`;
+  return `<div class="sec"><h4><span>🧾 Estimated Bill</span><span class="tiny muted">today’s prices</span></h4>
+    ${row('Subtotal · ' + planCount() + ' items', tk2(b.sub))}
+    ${row('Service charge 10%', tk2(b.sc), 'muted')}
+    ${row('VAT 5%', tk2(b.vat), 'muted')}
+    ${row('Rounding', tk2(b.adj), 'muted')}
+    ${row('Estimated total', tk(b.total), 'b')}
+    <div class="tiny muted" style="margin-top:4px">Only an estimate. The real Bill is made at the Table, with that day’s prices, and paid at the counter.</div></div>`;
+}
+function planHead(p) {
+  return `<div class="sec" style="background:var(--plan2)">
+    <div class="row" style="justify-content:space-between"><div><div class="b" style="font-size:16px">${esc(S.plan.name)}</div>
+      <div class="tiny muted">${rest(S.plan.rest).en} · ${peopleIds().length} ${peopleIds().length === 1 ? 'person' : 'people'} · about ${tk(planBill().total)}</div></div>
+      <button class="btn small plan" onclick="act('${p}','sheet','share')">Share</button></div>
+    <div class="tiny muted" style="margin-top:6px">Available until <b>${until()}</b> · changes save themselves · Plan Code <b>${S.plan.code}</b></div>
+  </div>`;
+}
+
+// ---------- sheets ----------
+function sheet(p) {
+  const u = S.ui[p], r = rest(u.rest);
+  switch (u.sheet) {
+    case 'startplan': return `<h3>Start a Plan</h3><div class="tiny muted" style="margin-bottom:10px">Pick together with friends before you go. No sign-in.</div>
+      <div class="tiny b">Plan name</div><input id="${p}-pname" value="Friday dinner at ${r.en}">
+      <div class="tiny b" style="margin-top:8px">Your name (friends see it next to your picks)</div><input id="${p}-me" value="Rumi">
+      <button class="btn plan" style="margin-top:12px" onclick="act('${p}','startplanA')">Start Plan and add ${item(u.pending).en}</button>`;
+    case 'name': {
+      const joining = !!S.plan;
+      return `<h3>${joining ? `Join “${esc(S.plan.name)}”` : 'What’s your name?'}</h3>
+      <div class="tiny muted" style="margin-bottom:10px">${joining ? `${peopleIds().map(pid => esc(S.plan.people[pid])).join(', ')} ${peopleIds().length === 1 ? 'is' : 'are'} picking at ${rest(S.plan.rest).en}. Everyone sees everyone’s picks.` : 'Your friends will see it next to your picks. No sign-in.'}</div>
+      <input id="${p}-me" value="${p === 'p2' ? 'Asha' : 'Rumi'}">
+      <button class="btn plan" style="margin-top:12px" onclick="act('${p}','nameok')">${joining ? 'Join Plan' : 'Start Plan'}</button>`; }
+    case 'share': return `<h3>Share “${esc(S.plan.name)}”</h3>
+      <div class="tiny muted">Anyone with the link can add picks until <b>${until()}</b>.</div>
+      <div class="url" style="margin:10px 0;border-radius:8px">${planUrl()}</div>
+      <div class="tiny b">Plan Code (easy to remember, works only at ${rest(S.plan.rest).en})</div>
+      <div class="codebig" style="margin:6px 0 12px">${S.plan.code}</div>
+      <div class="row"><button class="btn" style="background:#25d366" onclick="act('${p}','share','WhatsApp')">WhatsApp</button><button class="btn" style="background:#0084ff" onclick="act('${p}','share','Messenger')">Messenger</button></div>
+      <button class="btn pghost" style="margin-top:8px" onclick="act('${p}','copylink')">Copy link</button>`;
+    case 'drawer': return drawerBody(p);
+    case 'chooser': return chooserBody(p);
+    case 'changed': {
+      const s = u.summary;
+      return `<h3>“${esc(s.name)}” is in your Cart</h3>
+      <div class="muted">${s.n} items picked by ${s.people.map(esc).join(', ')}. Nothing is sent until you tap Send.</div>
+      ${s.changed.length || s.skipped.length ? `<div class="b" style="margin-top:12px">What changed since you planned</div><ul class="changes">${[...s.changed, ...s.skipped].map(x => `<li>${x}</li>`).join('')}</ul>`
+        : `<div style="margin-top:12px" class="b">Everything is as you planned.</div>`}
+      <button class="btn" style="margin-top:12px" onclick="act('${p}','back','cart')">Review Cart</button>`; }
+  }
+  return '';
+}
+function chooserBody(p) {
+  const u = S.ui[p], list = remembered();
+  return `<h3>Choose Plan</h3>
+    <div class="tiny muted" style="margin-bottom:8px">The whole Plan goes into your Cart. You can change it before sending.</div>
+    ${list.length ? list.map(pl => `<div class="sec" style="border:1px solid var(--line);border-radius:10px;margin-bottom:8px"><div class="row" style="justify-content:space-between">
+      <div><div class="b">${esc(pl.name)}</div><div class="tiny muted">${planCount()} items · ${peopleIds().map(pid => esc(S.plan.people[pid])).join(', ')}</div></div>
+      <button class="btn small plan" onclick="act('${p}','choose','${pl.id}')">Choose</button></div></div>`).join('')
+      : `<div class="note" style="margin:0 0 8px">No Plans for Star Kabab on this phone.</div>`}
+    <div class="tiny b" style="margin-top:6px">Got a Plan Code or link from a friend?</div>
+    <div class="row" style="margin-top:4px"><input id="${p}-code" placeholder="K7M2QX or khaidai.app/p/…"><button class="btn small plan" onclick="act('${p}','usecode')">Use</button></div>
+    ${u.chooseErr ? `<div class="err">${u.chooseErr}</div>` : ''}
+    <button class="btn ghost" style="margin-top:12px" onclick="act('${p}','close')">Not now, I’ll pick here</button>`;
+}
+
+// ---------- finders (one per variant) ----------
+function finder(p) {
+  const u = S.ui[p], V = variant();
+  const restRow = r => `<button class="rest" style="width:100%;text-align:left" onclick="act('${p}','open','${r.id}')">
+    <div class="pic" style="width:48px;height:48px;background:${r.col};font-size:24px">${r.logo}</div>
+    <div style="flex:1"><div class="b">${r.en} <span class="muted" style="font-weight:400">${r.bn}</span></div><div class="tiny muted">${r.area}</div><div class="tiny" style="color:var(--warn)">Popular: ${r.popular}</div></div><span class="muted">›</span></button>`;
+  const q = u.q.toLowerCase();
+  const byName = r => !q || r.en.toLowerCase().includes(q) || r.bn.includes(u.q);
+  const search = `<div style="padding:12px 12px 6px"><input id="${p}-q" placeholder="Search Restaurants by name" value="${esc(u.q)}" oninput="setv('${p}','q',this.value)"></div>`;
+  if (V === 'A') {
+    const list = RESTS.filter(r => byName(r) && (!u.area || r.area === u.area));
+    return `<div style="padding:12px 12px 0" class="b">Find a Restaurant</div>${search}
+      <div class="chips" style="position:static;border:0"><button class="chip ${!u.area ? 'on' : ''}" onclick="act('${p}','area','')">All areas</button>${AREAS.map(a => `<button class="chip ${u.area === a ? 'on' : ''}" onclick="act('${p}','area','${a}')">${a.split(' › ')[1]}</button>`).join('')}</div>
+      ${list.map(restRow).join('') || '<div class="note">No Restaurants match.</div>'}`;
+  }
+  if (V === 'B') {
+    if (!u.area) return `<div style="padding:16px 12px 6px"><div class="b" style="font-size:17px">Where are you going?</div><div class="tiny muted">Pick an area, then a Restaurant.</div></div>
+      ${AREAS.map(a => `<button class="rest" style="width:100%;text-align:left" onclick="act('${p}','area','${a}')"><span style="font-size:20px">📍</span><div style="flex:1"><div class="b">${a.split(' › ')[1]}</div><div class="tiny muted">${a.split(' › ')[0]} · ${RESTS.filter(r => r.area === a).length} Restaurants</div></div><span class="muted">›</span></button>`).join('')}
+      <div class="note">Know the name? <a style="color:var(--plan);cursor:pointer" onclick="act('${p}','area','*')">Search all Restaurants</a></div>`;
+    const list = RESTS.filter(r => byName(r) && (u.area === '*' || r.area === u.area));
+    return `<div class="row" style="padding:12px 12px 0;justify-content:space-between"><span class="b">📍 ${u.area === '*' ? 'All areas' : u.area}</span><button class="add" onclick="act('${p}','area','')">Change</button></div>${search}${list.map(restRow).join('') || '<div class="note">No Restaurants match.</div>'}`;
+  }
+  // C: one box matches names and areas
+  const list = RESTS.filter(r => !q || byName(r) || r.area.toLowerCase().includes(q));
+  const areaHits = q ? AREAS.filter(a => a.toLowerCase().includes(q)) : [];
+  return `<div style="padding:16px 12px 0"><div class="b" style="font-size:17px">Where do you want to eat?</div></div>
+    <div style="padding:8px 12px 6px"><input id="${p}-q" placeholder="Restaurant or area, e.g. Dhanmondi" value="${esc(u.q)}" oninput="setv('${p}','q',this.value)"></div>
+    ${areaHits.map(a => `<div class="tiny muted" style="padding:2px 14px">📍 in ${a}</div>`).join('')}
+    ${!q ? `<div class="tiny muted" style="padding:6px 14px">Try: <a style="color:var(--plan);cursor:pointer" onclick="setv('${p}','q','Dhanmondi')">Dhanmondi</a> · <a style="color:var(--plan);cursor:pointer" onclick="setv('${p}','q','Gulshan')">Gulshan</a> · <a style="color:var(--plan);cursor:pointer" onclick="setv('${p}','q','Kacchi')">Kacchi</a></div>` : ''}
+    ${list.map(restRow).join('') || '<div class="note">No Restaurants match.</div>'}`;
+}
+
+// ---------- planning screens per variant ----------
+function planningPhone(p) {
+  const u = S.ui[p], V = variant(), r = rest(u.rest);
+  if (u.screen === 'finder') return shell(p, 'khaidai.app', finder(p));
+  if (u.screen === 'chat') {
+    const body = `<div class="chat"><div class="tiny" style="text-align:center;color:#555;margin-bottom:10px">WhatsApp · Friday crew</div>
+      <div class="bubble"><b style="color:#d9480f">Rumi</b><br>dinner friday? 🍛</div>
+      ${S.plan?.shared ? `<div class="bubble"><b style="color:#d9480f">${esc(S.plan.people.p1)}</b><br>Let’s pick what we eat 👇<br><a onclick="act('${p}','link')">${planUrl()}</a><br><span class="tiny muted">${esc(S.plan.name)} · Plan Code ${S.plan.code}</span></div>`
+        : `<div class="tiny" style="text-align:center;color:#555;margin-top:20px">Waiting for Rumi to share a Plan link…<br>(start a Plan on the left phone, then Share → WhatsApp)</div>`}</div>`;
+    return shell(p, 'WhatsApp', body);
+  }
+  const url = S.plan && myName(p) ? planUrl() : `khaidai.app/r/${r.slug}`;
+  const strip = liveStrip(p);
+  if (V === 'A') {
+    const tabs = S.plan && myName(p) ? `<div class="tabs"><button class="${u.tab === 'menu' ? 'on' : ''}" onclick="act('${p}','tab','menu')">Menu</button><button class="${u.tab === 'plan' ? 'on' : ''}" onclick="act('${p}','tab','plan')">Plan · ${planCount()}</button></div>` : '';
+    const back = !myName(p) ? `<div class="tiny" style="padding:6px 12px"><a style="cursor:pointer;color:var(--plan)" onclick="act('${p}','back','finder')">‹ All Restaurants</a></div>` : '';
+    const body = u.tab === 'plan' && S.plan ? planHead(p) + strip + personSections(p) + billEstimate()
+      : back + restHeader(r) + strip + menuList(p, 'plan', myControl(p), i => othersHint(p, i, false));
+    const bar = u.tab === 'menu' && S.plan && myName(p) && count(p) ? `<div class="bar"><button class="btn plan" onclick="act('${p}','tab','plan')">Plan · ${planCount()} items · ${peopleIds().length} people ›</button></div>` : '';
+    return shell(p, url, body, bar + tabs, true);
+  }
+  if (V === 'B') {
+    if (u.screen === 'newplan') return shell(p, `khaidai.app/r/${r.slug}`, `<div style="padding:16px">
+      <a style="cursor:pointer;color:var(--plan)" class="tiny" onclick="act('${p}','back','rest')">‹ ${r.en}</a>
+      <div class="b" style="font-size:18px;margin:10px 0 4px">Plan with friends</div>
+      <div class="muted tiny" style="margin-bottom:12px">Make a Plan, share the link, and everyone picks from home. At the Table, choose the Plan and send it.</div>
+      <div class="tiny b">Plan name</div><input id="${p}-pname" value="Friday dinner at ${r.en}">
+      <div class="tiny b" style="margin-top:8px">Your name</div><input id="${p}-me" value="Rumi">
+      <button class="btn plan" style="margin-top:14px" onclick="act('${p}','startplanB')">Create Plan</button></div>`, '', true);
+    if (u.screen === 'hub') {
+      const body = planHead(p) + strip + `<div style="padding:10px 12px"><button class="btn plan" onclick="act('${p}','picker')">+ Add dishes from the Menu</button></div>` + personSections(p) + billEstimate();
+      return shell(p, planUrl(), body, '', true);
+    }
+    if (u.screen === 'picker') {
+      const foot = `<div class="bar"><button class="btn plan" onclick="act('${p}','back','hub')">Done · you picked ${count(p)}</button></div>`;
+      return shell(p, planUrl(), `<div class="sec b">Add to “${esc(S.plan.name)}”</div>` + strip + menuList(p, 'plan', myControl(p), i => othersHint(p, i, false)), foot, true);
+    }
+    // rest page: read-only browse with one big action
+    const foot = `<div class="bar"><button class="btn plan" onclick="act('${p}','back','${S.plan && myName(p) ? 'hub' : 'newplan'}')">${S.plan && myName(p) ? `Open “${esc(S.plan.name)}” · ${planCount()}` : '👥 Plan with friends'}</button></div>`;
+    return shell(p, url, `<div class="tiny" style="padding:6px 12px"><a style="cursor:pointer;color:var(--plan)" onclick="act('${p}','back','finder')">‹ All Restaurants</a></div>` + restHeader(r) + menuList(p, 'plan', () => '', null), foot, false);
+  }
+  // C: dish-first
+  const head = S.plan && myName(p) ? `<div class="sec row" style="justify-content:space-between;background:var(--plan2)"><div><div class="b">${esc(S.plan.name)}</div><div class="tiny muted">until ${until()} · code ${S.plan.code}</div></div><button class="btn small plan" onclick="act('${p}','sheet','share')">Share ↗</button></div>` : `<div class="tiny" style="padding:6px 12px"><a style="cursor:pointer;color:var(--plan)" onclick="act('${p}','back','finder')">‹ All Restaurants</a></div>`;
+  const body = head + strip + (S.plan && myName(p) ? '' : restHeader(r)) + menuList(p, 'plan', myControl(p), i => othersHint(p, i, true));
+  const foot = S.plan && myName(p) ? `<div class="bar"><button class="btn plan" onclick="act('${p}','sheet','drawer')">🧾 ${planCount()} picks · ${peopleIds().length} people · about ${tk(planBill().total)} ▲</button></div>` : '';
+  return shell(p, url, body, foot, true);
+}
+function othersHint(p, i, rich) {
+  if (!S.plan || !myName(p)) return '';
+  const who = pickers(i.id).filter(pid => pid !== p);
+  if (!who.length) return '';
+  if (!rich) return `<div class="tiny" style="color:var(--plan);margin-top:3px">${who.map(pid => esc(S.plan.people[pid])).join(', ')} picked this</div>`;
+  return `<div class="row tiny" style="margin-top:5px;color:var(--plan)"><span class="avs">${who.map(avatar).join('')}</span>
+    <span>${who.map(pid => `${esc(S.plan.people[pid])}${S.plan.carts[pid][i.id] > 1 ? ' ×' + S.plan.carts[pid][i.id] : ''}`).join(', ')}</span>
+    <button class="add plan" style="margin-left:auto" onclick="act('${p}','metoo','${who[0]}:${i.id}')">Me too</button></div>`;
+}
+function drawerBody(p) {
+  const byDish = {};
+  peopleIds().forEach(pid => Object.entries(S.plan.carts[pid] || {}).forEach(([id, q]) => { (byDish[id] = byDish[id] || []).push([pid, q]); }));
+  return `<h3>${esc(S.plan.name)}</h3><div class="tiny muted" style="margin-bottom:8px">Grouped by dish. ${peopleIds().map(pid => esc(S.plan.people[pid])).join(', ')} · available until ${until()}</div>
+    ${Object.entries(byDish).map(([id, ws]) => { const tot = ws.reduce((a, [, q]) => a + q, 0); const mine = (S.plan.carts[p] || {})[id];
+      return `<div class="line" style="border-bottom:1px solid var(--line);padding:8px 0"><div><div class="b">${tot}× ${item(id).en}</div>
+        <div class="tiny muted">${ws.map(([pid, q]) => `${pid === p ? 'You' : esc(S.plan.people[pid])}${q > 1 ? ' ×' + q : ''}`).join(', ')}</div></div>
+        ${mine ? `<span class="qty plan"><button onclick="act('${p}','pdec','${id}')">−</button>${mine}<button onclick="act('${p}','padd','${id}')">+</button></span>` : `<button class="add plan" onclick="act('${p}','metoo','x:${id}')">Me too</button>`}</div>`; }).join('') || '<div class="note">No picks yet.</div>'}
+    <div style="margin:6px -16px 0">${billEstimate()}</div>
+    <button class="btn pghost" style="margin-top:8px" onclick="act('${p}','sheet','share')">Share ↗</button>`;
+}
+
+// ---------- the Table phone ----------
+function tablePhone(p) {
+  const u = S.ui[p], V = variant(), t = S.table, r = rest('r1');
+  const url = 'khaidai.app/t/star-kabab-dhanmondi/7';
+  if (u.screen === 'scan') return shell(p, 'Camera', `<div style="padding:40px 24px;text-align:center">
+    <div style="font-size:60px">📷</div><div class="b" style="margin:10px 0">Scan the QR code on Table 7</div>
+    <button class="btn" onclick="act('${p}','scan')">Scan</button></div>`);
+  if (u.screen === 'tablecode') return shell(p, url, `${restHeader(r, true)}<div style="padding:20px 16px;text-align:center">
+    <div class="b" style="font-size:17px">Enter the Table Code</div><div class="tiny muted">Ask the staff for the 4-digit code for Table 7.</div>
+    <div class="digits">${[0, 1, 2, 3].map(k => `<div>${t.digits[k] || ''}</div>`).join('')}</div>
+    ${u.codeErr ? `<div class="err" style="margin-bottom:8px">${u.codeErr}</div>` : ''}
+    <div class="keypad">${['1','2','3','4','5','6','7','8','9','','0','del'].map(d => d ? `<button onclick="act('${p}','digit','${d}')">${d === 'del' ? '⌫' : d}</button>` : '<span></span>').join('')}</div></div>`);
+  if (u.screen === 'cart') {
+    const body = `<div class="sec"><a class="tiny" style="cursor:pointer;color:var(--brand)" onclick="act('${p}','back','tablemenu')">‹ Menu</a><div class="b" style="font-size:16px;margin-top:6px">Your Cart</div></div>
+      ${t.cart.length ? t.cart.map((l, k) => { const off = unavailable(item(l.itemId));
+        return `<div class="line" style="padding:8px 12px;border-bottom:1px solid var(--line);${off ? 'opacity:.5' : ''}"><div><div class="b">${off ? `${l.qty}× ` : ''}${item(l.itemId).en}${l.opt ? ` <span class="tiny muted">(${l.opt})</span>` : ''}</div>
+        <div class="tiny" style="color:${l.by === 'You' ? 'var(--mute)' : 'var(--plan)'}">${l.by === 'You' ? 'picked here' : 'picked by ' + esc(l.by)} · ${tk(tablePrice(item(l.itemId)))}</div>
+        ${off ? `<span class="pill p-sold">${off} · won’t be sent</span>` : ''}</div>
+        ${off ? `<button class="add" onclick="act('${p}','tdel','${k}')">Remove</button>`
+              : `<span class="qty"><button onclick="act('${p}','tdec','${k}')">−</button>${l.qty}<button onclick="act('${p}','tinc','${k}')">+</button></span>`}</div>`; }).join('')
+        : `<div class="note">Your Cart is empty.</div>`}
+      ${!t.cart.length && V === 'C' ? `<div style="padding:0 12px"><button class="btn pghost" onclick="act('${p}','sheet','chooser')">📋 Choose Plan</button></div>` : ''}`;
+    const foot = tableCount() ? `<div class="bar"><div class="line b"><span>${tableCount()} items</span><span>${tk(tableTotal())}</span></div><button class="btn" onclick="act('${p}','send')">Send Round to kitchen</button></div>` : '';
+    return shell(p, url, body, foot);
+  }
+  // tablemenu
+  const ctrl = i => `<button class="add" onclick="act('${p}','tadd','${i.id}')">+ Add</button>`;
+  const rem = remembered();
+  let top = restHeader(r, true);
+  if (V === 'A') top += `<div class="row" style="padding:6px 12px;justify-content:flex-end"><button class="add plan" onclick="act('${p}','sheet','chooser')">📋 Choose Plan</button></div>`;
+  if (V === 'B') top += rem.length && !t.chosen ? `<div class="sec" style="background:var(--plan2)"><div class="row" style="justify-content:space-between"><div><div class="b" style="color:var(--plan)">📋 You planned here</div>
+      <div class="tiny">${esc(rem[0].name)} · ${planCount()} items</div></div><button class="btn small plan" onclick="act('${p}','choose','${rem[0].id}')">Use this Plan</button></div>
+      <div class="tiny" style="margin-top:6px"><a style="cursor:pointer;color:var(--plan)" onclick="act('${p}','sheet','chooser')">Another Plan or a Plan Code</a></div></div>`
+    : `<div class="row" style="padding:6px 12px;justify-content:flex-end"><button class="add plan" onclick="act('${p}','sheet','chooser')">📋 Choose Plan</button></div>`;
+  const body = top + (t.sent ? `<div class="strip" style="background:#ebfbee;color:var(--ok)">${t.sent} Round${t.sent > 1 ? 's' : ''} sent · see the Order tab</div>` : '') + menuList(p, 'table', ctrl, null);
+  const cartbar = tableCount() ? `<button class="btn" onclick="act('${p}','back','cart')">Cart · ${tableCount()} items · ${tk(tableTotal())} ›</button>`
+    : V === 'C' ? `<button class="btn ghost" onclick="act('${p}','back','cart')">Cart is empty · 📋 Choose Plan</button>` : '';
+  const tabs = `<div class="tabs"><button class="on" style="color:var(--brand);box-shadow:inset 0 3px 0 var(--brand)">Menu</button><button>Order</button><button>Bill</button></div>`;
+  return shell(p, url, body, (cartbar ? `<div class="bar">${cartbar}</div>` : '') + tabs);
+}
+
+// ---------- sim panel ----------
+function simPanel() {
+  const pl = S.plan;
+  const state = {
+    variant: variant(),
+    plan: pl ? { name:pl.name, url:planUrl(), code:pl.code, restaurant:rest(pl.rest).en, availableUntil:until(), shared:pl.shared,
+      carts:Object.fromEntries(peopleIds().map(pid => [pl.people[pid], Object.fromEntries(Object.entries(pl.carts[pid] || {}).map(([id, q]) => [item(id).en, q]))])) } : null,
+    plansYourPhoneOpened: remembered().map(x => x.name).concat(S.opened.p1.includes(OTHER_PLAN.id) ? [OTHER_PLAN.name + ' (other Restaurant, hidden at Star Kabab)'] : []),
+    table7: { joined:S.table.joined, codeTries:S.table.tries, cart:S.table.cart.map(l => `${l.qty}× ${item(l.itemId).en} · ${l.by}`), roundsSent:S.table.sent },
+  };
+  return `<div class="sim"><h2>Simulator</h2>
+    <button class="btn small plan" ${pl ? '' : 'disabled style="opacity:.4"'} onclick="rafi()">Rafi opens the link and picks 3 dishes</button>
+    <label><input type="checkbox" ${S.menuChanged ? 'checked' : ''} onchange="S.menuChanged=this.checked;render()"> By Friday the Restaurant changed its Menu: Beef Bhuna ৳320 → ৳340, and Dal is sold out.</label>
+    <div class="tiny muted">Table Code for Table 7: <b>4821</b>. Your phone also opened “Lunch at Kacchi Bhai” (Plan Code <b>Q4ZP8M</b>); try that code at Star Kabab.</div>
+    <button class="btn small ghost" style="margin:8px 0" onclick="reset();render()">Reset everything</button>
+    <div class="statebox">${esc(JSON.stringify(state, null, 1))}</div></div>`;
+}
+
+// ---------- render ----------
+function render() {
+  const ae = document.activeElement, fid = ae && ae.id, sel = ae && ae.selectionStart;
+  document.getElementById('stage').innerHTML = PHONES.map(ph => `<div class="phonewrap"><div class="who">${ph.label}</div>${ph.id === 'p3' ? tablePhone(ph.id) : planningPhone(ph.id)}</div>`).join('') + simPanel();
+  const v = variant();
+  document.getElementById('switcher').innerHTML = `<button onclick="cycle(-1)">←</button><span class="lbl">${v} · ${VARIANTS[v]}</span><button onclick="cycle(1)">→</button>`;
+  if (fid) { const el = document.getElementById(fid); if (el) { el.focus(); try { el.setSelectionRange(sel, sel); } catch (e) {} } }
+}
+function cycle(d) {
+  const ks = Object.keys(VARIANTS), i = (ks.indexOf(variant()) + d + ks.length) % ks.length;
+  const url = new URL(location); url.searchParams.set('variant', ks[i]); history.replaceState(null, '', url);
+  // B keeps the Plan on the hub; move phones to a screen that exists in the new variant
+  ['p1', 'p2'].forEach(p => { const u = S.ui[p]; if (['hub', 'picker', 'newplan'].includes(u.screen) && ks[i] !== 'B') u.screen = 'rest'; if (ks[i] === 'B' && u.screen === 'rest' && S.plan && myName(p)) u.screen = 'hub'; u.sheet = null; });
+  render();
+}
+document.addEventListener('keydown', e => {
+  if (e.target.matches('input, textarea, [contenteditable]')) return;
+  if (e.key === 'ArrowLeft') cycle(-1); if (e.key === 'ArrowRight') cycle(1);
+});
+render();
+</script>
+</body>
+</html>
