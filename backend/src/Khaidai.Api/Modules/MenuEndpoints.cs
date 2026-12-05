@@ -5,9 +5,9 @@ namespace Khaidai.Api.Modules;
 
 public static class MenuEndpoints
 {
-    public sealed record MenuView(string Restaurant, string Table, IReadOnlyList<MenuItemView> Items);
+    public sealed record MenuDto(string Restaurant, string Table, IReadOnlyList<MenuItemDto> Items);
 
-    public sealed record MenuItemView(Guid Id, string NameEn, string? NameBn, long PricePoisha);
+    public sealed record MenuItemDto(Guid Id, string NameEn, string? NameBn, long PricePoisha);
 
     public static void MapMenu(this IEndpointRouteBuilder app)
     {
@@ -24,10 +24,10 @@ public static class MenuEndpoints
             var items = await db.MenuItems
                 .Where(m => m.RestaurantId == restaurant.Id)
                 .OrderBy(m => m.Position)
-                .Select(m => new MenuItemView(m.Id, m.NameEn, m.NameBn, m.PricePoisha))
+                .Select(m => new MenuItemDto(m.Id, m.NameEn, m.NameBn, m.PricePoisha))
                 .ToListAsync();
 
-            return Results.Ok(new MenuView(restaurant.NameEn, table.Label, items));
+            return Results.Ok(new MenuDto(restaurant.NameEn, table.Label, items));
         });
     }
 }

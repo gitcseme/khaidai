@@ -3,19 +3,19 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Khaidai.Core.Ordering;
 
-public sealed record KitchenRoundView(
+public sealed record KitchenRoundDto(
     Guid Id,
     Guid OrderId,
     string Table,
     DateTimeOffset SentAt,
-    IReadOnlyList<KitchenLineView> Lines);
+    IReadOnlyList<KitchenLineDto> Lines);
 
-public sealed record KitchenLineView(string Name, int Quantity, long UnitPricePoisha);
+public sealed record KitchenLineDto(string Name, int Quantity, long UnitPricePoisha);
 
 /// <summary>What the Kitchen screen shows: every Round of the Restaurant's open Orders, oldest first.</summary>
 public sealed class KitchenQueue(KhaidaiDb db)
 {
-    public async Task<IReadOnlyList<KitchenRoundView>?> RoundsFor(string restaurantSlug)
+    public async Task<IReadOnlyList<KitchenRoundDto>?> RoundsFor(string restaurantSlug)
     {
         var restaurant = await db.Restaurants.SingleOrDefaultAsync(r => r.Slug == restaurantSlug);
         if (restaurant is null)
@@ -33,17 +33,17 @@ public sealed class KitchenQueue(KhaidaiDb db)
             .ToListAsync();
 
         return rows
-            .Select(row => ToView(row.Round, row.TableLabel))
+            .Select(row => ToDto(row.Round, row.TableLabel))
             .ToList();
     }
 
-    private static KitchenRoundView ToView(Round round, string tableLabel)
+    private static KitchenRoundDto ToDto(Round round, string tableLabel)
     {
         var lines = round.Lines
             .OrderBy(l => l.Position)
-            .Select(l => new KitchenLineView(l.NameEn, l.Quantity, l.UnitPricePoisha))
+            .Select(l => new KitchenLineDto(l.NameEn, l.Quantity, l.UnitPricePoisha))
             .ToList();
 
-        return new KitchenRoundView(round.Id, round.OrderId, tableLabel, round.SentAt, lines);
+        return new KitchenRoundDto(round.Id, round.OrderId, tableLabel, round.SentAt, lines);
     }
 }

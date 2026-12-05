@@ -7,7 +7,7 @@ namespace Khaidai.Api.Tests;
 [Collection(nameof(KhaidaiCollection))]
 public sealed class GuestDeviceTokenTests(KhaidaiApp app)
 {
-    private sealed record DeviceView(string Token);
+    private sealed record DeviceDto(string Token);
 
     [Fact]
     public async Task A_phone_gets_an_anonymous_128_bit_device_token_in_an_httpOnly_cookie_on_its_first_visit()
@@ -30,8 +30,8 @@ public sealed class GuestDeviceTokenTests(KhaidaiApp app)
     {
         var phone = app.NewGuestPhone();
 
-        var first = await phone.Http.GetFromJsonAsync<DeviceView>("/api/device");
-        var second = await phone.Http.GetFromJsonAsync<DeviceView>("/api/device");
+        var first = await phone.Http.GetFromJsonAsync<DeviceDto>("/api/device");
+        var second = await phone.Http.GetFromJsonAsync<DeviceDto>("/api/device");
 
         Assert.Equal(first!.Token, second!.Token);
     }
@@ -39,12 +39,12 @@ public sealed class GuestDeviceTokenTests(KhaidaiApp app)
     [Fact]
     public async Task A_phone_that_lost_its_cookie_gets_its_mirrored_token_back()
     {
-        var mirrored = (await app.NewGuestPhone().Http.GetFromJsonAsync<DeviceView>("/api/device"))!.Token;
+        var mirrored = (await app.NewGuestPhone().Http.GetFromJsonAsync<DeviceDto>("/api/device"))!.Token;
 
         var phoneWithoutCookie = app.NewGuestPhone();
         phoneWithoutCookie.Http.DefaultRequestHeaders.Add("X-Device-Token", mirrored);
 
-        var restored = await phoneWithoutCookie.Http.GetFromJsonAsync<DeviceView>("/api/device");
+        var restored = await phoneWithoutCookie.Http.GetFromJsonAsync<DeviceDto>("/api/device");
 
         Assert.Equal(mirrored, restored!.Token);
     }

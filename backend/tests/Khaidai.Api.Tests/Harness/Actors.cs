@@ -12,9 +12,9 @@ namespace Khaidai.Api.Tests.Harness;
 
 // ---- API contract as the apps see it ----
 
-public sealed record MenuView(string Restaurant, string Table, IReadOnlyList<MenuItemView> Items);
+public sealed record MenuDto(string Restaurant, string Table, IReadOnlyList<MenuItemDto> Items);
 
-public sealed record MenuItemView(Guid Id, string NameEn, string? NameBn, long PricePoisha);
+public sealed record MenuItemDto(Guid Id, string NameEn, string? NameBn, long PricePoisha);
 
 public sealed record LineRequest(Guid MenuItemId, int Quantity);
 
@@ -22,14 +22,14 @@ public sealed record RoundRequest(Guid Id, IReadOnlyList<LineRequest> Lines);
 
 public sealed record RoundSent(Guid RoundId, Guid OrderId);
 
-public sealed record KitchenRound(
+public sealed record KitchenRoundDto(
     Guid Id,
     Guid OrderId,
     string Table,
     DateTimeOffset SentAt,
-    IReadOnlyList<KitchenLine> Lines);
+    IReadOnlyList<KitchenLineDto> Lines);
 
-public sealed record KitchenLine(string Name, int Quantity, long UnitPricePoisha);
+public sealed record KitchenLineDto(string Name, int Quantity, long UnitPricePoisha);
 
 // ---- Actors ----
 
@@ -39,8 +39,8 @@ public sealed class GuestPhone(HttpClient http)
 
     public Task<HttpResponseMessage> OpenTable(string tableKey) => Http.GetAsync($"/api/tables/{tableKey}/menu");
 
-    public async Task<MenuView> Menu(string tableKey) =>
-        (await Http.GetFromJsonAsync<MenuView>($"/api/tables/{tableKey}/menu"))!;
+    public async Task<MenuDto> Menu(string tableKey) =>
+        (await Http.GetFromJsonAsync<MenuDto>($"/api/tables/{tableKey}/menu"))!;
 
     public Task<HttpResponseMessage> SendRound(string tableKey, Guid roundId, params LineRequest[] lines) =>
         Http.PostAsJsonAsync($"/api/tables/{tableKey}/rounds", new RoundRequest(roundId, lines));
@@ -79,8 +79,8 @@ public sealed class KitchenScreen : IAsyncDisposable
         return screen;
     }
 
-    public async Task<IReadOnlyList<KitchenRound>> Rounds() =>
-        (await _http.GetFromJsonAsync<List<KitchenRound>>($"/api/restaurants/{_slug}/kitchen/rounds"))!;
+    public async Task<IReadOnlyList<KitchenRoundDto>> Rounds() =>
+        (await _http.GetFromJsonAsync<List<KitchenRoundDto>>($"/api/restaurants/{_slug}/kitchen/rounds"))!;
 
     /// <summary>Waits for the next "something changed" hint pushed to this screen.</summary>
     public async Task<string> NextHint()

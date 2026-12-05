@@ -17,6 +17,8 @@ public static class GuestDevice
     private const int TokenBytes = 16;
     private const int TokenLength = 22; // 16 bytes in unpadded base64url
 
+    public sealed record DeviceDto(string Token);
+
     public static string DeviceToken(this HttpContext http) => (string)http.Items[ItemKey]!;
 
     public static IApplicationBuilder UseGuestDevice(this IApplicationBuilder app) =>
@@ -31,7 +33,7 @@ public static class GuestDevice
         });
 
     public static void MapGuestDevice(this IEndpointRouteBuilder app) =>
-        app.MapGet("/api/device", (HttpContext http) => Results.Ok(new { token = http.DeviceToken() }));
+        app.MapGet("/api/device", (HttpContext http) => Results.Ok(new DeviceDto(http.DeviceToken())));
 
     private static bool NeedsDeviceToken(HttpRequest request) =>
         request.Path.StartsWithSegments("/api") || request.Path.StartsWithSegments("/hubs");
