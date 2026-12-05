@@ -29,7 +29,9 @@ public sealed class StaffMember : Entity
     public static readonly TimeSpan ClaimWindow = TimeSpan.FromHours(24);
 
     public const int WrongPinsPerLockout = 5;
+
     public const int LockoutsUntilPinCleared = 3;
+
     public static readonly TimeSpan LockoutTime = TimeSpan.FromMinutes(5);
 
     public Guid RestaurantId { get; set; }
@@ -120,12 +122,15 @@ public sealed class StaffMember : Entity
             LockoutsInARow++;
             LockedUntilPinCleared = LockoutsInARow >= LockoutsUntilPinCleared;
             LockedUntil = LockedUntilPinCleared ? null : now + LockoutTime;
+
+            // The guess that starts a lockout says so at once.
+            return new PinCheck.LockedOut(LockedUntil);
         }
 
         return new PinCheck.Wrong();
     }
 
-    /// <summary>Forgets the PIN, and any lockout, so the Staff member chooses a new one within the claim window.</summary>
+    /// <summary>Forgets the PIN and any lockout, so a new one is chosen within the claim window.</summary>
     public void ClearPin(DateTimeOffset now)
     {
         PinHash = null;

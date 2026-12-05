@@ -53,11 +53,12 @@ public sealed class StaffStepUpTests(KhaidaiApp app)
     {
         var (rina, device) = await RinaSignedIn();
 
-        for (var i = 0; i < 5; i++)
+        for (var i = 0; i < 4; i++)
         {
             Assert.Equal(HttpStatusCode.Forbidden, (await device.StepUp("0000")).StatusCode);
         }
 
+        Assert.Equal(HttpStatusCode.Locked, (await device.StepUp("0000")).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await device.SensitiveAction()).StatusCode);
         Assert.Equal(HttpStatusCode.Locked, (await device.StepUp(RightPin)).StatusCode);
         Assert.Equal(HttpStatusCode.Locked, (await app.NewStaffDevice().SignIn(rina.Phone, RightPin)).StatusCode);

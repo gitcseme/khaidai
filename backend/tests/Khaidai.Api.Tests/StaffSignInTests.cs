@@ -18,7 +18,7 @@ public sealed class StaffSignInTests(KhaidaiApp app)
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         var me = await device.Me();
         Assert.Equal("Rina", me.Name);
-        Assert.Equal(star.Slug, me.Restaurant);
+        Assert.Equal(star.Slug, me.RestaurantSlug);
         Assert.Equal(["Kitchen", "Waiter"], me.Roles);
     }
 

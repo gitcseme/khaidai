@@ -38,7 +38,7 @@ public sealed record PhonePinRequest(string Phone, string Pin);
 
 public sealed record PinRequest(string Pin);
 
-public sealed record StaffMeDto(string Name, string Restaurant, IReadOnlyList<string> Roles);
+public sealed record StaffMeDto(string Name, string RestaurantSlug, IReadOnlyList<string> Roles);
 
 /// <summary>The Roles of the spec's Role table, as the harness names them.</summary>
 public enum StaffRole
@@ -240,7 +240,7 @@ public sealed class Arrange(IServiceProvider services)
     public Task<SeededStaff> Staff(SeededRestaurant restaurant, string name, string pin, params StaffRole[] roles) =>
         AddStaff(restaurant, name, pin, roles);
 
-    /// <summary>A Staff member just added, who hasn't chosen a PIN yet, until Managers can add Staff (ticket #4).</summary>
+    /// <summary>A Staff member just added, who hasn't chosen a PIN yet, until Managers add Staff (ticket #4).</summary>
     public Task<SeededStaff> NewStaff(SeededRestaurant restaurant, string name, params StaffRole[] roles) =>
         AddStaff(restaurant, name, pin: null, roles);
 

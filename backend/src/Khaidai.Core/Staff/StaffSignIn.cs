@@ -1,5 +1,6 @@
 using Khaidai.Core.Data;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
 
 namespace Khaidai.Core.Staff;
 
@@ -10,21 +11,24 @@ public abstract record SignInResult
 
     public sealed record WrongPhoneOrPin : SignInResult;
 
-    /// <summary>The PIN was entered again on a signed-in device: sensitive actions are allowed there for now.</summary>
-    public sealed record SteppedUp : SignInResult;
-
     /// <summary>No PIN can be chosen for this phone number: unknown, already chosen, or too late.</summary>
     public sealed record CantChoosePin : SignInResult;
 
     public sealed record MalformedPin : SignInResult;
 
-    /// <summary>Too many wrong PINs: locked until <paramref name="Until"/>, or until the PIN is cleared when null.</summary>
+    /// <summary>The PIN was entered again on a signed-in device: sensitive actions are allowed there for now.</summary>
+    public sealed record SteppedUp : SignInResult;
+
+    /// <summary>A wrong PIN at step-up, where the phone number is already known.</summary>
+    public sealed record WrongPin : SignInResult;
+
+    /// <summary>Too many wrong PINs: locked until <paramref name="Until"/>, or until the PIN is cleared.</summary>
     public sealed record LockedOut(DateTimeOffset? Until) : SignInResult;
 }
 
 /// <summary>
-/// Every check of a Staff PIN: signing in and choosing one. Each locks the account's row for its
-/// duration, so attempts on one account are counted one after another, however many arrive at once.
+/// Every check of a Staff PIN: signing in, choosing one and stepping up. Each locks the account's row
+/// for its duration, so attempts on one account are counted one after another, however many arrive at once.
 /// </summary>
 public sealed class StaffSignIn(KhaidaiDb db, TimeProvider clock)
 {
@@ -40,20 +44,17 @@ public sealed class StaffSignIn(KhaidaiDb db, TimeProvider clock)
             return new SignInResult.WrongPhoneOrPin();
         }
 
-        switch (member.CheckPin(pin, clock.GetUtcNow()))
+        var check = member.CheckPin(pin, clock.GetUtcNow());
+        if (check is PinCheck.Right)
         {
-            case PinCheck.Right:
-                return await StartSession(member, transaction);
-
-            case PinCheck.LockedOut locked:
-                return new SignInResult.LockedOut(locked.Until);
-
-            default:
-                await db.SaveChangesAsync();
-                await transaction.CommitAsync();
-
-                return new SignInResult.WrongPhoneOrPin();
+            return await StartSession(member, transaction);
         }
+
+        await Commit(transaction);
+
+        return check is PinCheck.LockedOut locked
+            ? new SignInResult.LockedOut(locked.Until)
+            : new SignInResult.WrongPhoneOrPin();
     }
 
     /// <summary>Claims a new or cleared account by choosing its PIN, which also signs in.</summary>
@@ -86,48 +87,52 @@ public sealed class StaffSignIn(KhaidaiDb db, TimeProvider clock)
     {
         await using var transaction = await db.Database.BeginTransactionAsync();
         var session = await db.StaffSessions.SingleAsync(s => s.Id == sessionId);
-        var member = (await db.StaffMembers
-                .FromSql($"""SELECT * FROM "StaffMembers" WHERE "Id" = {session.StaffMemberId} FOR UPDATE""")
-                .ToListAsync())
-            .Single();
+        var phone = await db.StaffMembers
+            .Where(m => m.Id == session.StaffMemberId)
+            .Select(m => m.Phone)
+            .SingleAsync();
+        var member = (await LockAccount(phone))!;
         var now = clock.GetUtcNow();
 
         var check = member.CheckPin(pin, now);
-        if (check is PinCheck.LockedOut locked)
-        {
-            return new SignInResult.LockedOut(locked.Until);
-        }
-
         if (check is PinCheck.Right)
         {
             session.StepUpUntil = now + StaffSession.StepUpTime;
         }
 
-        await db.SaveChangesAsync();
-        await transaction.CommitAsync();
+        await Commit(transaction);
 
-        return check is PinCheck.Right ? new SignInResult.SteppedUp() : new SignInResult.WrongPhoneOrPin();
+        return check switch
+        {
+            PinCheck.Right => new SignInResult.SteppedUp(),
+            PinCheck.LockedOut locked => new SignInResult.LockedOut(locked.Until),
+            _ => new SignInResult.WrongPin(),
+        };
     }
 
     private async Task<StaffMember?> LockAccount(string phone)
     {
+        var normalized = PhoneNumber.Normalize(phone);
         var rows = await db.StaffMembers
-            .FromSql($"""SELECT * FROM "StaffMembers" WHERE "Phone" = {PhoneNumber.Normalize(phone)} FOR UPDATE""")
+            .FromSql($"""SELECT * FROM "StaffMembers" WHERE "Phone" = {normalized} FOR UPDATE""")
             .ToListAsync();
 
         return rows.SingleOrDefault();
     }
 
-    private async Task<SignInResult> StartSession(
-        StaffMember member,
-        Microsoft.EntityFrameworkCore.Storage.IDbContextTransaction transaction)
+    private async Task<SignInResult> StartSession(StaffMember member, IDbContextTransaction transaction)
     {
         var (session, token) = StaffSession.Start(member.Id, clock.GetUtcNow());
         db.StaffSessions.Add(session);
 
-        await db.SaveChangesAsync();
-        await transaction.CommitAsync();
+        await Commit(transaction);
 
         return new SignInResult.SignedIn(token);
+    }
+
+    private async Task Commit(IDbContextTransaction transaction)
+    {
+        await db.SaveChangesAsync();
+        await transaction.CommitAsync();
     }
 }

@@ -43,7 +43,7 @@ export type StaffRole = "Kitchen" | "Waiter" | "Cashier" | "Manager" | "Owner";
 /** The Staff member signed in on this device. */
 export type StaffMe = {
   name: string;
-  restaurant: string;
+  restaurantSlug: string;
   roles: StaffRole[];
 };
 
@@ -77,7 +77,8 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   const text = await response.text();
 
   if (!response.ok) {
-    throw new ApiError(response.status, problemDetail(text) ?? `${init.method ?? "GET"} ${path} failed with ${response.status}`);
+    const fallback = `${init.method ?? "GET"} ${path} failed with ${response.status}`;
+    throw new ApiError(response.status, problemDetail(text) ?? fallback);
   }
 
   return (text ? JSON.parse(text) : undefined) as T;

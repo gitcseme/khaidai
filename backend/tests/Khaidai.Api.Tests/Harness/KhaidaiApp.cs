@@ -42,7 +42,7 @@ public sealed class KhaidaiApp : WebApplicationFactory<Program>, IAsyncLifetime
     /// <summary>A Restaurant device running the Staff app, nobody signed in yet.</summary>
     public StaffDevice NewStaffDevice() => new(this);
 
-    /// <summary>A device with a Staff member of <paramref name="restaurant"/> holding <paramref name="roles"/> signed in.</summary>
+    /// <summary>A device with a Staff member of the Restaurant signed in, holding <paramref name="roles"/>.</summary>
     public async Task<StaffDevice> SignedInStaff(SeededRestaurant restaurant, params StaffRole[] roles)
     {
         var staff = await Arrange.Staff(restaurant, "Rina", StaffPin, roles);

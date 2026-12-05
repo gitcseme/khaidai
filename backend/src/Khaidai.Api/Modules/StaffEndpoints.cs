@@ -10,7 +10,7 @@ public static class StaffEndpoints
 
     public sealed record PinRequest(string Pin);
 
-    public sealed record StaffMeDto(string Name, string Restaurant, IReadOnlyList<string> Roles);
+    public sealed record StaffMeDto(string Name, string RestaurantSlug, IReadOnlyList<string> Roles);
 
     public static void MapStaff(this IEndpointRouteBuilder app)
     {

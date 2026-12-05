@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Security.Claims;
 using System.Text.Encodings.Web;
 using Khaidai.Core.Staff;
@@ -62,7 +63,7 @@ public sealed class StaffAuthentication(
 
 public static class StaffAuthorization
 {
-    /// <summary>The policy of sensitive actions: the PIN entered again on this device within the last 2 minutes.</summary>
+    /// <summary>The policy of sensitive actions: the PIN entered again on this device in the last 2 minutes.</summary>
     public const string StepUpPolicy = "StepUp";
 
     /// <summary>
@@ -73,7 +74,7 @@ public static class StaffAuthorization
         where TBuilder : IEndpointConventionBuilder =>
         builder.RequireAuthorization(StepUpPolicy);
 
-    /// <summary>Lets only signed-in Staff whose Roles allow <paramref name="permission"/> (the spec's Role table).</summary>
+    /// <summary>Lets only signed-in Staff whose Roles allow <paramref name="permission"/> (the Role table).</summary>
     public static TBuilder RequirePermission<TBuilder>(this TBuilder builder, StaffPermission permission)
         where TBuilder : IEndpointConventionBuilder =>
         builder.RequireAuthorization(permission.ToString());
@@ -128,8 +129,6 @@ public static class StaffClaims
             .Select(r => r.ToString())
             .ToList();
 
-    public static Guid StaffMemberId(this ClaimsPrincipal user) => Guid.Parse(user.FindFirstValue(ClaimTypes.NameIdentifier)!);
-
     public static Guid StaffSessionId(this ClaimsPrincipal user) => Guid.Parse(user.FindFirstValue(SessionId)!);
 
     public static Guid StaffRestaurantId(this ClaimsPrincipal user) => Guid.Parse(user.FindFirstValue(RestaurantId)!);
@@ -138,7 +137,7 @@ public static class StaffClaims
 
     public static DateTimeOffset? StaffStepUpUntil(this ClaimsPrincipal user) =>
         user.FindFirstValue(StepUpUntil) is { } value
-            ? DateTimeOffset.Parse(value, System.Globalization.CultureInfo.InvariantCulture)
+            ? DateTimeOffset.Parse(value, CultureInfo.InvariantCulture)
             : null;
 
     public static IReadOnlyList<string> StaffRoleNames(this ClaimsPrincipal user) =>

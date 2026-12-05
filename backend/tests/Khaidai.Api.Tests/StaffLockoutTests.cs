@@ -19,8 +19,9 @@ public sealed class StaffLockoutTests(KhaidaiApp app)
         var rina = await Rina();
         var device = app.NewStaffDevice();
 
-        await GuessWrong(device, rina, times: 5);
+        await GuessWrong(device, rina, times: 4);
 
+        Assert.Equal(HttpStatusCode.Locked, (await device.SignIn(rina.Phone, "0000")).StatusCode);
         Assert.Equal(HttpStatusCode.Locked, (await device.SignIn(rina.Phone, RightPin)).StatusCode);
 
         app.Clock.Advance(LockTime - TimeSpan.FromSeconds(1));
