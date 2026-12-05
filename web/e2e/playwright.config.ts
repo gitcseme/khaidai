@@ -1,0 +1,39 @@
+import { defineConfig, devices } from "@playwright/test";
+
+// Needs the local Postgres from docker-compose.yml (`docker compose up -d postgres`).
+// The API seeds a demo Restaurant in Development: Guest URL /t/demo-7, Kitchen /kitchen/star-kabab.
+export default defineConfig({
+  testDir: "tests",
+  timeout: 60_000,
+  use: { trace: "retain-on-failure" },
+
+  projects: [
+    {
+      name: "budget-android",
+      use: { ...devices["Galaxy S9+"], viewport: { width: 360, height: 740 } },
+    },
+  ],
+
+  webServer: [
+    {
+      command: "dotnet run --project ../../backend/src/Khaidai.Api --launch-profile http",
+      url: "http://localhost:5080/api/device",
+      reuseExistingServer: true,
+      timeout: 180_000,
+    },
+    {
+      command: "npm run dev -w guest",
+      cwd: "..",
+      url: "http://localhost:3000/t/demo-7",
+      reuseExistingServer: true,
+      timeout: 180_000,
+    },
+    {
+      command: "npm run dev -w staff",
+      cwd: "..",
+      url: "http://localhost:5173/kitchen/star-kabab",
+      reuseExistingServer: true,
+      timeout: 120_000,
+    },
+  ],
+});

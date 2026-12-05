@@ -1,0 +1,10 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/Khaidai.Api/Khaidai.Api.csproj" />
+    <Project Path="src/Khaidai.Core/Khaidai.Core.csproj" />
+    <Project Path="src/Khaidai.Worker/Khaidai.Worker.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Khaidai.Api.Tests/Khaidai.Api.Tests.csproj" />
+  </Folder>
+</Solution>
