@@ -13,7 +13,9 @@ public sealed class Worker(IServiceScopeFactory scopes, ILogger<Worker> logger) 
     {
         await using var scope = scopes.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<KhaidaiDb>();
+
         var restaurants = await db.Restaurants.CountAsync(stoppingToken);
+
         logger.LogInformation("Khaidai worker connected to the database ({Count} Restaurants).", restaurants);
     }
 }

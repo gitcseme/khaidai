@@ -5,10 +5,15 @@ using Microsoft.EntityFrameworkCore;
 
 var builder = WebApplication.CreateBuilder(args);
 
+// Infrastructure
 builder.Services.AddDbContext<KhaidaiDb>(o => o.UseNpgsql(builder.Configuration.GetConnectionString("Khaidai")));
 builder.Services.AddSingleton(TimeProvider.System);
+
+// Ordering
 builder.Services.AddScoped<RoundSender>();
 builder.Services.AddScoped<KitchenQueue>();
+
+// Live updates
 builder.Services.AddSignalR();
 builder.Services.AddSingleton<LiveHints>();
 
@@ -18,10 +23,15 @@ await using (var scope = app.Services.CreateAsyncScope())
 {
     var db = scope.ServiceProvider.GetRequiredService<KhaidaiDb>();
     await db.Database.MigrateAsync();
-    if (app.Environment.IsDevelopment()) await DevSeed.Run(db);
+
+    if (app.Environment.IsDevelopment())
+    {
+        await DevSeed.Run(db);
+    }
 }
 
 app.UseGuestDevice();
+
 app.MapGuestDevice();
 app.MapMenu();
 app.MapOrdering();

@@ -4,6 +4,8 @@ namespace Khaidai.Core.Tenancy;
 public sealed class Restaurant : Entity
 {
     public required string NameEn { get; set; }
+
     public string? NameBn { get; set; }
+
     public required string Slug { get; set; }
 }

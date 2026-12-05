@@ -1,16 +1,22 @@
 import { expect, test } from "@playwright/test";
 
 test("a Guest's Round appears live on the Kitchen screen", async ({ browser }) => {
-  const kitchen = await (await browser.newContext({ viewport: { width: 1024, height: 768 } })).newPage();
+  const kitchenContext = await browser.newContext({ viewport: { width: 1024, height: 768 } });
+  const kitchen = await kitchenContext.newPage();
+
   await kitchen.goto("http://localhost:5173/kitchen/star-kabab");
   await expect(kitchen.getByRole("heading", { name: "Kitchen" })).toBeVisible();
   await expect(kitchen.getByText("Offline")).toBeHidden();
   await expect(kitchen.getByText("Loading the queue…")).toBeHidden();
+
   const before = await kitchen.getByTestId("kitchen-round").count();
 
-  const guest = await (await browser.newContext({ viewport: { width: 360, height: 740 }, isMobile: true })).newPage();
+  const guestContext = await browser.newContext({ viewport: { width: 360, height: 740 }, isMobile: true });
+  const guest = await guestContext.newPage();
+
   await guest.goto("http://localhost:3000/t/demo-7");
   await expect(guest.getByRole("heading", { name: "Star Kabab" })).toBeVisible();
+
   await guest.getByRole("button", { name: "Add Kacchi Biryani" }).click();
   await guest.getByRole("button", { name: "Add one more Kacchi Biryani" }).click();
   await guest.getByRole("button", { name: /Send Round to kitchen · 2/ }).click();
@@ -22,7 +28,8 @@ test("a Guest's Round appears live on the Kitchen screen", async ({ browser }) =
 });
 
 test("the Table page arrives with its Menu already in the HTML", async ({ request }) => {
-  const html = await (await request.get("http://localhost:3000/t/demo-7")).text();
+  const response = await request.get("http://localhost:3000/t/demo-7");
+  const html = await response.text();
 
   expect(html).toContain("Star Kabab");
   expect(html).toContain("Kacchi Biryani");

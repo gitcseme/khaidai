@@ -4,7 +4,10 @@ namespace Khaidai.Core.Ordering;
 public sealed class Order : Entity
 {
     public Guid RestaurantId { get; set; }
+
     public Guid TableId { get; set; }
+
     public DateTimeOffset OpenedAt { get; set; }
+
     public DateTimeOffset? ClosedAt { get; set; }
 }

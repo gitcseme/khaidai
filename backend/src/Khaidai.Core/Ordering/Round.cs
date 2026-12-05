@@ -4,9 +4,13 @@ namespace Khaidai.Core.Ordering;
 public sealed class Round : Entity
 {
     public Guid RestaurantId { get; set; }
+
     public Guid OrderId { get; set; }
+
     public required string DeviceToken { get; set; }
+
     public DateTimeOffset SentAt { get; set; }
+
     public List<RoundLine> Lines { get; set; } = [];
 }
 
@@ -14,10 +18,16 @@ public sealed class Round : Entity
 public sealed class RoundLine : Entity
 {
     public Guid RoundId { get; set; }
+
     public int Position { get; set; }
+
     public Guid MenuItemId { get; set; }
+
     public required string NameEn { get; set; }
+
     public string? NameBn { get; set; }
+
     public long UnitPricePoisha { get; set; }
+
     public int Quantity { get; set; }
 }

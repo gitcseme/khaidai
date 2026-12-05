@@ -12,9 +12,13 @@ namespace Khaidai.Core.Data;
 public sealed class KhaidaiDb(DbContextOptions<KhaidaiDb> options) : DbContext(options)
 {
     public DbSet<Restaurant> Restaurants => Set<Restaurant>();
+
     public DbSet<Table> Tables => Set<Table>();
+
     public DbSet<MenuItem> MenuItems => Set<MenuItem>();
+
     public DbSet<Order> Orders => Set<Order>();
+
     public DbSet<Round> Rounds => Set<Round>();
 
     protected override void OnModelCreating(ModelBuilder model)
@@ -23,22 +27,29 @@ public sealed class KhaidaiDb(DbContextOptions<KhaidaiDb> options) : DbContext(o
         {
             e.HasIndex(r => r.Slug).IsUnique();
         });
+
         model.Entity<Table>(e =>
         {
             e.HasIndex(t => t.Key).IsUnique();
             e.HasOne<Restaurant>().WithMany().HasForeignKey(t => t.RestaurantId);
         });
+
         model.Entity<MenuItem>(e =>
         {
             e.HasOne<Restaurant>().WithMany().HasForeignKey(m => m.RestaurantId);
         });
+
         model.Entity<Order>(e =>
         {
             e.HasOne<Restaurant>().WithMany().HasForeignKey(o => o.RestaurantId);
             e.HasOne<Table>().WithMany().HasForeignKey(o => o.TableId);
+
             // A Table has at most one open Order.
-            e.HasIndex(o => o.TableId).IsUnique().HasFilter("\"ClosedAt\" IS NULL");
+            e.HasIndex(o => o.TableId)
+                .IsUnique()
+                .HasFilter("\"ClosedAt\" IS NULL");
         });
+
         model.Entity<Round>(e =>
         {
             e.Property(r => r.Id).ValueGeneratedNever();
@@ -46,9 +57,13 @@ public sealed class KhaidaiDb(DbContextOptions<KhaidaiDb> options) : DbContext(o
             e.HasOne<Order>().WithMany().HasForeignKey(r => r.OrderId);
             e.HasMany(r => r.Lines).WithOne().HasForeignKey(l => l.RoundId);
         });
+
         model.Entity<RoundLine>(e =>
         {
-            e.HasOne<MenuItem>().WithMany().HasForeignKey(l => l.MenuItemId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne<MenuItem>()
+                .WithMany()
+                .HasForeignKey(l => l.MenuItemId)
+                .OnDelete(DeleteBehavior.Restrict);
         });
     }
 }

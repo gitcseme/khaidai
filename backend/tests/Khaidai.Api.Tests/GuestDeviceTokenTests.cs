@@ -19,8 +19,10 @@ public sealed class GuestDeviceTokenTests(KhaidaiApp app)
 
         var cookie = Assert.Single(response.Headers.GetValues("Set-Cookie"), c => c.StartsWith("kd_device="));
         Assert.Contains("httponly", cookie, StringComparison.OrdinalIgnoreCase);
+
         var token = cookie["kd_device=".Length..cookie.IndexOf(';')];
-        Assert.Equal(16, Convert.FromBase64String(token.Replace('-', '+').Replace('_', '/') + "==").Length);
+        var tokenBytes = Convert.FromBase64String(token.Replace('-', '+').Replace('_', '/') + "==");
+        Assert.Equal(16, tokenBytes.Length);
     }
 
     [Fact]
@@ -38,6 +40,7 @@ public sealed class GuestDeviceTokenTests(KhaidaiApp app)
     public async Task A_phone_that_lost_its_cookie_gets_its_mirrored_token_back()
     {
         var mirrored = (await app.NewGuestPhone().Http.GetFromJsonAsync<DeviceView>("/api/device"))!.Token;
+
         var phoneWithoutCookie = app.NewGuestPhone();
         phoneWithoutCookie.Http.DefaultRequestHeaders.Add("X-Device-Token", mirrored);
 

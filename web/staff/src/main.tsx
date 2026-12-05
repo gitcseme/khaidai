@@ -7,5 +7,11 @@ import "./styles.css";
 const slug = location.pathname.match(/^\/kitchen\/([^/]+)/)?.[1];
 
 createRoot(document.getElementById("root")!).render(
-  <StrictMode>{slug ? <Kitchen restaurantSlug={decodeURIComponent(slug)} /> : <p className="empty">Open /kitchen/&lt;restaurant&gt;</p>}</StrictMode>,
+  <StrictMode>
+    {slug ? (
+      <Kitchen restaurantSlug={decodeURIComponent(slug)} />
+    ) : (
+      <p className="empty">Open /kitchen/&lt;restaurant&gt;</p>
+    )}
+  </StrictMode>,
 );

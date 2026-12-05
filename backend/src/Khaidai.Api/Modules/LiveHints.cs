@@ -8,5 +8,7 @@ public sealed class LiveHints(IHubContext<LiveHub> hub)
     public sealed record Hint(string Topic);
 
     public Task KitchenRoundsChanged(Guid restaurantId) =>
-        hub.Clients.Group(LiveHub.KitchenGroup(restaurantId)).SendAsync("changed", new Hint("kitchen.rounds"));
+        hub.Clients
+            .Group(LiveHub.KitchenGroup(restaurantId))
+            .SendAsync("changed", new Hint("kitchen.rounds"));
 }

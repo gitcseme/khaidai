@@ -12,41 +12,69 @@ public static class GuestDevice
 {
     public const string CookieName = "kd_device";
     public const string HeaderName = "X-Device-Token";
+
     private const string ItemKey = "khaidai.device";
+    private const int TokenBytes = 16;
+    private const int TokenLength = 22; // 16 bytes in unpadded base64url
 
     public static string DeviceToken(this HttpContext http) => (string)http.Items[ItemKey]!;
 
-    public static IApplicationBuilder UseGuestDevice(this IApplicationBuilder app) => app.Use(async (http, next) =>
-    {
-        if (http.Request.Path.StartsWithSegments("/api") || http.Request.Path.StartsWithSegments("/hubs"))
+    public static IApplicationBuilder UseGuestDevice(this IApplicationBuilder app) =>
+        app.Use(async (http, next) =>
         {
-            var fromCookie = Valid(http.Request.Cookies[CookieName]);
-            var token = fromCookie ?? Valid(http.Request.Headers[HeaderName]) ?? NewToken();
-            if (fromCookie is null)
+            if (NeedsDeviceToken(http.Request))
             {
-                http.Response.Cookies.Append(CookieName, token, new CookieOptions
-                {
-                    HttpOnly = true,
-                    Secure = http.Request.IsHttps,
-                    SameSite = SameSiteMode.Lax,
-                    MaxAge = TimeSpan.FromDays(400),
-                    Path = "/",
-                });
+                http.Items[ItemKey] = ResolveToken(http);
             }
-            http.Items[ItemKey] = token;
-        }
-        await next();
-    });
+
+            await next();
+        });
 
     public static void MapGuestDevice(this IEndpointRouteBuilder app) =>
         app.MapGet("/api/device", (HttpContext http) => Results.Ok(new { token = http.DeviceToken() }));
 
-    private static string NewToken() => Base64Url.EncodeToString(RandomNumberGenerator.GetBytes(16));
+    private static bool NeedsDeviceToken(HttpRequest request) =>
+        request.Path.StartsWithSegments("/api") || request.Path.StartsWithSegments("/hubs");
+
+    /// <summary>Uses the cookie, else restores from the header, else issues a new token, and keeps the cookie set.</summary>
+    private static string ResolveToken(HttpContext http)
+    {
+        var fromCookie = Valid(http.Request.Cookies[CookieName]);
+        if (fromCookie is not null)
+        {
+            return fromCookie;
+        }
+
+        var token = Valid(http.Request.Headers[HeaderName]) ?? NewToken();
+
+        http.Response.Cookies.Append(CookieName, token, new CookieOptions
+        {
+            HttpOnly = true,
+            Secure = http.Request.IsHttps,
+            SameSite = SameSiteMode.Lax,
+            MaxAge = TimeSpan.FromDays(400),
+            Path = "/",
+        });
+
+        return token;
+    }
+
+    private static string NewToken() => Base64Url.EncodeToString(RandomNumberGenerator.GetBytes(TokenBytes));
 
     private static string? Valid(string? candidate)
     {
-        if (string.IsNullOrEmpty(candidate) || candidate.Length != 22) return null;
-        try { return Base64Url.DecodeFromChars(candidate).Length == 16 ? candidate : null; }
-        catch (FormatException) { return null; }
+        if (string.IsNullOrEmpty(candidate) || candidate.Length != TokenLength)
+        {
+            return null;
+        }
+
+        try
+        {
+            return Base64Url.DecodeFromChars(candidate).Length == TokenBytes ? candidate : null;
+        }
+        catch (FormatException)
+        {
+            return null;
+        }
     }
 }

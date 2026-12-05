@@ -29,8 +29,11 @@ public sealed class OrderingAtTheTableTests(KhaidaiApp app)
         var phone = app.NewGuestPhone();
         var roundId = Guid.NewGuid();
 
-        var response = await phone.SendRound(star.TableKey, roundId,
-            new LineRequest(star.Items["Kacchi Biryani"], 2), new LineRequest(star.Items["Borhani"], 1));
+        var response = await phone.SendRound(
+            star.TableKey,
+            roundId,
+            new LineRequest(star.Items["Kacchi Biryani"], 2),
+            new LineRequest(star.Items["Borhani"], 1));
 
         Assert.Equal(HttpStatusCode.Created, response.StatusCode);
         var sent = (await response.Content.ReadFromJsonAsync<RoundSent>())!;
@@ -52,8 +55,10 @@ public sealed class OrderingAtTheTableTests(KhaidaiApp app)
         var asha = app.NewGuestPhone();
         var rafi = app.NewGuestPhone();
 
-        var first = await Sent(await asha.SendRound(star.TableKey, Guid.NewGuid(), new LineRequest(star.Items["Kacchi Biryani"], 1)));
-        var second = await Sent(await rafi.SendRound(star.TableKey, Guid.NewGuid(), new LineRequest(star.Items["Borhani"], 1)));
+        var first = await Sent(
+            await asha.SendRound(star.TableKey, Guid.NewGuid(), new LineRequest(star.Items["Kacchi Biryani"], 1)));
+        var second = await Sent(
+            await rafi.SendRound(star.TableKey, Guid.NewGuid(), new LineRequest(star.Items["Borhani"], 1)));
 
         Assert.Equal(first.OrderId, second.OrderId);
     }
@@ -72,6 +77,7 @@ public sealed class OrderingAtTheTableTests(KhaidaiApp app)
         Assert.Equal(HttpStatusCode.Created, first.StatusCode);
         Assert.Equal(HttpStatusCode.OK, retry.StatusCode);
         Assert.Equal(await Sent(first), await Sent(retry));
+
         await using var kitchen = await app.OpenKitchenScreen(star.Slug);
         Assert.Single(await kitchen.Rounds());
     }
@@ -84,9 +90,11 @@ public sealed class OrderingAtTheTableTests(KhaidaiApp app)
         var roundId = Guid.NewGuid();
         var line = new LineRequest(star.Items["Kacchi Biryani"], 1);
 
-        var responses = await Task.WhenAll(Enumerable.Range(0, 5).Select(_ => phone.SendRound(star.TableKey, roundId, line)));
+        var responses = await Task.WhenAll(
+            Enumerable.Range(0, 5).Select(_ => phone.SendRound(star.TableKey, roundId, line)));
 
         Assert.All(responses, r => Assert.True(r.IsSuccessStatusCode));
+
         await using var kitchen = await app.OpenKitchenScreen(star.Slug);
         Assert.Single(await kitchen.Rounds());
     }
@@ -103,7 +111,9 @@ public sealed class OrderingAtTheTableTests(KhaidaiApp app)
         await using var kitchen = await app.OpenKitchenScreen(star.Slug);
         var line = Assert.Single(Assert.Single(await kitchen.Rounds()).Lines);
         Assert.Equal(42_000L, line.UnitPricePoisha);
-        Assert.Equal(45_000L, Assert.Single((await phone.Menu(star.TableKey)).Items).PricePoisha);
+
+        var menuItem = Assert.Single((await phone.Menu(star.TableKey)).Items);
+        Assert.Equal(45_000L, menuItem.PricePoisha);
     }
 
     [Fact]
@@ -114,7 +124,8 @@ public sealed class OrderingAtTheTableTests(KhaidaiApp app)
         Assert.Empty(await kitchen.Rounds());
 
         var roundId = Guid.NewGuid();
-        await app.NewGuestPhone().SendRound(star.TableKey, roundId, new LineRequest(star.Items["Kacchi Biryani"], 1));
+        await app.NewGuestPhone()
+            .SendRound(star.TableKey, roundId, new LineRequest(star.Items["Kacchi Biryani"], 1));
 
         Assert.Equal("kitchen.rounds", await kitchen.NextHint());
         Assert.Equal(roundId, Assert.Single(await kitchen.Rounds()).Id);
@@ -127,7 +138,8 @@ public sealed class OrderingAtTheTableTests(KhaidaiApp app)
         var other = await app.Arrange.Restaurant(("Dal", 90));
         await using var otherKitchen = await app.OpenKitchenScreen(other.Slug);
 
-        await app.NewGuestPhone().SendRound(star.TableKey, Guid.NewGuid(), new LineRequest(star.Items["Kacchi Biryani"], 1));
+        await app.NewGuestPhone()
+            .SendRound(star.TableKey, Guid.NewGuid(), new LineRequest(star.Items["Kacchi Biryani"], 1));
 
         Assert.False(await otherKitchen.HeardAHintWithin(TimeSpan.FromMilliseconds(500)));
         Assert.Empty(await otherKitchen.Rounds());
@@ -139,9 +151,11 @@ public sealed class OrderingAtTheTableTests(KhaidaiApp app)
         var star = await app.Arrange.Restaurant(("Kacchi Biryani", 420));
         var other = await app.Arrange.Restaurant(("Dal", 90));
 
-        var response = await app.NewGuestPhone().SendRound(star.TableKey, Guid.NewGuid(), new LineRequest(other.Items["Dal"], 1));
+        var response = await app.NewGuestPhone()
+            .SendRound(star.TableKey, Guid.NewGuid(), new LineRequest(other.Items["Dal"], 1));
 
         Assert.Equal(HttpStatusCode.UnprocessableEntity, response.StatusCode);
+
         await using var kitchen = await app.OpenKitchenScreen(star.Slug);
         Assert.Empty(await kitchen.Rounds());
     }
@@ -149,6 +163,7 @@ public sealed class OrderingAtTheTableTests(KhaidaiApp app)
     private static async Task<RoundSent> Sent(HttpResponseMessage response)
     {
         response.EnsureSuccessStatusCode();
+
         return (await response.Content.ReadFromJsonAsync<RoundSent>())!;
     }
 }

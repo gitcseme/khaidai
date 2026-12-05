@@ -17,6 +17,7 @@ public sealed class LiveHub(KhaidaiDb db) : Hub
     {
         var restaurant = await db.Restaurants.SingleOrDefaultAsync(r => r.Slug == restaurantSlug)
             ?? throw new HubException("No such Restaurant.");
+
         await Groups.AddToGroupAsync(Context.ConnectionId, KitchenGroup(restaurant.Id));
     }
 }
