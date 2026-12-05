@@ -1,11 +1,10 @@
-using Khaidai.Core.Data;
+using Khaidai.Core;
 using Khaidai.Worker;
-using Microsoft.EntityFrameworkCore;
 
 var builder = Host.CreateApplicationBuilder(args);
 
-builder.Services.AddDbContext<KhaidaiDb>(o => o.UseNpgsql(builder.Configuration.GetConnectionString("Khaidai")));
-builder.Services.AddSingleton(TimeProvider.System);
-builder.Services.AddHostedService<Worker>();
+builder.Services
+    .AddKhaidaiData(builder.Configuration)
+    .AddHostedService<Worker>();
 
 builder.Build().Run();
