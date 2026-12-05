@@ -1,9 +1,12 @@
+using System.Net;
 using System.Net.Http.Json;
 using System.Threading.Channels;
 using Khaidai.Core.Data;
 using Khaidai.Core.Menu;
+using Khaidai.Core.Staff;
 using Khaidai.Core.Tenancy;
 using Microsoft.AspNetCore.Http.Connections;
+using Microsoft.AspNetCore.Mvc.Testing.Handlers;
 using Microsoft.AspNetCore.SignalR.Client;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -31,6 +34,22 @@ public sealed record KitchenRoundDto(
 
 public sealed record KitchenLineDto(string Name, int Quantity, long UnitPricePoisha);
 
+public sealed record PhonePinRequest(string Phone, string Pin);
+
+public sealed record PinRequest(string Pin);
+
+public sealed record StaffMeDto(string Name, string Restaurant, IReadOnlyList<string> Roles);
+
+/// <summary>The Roles of the spec's Role table, as the harness names them.</summary>
+public enum StaffRole
+{
+    Kitchen,
+    Waiter,
+    Cashier,
+    Manager,
+    Owner,
+}
+
 // ---- Actors ----
 
 public sealed class GuestPhone(HttpClient http)
@@ -46,41 +65,91 @@ public sealed class GuestPhone(HttpClient http)
         Http.PostAsJsonAsync($"/api/tables/{tableKey}/rounds", new RoundRequest(roundId, lines));
 }
 
-public sealed class KitchenScreen : IAsyncDisposable
+/// <summary>
+/// A device in the Restaurant (tablet, phone or PC) running the Staff app. It keeps its cookies,
+/// so a Staff member who signs in on it stays signed in.
+/// </summary>
+public sealed class StaffDevice(KhaidaiApp app)
 {
-    private readonly HttpClient _http;
-    private readonly HubConnection _hub;
-    private readonly string _slug;
-    private readonly Channel<string> _hints = Channel.CreateUnbounded<string>();
+    private readonly CookieContainer _cookies = new();
 
-    private KitchenScreen(HttpClient http, HubConnection hub, string slug)
+    public HttpClient Http => field ??= new HttpClient(Handler()) { BaseAddress = app.Server.BaseAddress };
+
+    public Task<HttpResponseMessage> SignIn(string phone, string pin) =>
+        Http.PostAsJsonAsync("/api/staff/sign-in", new PhonePinRequest(phone, pin));
+
+    public Task<HttpResponseMessage> ChoosePin(string phone, string pin) =>
+        Http.PostAsJsonAsync("/api/staff/choose-pin", new PhonePinRequest(phone, pin));
+
+    public Task<HttpResponseMessage> SignOut() => Http.PostAsync("/api/staff/sign-out", null);
+
+    public Task<HttpResponseMessage> StepUp(string pin) =>
+        Http.PostAsJsonAsync("/api/staff/step-up", new PinRequest(pin));
+
+    /// <summary>The harness's stand-in for a sensitive action, until the real ones exist.</summary>
+    public Task<HttpResponseMessage> SensitiveAction() => Http.PostAsync(SensitiveActionProbe.Path, null);
+
+    public const string KitchenRoundsPath = "/api/kitchen/rounds";
+
+    public Task<HttpResponseMessage> MeResponse() => Http.GetAsync("/api/staff/me");
+
+    public Task<HttpResponseMessage> KitchenRoundsResponse() => Http.GetAsync(KitchenRoundsPath);
+
+    public async Task<StaffMeDto> Me()
     {
-        _http = http;
-        _hub = hub;
-        _slug = slug;
+        var response = await MeResponse();
+        response.EnsureSuccessStatusCode();
+
+        return (await response.Content.ReadFromJsonAsync<StaffMeDto>())!;
     }
 
-    public static async Task<KitchenScreen> Open(KhaidaiApp app, string restaurantSlug)
+    /// <summary>A handler that sends and keeps this device's cookies, for HTTP and the live hub alike.</summary>
+    internal HttpMessageHandler Handler() =>
+        new CookieContainerHandler(_cookies) { InnerHandler = app.Server.CreateHandler() };
+}
+
+public sealed class KitchenScreen : IAsyncDisposable
+{
+    private readonly StaffDevice _device;
+    private readonly HubConnection _hub;
+    private readonly Channel<string> _hints = Channel.CreateUnbounded<string>();
+
+    private KitchenScreen(StaffDevice device, HubConnection hub)
+    {
+        _device = device;
+        _hub = hub;
+    }
+
+    /// <summary>Opens the Kitchen screen on a device; the Restaurant is that of whoever is signed in on it.</summary>
+    public static async Task<KitchenScreen> Open(KhaidaiApp app, StaffDevice device)
     {
         var hub = new HubConnectionBuilder()
             .WithUrl(new Uri(app.Server.BaseAddress, "/hubs/live"), o =>
             {
-                o.HttpMessageHandlerFactory = _ => app.Server.CreateHandler();
+                o.HttpMessageHandlerFactory = _ => device.Handler();
                 o.Transports = HttpTransportType.LongPolling;
             })
             .Build();
 
-        var screen = new KitchenScreen(app.CreateClient(), hub, restaurantSlug);
+        var screen = new KitchenScreen(device, hub);
         hub.On<Hint>("changed", h => screen._hints.Writer.TryWrite(h.Topic));
 
-        await hub.StartAsync();
-        await hub.InvokeAsync("WatchKitchen", restaurantSlug);
+        try
+        {
+            await hub.StartAsync();
+            await hub.InvokeAsync("WatchKitchen");
+        }
+        catch
+        {
+            await hub.DisposeAsync();
+            throw;
+        }
 
         return screen;
     }
 
     public async Task<IReadOnlyList<KitchenRoundDto>> Rounds() =>
-        (await _http.GetFromJsonAsync<List<KitchenRoundDto>>($"/api/restaurants/{_slug}/kitchen/rounds"))!;
+        (await _device.Http.GetFromJsonAsync<List<KitchenRoundDto>>(StaffDevice.KitchenRoundsPath))!;
 
     /// <summary>Waits for the next "something changed" hint pushed to this screen.</summary>
     public async Task<string> NextHint()
@@ -166,6 +235,54 @@ public sealed class Arrange(IServiceProvider services)
             .Where(m => m.Id == menuItemId)
             .ExecuteUpdateAsync(s => s.SetProperty(m => m.PricePoisha, priceTaka * 100));
     }
+
+    /// <summary>A Staff member with a PIN already chosen, until Managers can add Staff (ticket #4).</summary>
+    public Task<SeededStaff> Staff(SeededRestaurant restaurant, string name, string pin, params StaffRole[] roles) =>
+        AddStaff(restaurant, name, pin, roles);
+
+    /// <summary>A Staff member just added, who hasn't chosen a PIN yet, until Managers can add Staff (ticket #4).</summary>
+    public Task<SeededStaff> NewStaff(SeededRestaurant restaurant, string name, params StaffRole[] roles) =>
+        AddStaff(restaurant, name, pin: null, roles);
+
+    /// <summary>A Manager clearing a Staff member's PIN, until the Staff screens exist (ticket #4).</summary>
+    public async Task ClearPin(SeededStaff staff)
+    {
+        await using var scope = services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<KhaidaiDb>();
+        var now = scope.ServiceProvider.GetRequiredService<TimeProvider>().GetUtcNow();
+
+        var member = await db.StaffMembers.SingleAsync(s => s.Phone == staff.Phone);
+        member.ClearPin(now);
+        await db.SaveChangesAsync();
+    }
+
+    private async Task<SeededStaff> AddStaff(SeededRestaurant restaurant, string name, string? pin, StaffRole[] roles)
+    {
+        await using var scope = services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<KhaidaiDb>();
+        var now = scope.ServiceProvider.GetRequiredService<TimeProvider>().GetUtcNow();
+
+        var member = StaffMember.Add(
+            await db.Restaurants.Where(r => r.Slug == restaurant.Slug).Select(r => r.Id).SingleAsync(),
+            name,
+            NewPhone(),
+            roles.Aggregate(StaffRoles.None, (all, role) => all | Enum.Parse<StaffRoles>(role.ToString())),
+            now);
+
+        if (pin is not null)
+        {
+            member.ChoosePin(pin, now);
+        }
+
+        db.Add(member);
+        await db.SaveChangesAsync();
+
+        return new SeededStaff(member.Phone);
+    }
+
+    private static string NewPhone() => $"017{Random.Shared.Next(0, 100_000_000):D8}";
 }
+
+public sealed record SeededStaff(string Phone);
 
 public sealed record SeededRestaurant(string Slug, string TableKey, IReadOnlyDictionary<string, Guid> Items);

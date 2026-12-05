@@ -1,4 +1,6 @@
+using System.Security.Claims;
 using Khaidai.Core.Ordering;
+using Khaidai.Core.Staff;
 
 namespace Khaidai.Api.Modules;
 
@@ -14,8 +16,7 @@ public static class OrderingEndpoints
     {
         app.MapPost("/api/tables/{tableKey}/rounds", SendRound);
 
-        // Open to anyone until Staff sign-in arrives (ticket #2), which moves it behind the Kitchen Role.
-        app.MapGet("/api/restaurants/{slug}/kitchen/rounds", KitchenRounds);
+        app.MapGet("/api/kitchen/rounds", KitchenRounds).RequirePermission(StaffPermission.Kitchen);
     }
 
     private static async Task<IResult> SendRound(
@@ -50,10 +51,7 @@ public static class OrderingEndpoints
         };
     }
 
-    private static async Task<IResult> KitchenRounds(string slug, KitchenQueue queue)
-    {
-        var rounds = await queue.RoundsFor(slug);
-
-        return rounds is null ? Results.NotFound() : Results.Ok(rounds);
-    }
+    /// <summary>The signed-in Staff member's own Restaurant: the session decides, never the URL.</summary>
+    private static async Task<IResult> KitchenRounds(ClaimsPrincipal user, KitchenQueue queue) =>
+        Results.Ok(await queue.RoundsFor(user.StaffRestaurantId()));
 }

@@ -1,5 +1,6 @@
 using Khaidai.Core.Data;
 using Khaidai.Core.Ordering;
+using Khaidai.Core.Staff;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -31,6 +32,8 @@ public static class CoreServiceCollectionExtensions
 
         services.AddScoped<RoundSender>();
         services.AddScoped<KitchenQueue>();
+        services.AddScoped<StaffSignIn>();
+        services.AddScoped<StaffSessions>();
 
         return services;
     }
