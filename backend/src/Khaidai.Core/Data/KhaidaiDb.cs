@@ -5,6 +5,10 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Khaidai.Core.Data;
 
+/// <remarks>
+/// Tenant isolation (ADR 0002): queries are scoped by RestaurantId by hand for now. EF Core global
+/// query filters and Postgres row-level security arrive with ticket #3, before any tenant-facing endpoint grows.
+/// </remarks>
 public sealed class KhaidaiDb(DbContextOptions<KhaidaiDb> options) : DbContext(options)
 {
     public DbSet<Restaurant> Restaurants => Set<Restaurant>();

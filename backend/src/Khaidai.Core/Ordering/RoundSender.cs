@@ -22,7 +22,7 @@ public sealed class RoundSender(KhaidaiDb db, TimeProvider clock)
         if (table is null) return new SendRoundResult.TableNotFound();
 
         var existing = await FindRound(roundId);
-        if (existing is not null) return Resent(existing, table.Id);
+        if (existing is not null) return AlreadySent(existing, table.Id);
 
         if (lines.Count == 0) return new SendRoundResult.Rejected("A Round needs at least one line.");
         if (lines.Any(l => l.Quantity < 1)) return new SendRoundResult.Rejected("Every line needs a quantity of at least 1.");
@@ -52,6 +52,7 @@ public sealed class RoundSender(KhaidaiDb db, TimeProvider clock)
 
         // Two phones can send the first Round at the same moment, and a phone can retry a Round
         // before the first attempt has answered; unique indexes settle both, and we try again.
+        // Each retry sees the winner's Order or Round, so it settles within a couple of attempts.
         for (var attempt = 0; ; attempt++)
         {
             round.OrderId = (await OpenOrderOf(table.Id, table.RestaurantId, now)).Id;
@@ -61,11 +62,11 @@ public sealed class RoundSender(KhaidaiDb db, TimeProvider clock)
                 await db.SaveChangesAsync();
                 return new SendRoundResult.Sent(round, IsNew: true);
             }
-            catch (DbUpdateException e) when (e.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation } && attempt < 2)
+            catch (DbUpdateException e) when (e.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation } && attempt < 4)
             {
                 db.ChangeTracker.Clear();
                 existing = await FindRound(roundId);
-                if (existing is not null) return Resent(existing, table.Id);
+                if (existing is not null) return AlreadySent(existing, table.Id);
             }
         }
     }
@@ -82,7 +83,7 @@ public sealed class RoundSender(KhaidaiDb db, TimeProvider clock)
     private Task<Round?> FindRound(Guid roundId) =>
         db.Rounds.Include(r => r.Lines).AsNoTracking().SingleOrDefaultAsync(r => r.Id == roundId);
 
-    private SendRoundResult Resent(Round existing, Guid tableId) =>
+    private SendRoundResult AlreadySent(Round existing, Guid tableId) =>
         db.Orders.Any(o => o.Id == existing.OrderId && o.TableId == tableId)
             ? new SendRoundResult.Sent(existing, IsNew: false)
             : new SendRoundResult.Rejected("That Round id was already used.");

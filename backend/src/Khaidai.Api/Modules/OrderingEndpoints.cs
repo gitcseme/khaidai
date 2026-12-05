@@ -27,6 +27,6 @@ public static class OrderingEndpoints
 
         // Open to anyone until Staff sign-in arrives (ticket #2), which moves it behind the Kitchen Role.
         app.MapGet("/api/restaurants/{slug}/kitchen/rounds", async (string slug, KitchenQueue queue) =>
-            await queue.For(slug) is { } rounds ? Results.Ok(rounds) : Results.NotFound());
+            await queue.RoundsFor(slug) is { } rounds ? Results.Ok(rounds) : Results.NotFound());
     }
 }

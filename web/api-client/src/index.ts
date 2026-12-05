@@ -37,8 +37,10 @@ export async function mirrorDeviceToken(): Promise<string> {
   return token;
 }
 
+export const tableMenuPath = (tableKey: string) => `/api/tables/${encodeURIComponent(tableKey)}/menu`;
+
 export const getTableMenu = (tableKey: string) =>
-  request<TableMenu>(`/api/tables/${encodeURIComponent(tableKey)}/menu`);
+  request<TableMenu>(tableMenuPath(tableKey));
 
 /** `roundId` comes from the phone, so resending after a dropped connection never duplicates the Round. */
 export const sendRound = (tableKey: string, roundId: string, lines: LineRequest[]) =>

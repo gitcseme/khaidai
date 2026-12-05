@@ -9,7 +9,7 @@ public sealed record KitchenLineView(string Name, int Quantity, long UnitPricePo
 /// <summary>What the Kitchen screen shows: every Round of the Restaurant's open Orders, oldest first.</summary>
 public sealed class KitchenQueue(KhaidaiDb db)
 {
-    public async Task<IReadOnlyList<KitchenRoundView>?> For(string restaurantSlug)
+    public async Task<IReadOnlyList<KitchenRoundView>?> RoundsFor(string restaurantSlug)
     {
         var restaurant = await db.Restaurants.SingleOrDefaultAsync(r => r.Slug == restaurantSlug);
         if (restaurant is null) return null;

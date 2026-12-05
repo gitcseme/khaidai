@@ -5,6 +5,7 @@ test("a Guest's Round appears live on the Kitchen screen", async ({ browser }) =
   await kitchen.goto("http://localhost:5173/kitchen/star-kabab");
   await expect(kitchen.getByRole("heading", { name: "Kitchen" })).toBeVisible();
   await expect(kitchen.getByText("Offline")).toBeHidden();
+  await expect(kitchen.getByText("Loading the queue…")).toBeHidden();
   const before = await kitchen.getByTestId("kitchen-round").count();
 
   const guest = await (await browser.newContext({ viewport: { width: 360, height: 740 }, isMobile: true })).newPage();
@@ -18,4 +19,12 @@ test("a Guest's Round appears live on the Kitchen screen", async ({ browser }) =
   // No reload: the Kitchen screen learns about the Round from a live hint.
   await expect(kitchen.getByTestId("kitchen-round")).toHaveCount(before + 1);
   await expect(kitchen.getByTestId("kitchen-round").last()).toContainText("2× Kacchi Biryani");
+});
+
+test("the Table page arrives with its Menu already in the HTML", async ({ request }) => {
+  const html = await (await request.get("http://localhost:3000/t/demo-7")).text();
+
+  expect(html).toContain("Star Kabab");
+  expect(html).toContain("Kacchi Biryani");
+  expect(html).not.toContain("Loading the Menu");
 });

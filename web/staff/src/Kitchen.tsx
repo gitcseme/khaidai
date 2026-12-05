@@ -9,9 +9,16 @@ import { getKitchenRounds, LIVE_HUB_PATH, type KitchenRound } from "@khaidai/api
 export function Kitchen({ restaurantSlug }: { restaurantSlug: string }) {
   const [rounds, setRounds] = useState<KitchenRound[]>([]);
   const [online, setOnline] = useState(false);
+  const [loaded, setLoaded] = useState(false);
 
-  const reload = useCallback(() => {
-    getKitchenRounds(restaurantSlug).then(setRounds).catch(() => setOnline(false));
+  // A failed reload is retried; only the live connection decides the Offline banner.
+  const reload = useCallback(function load() {
+    getKitchenRounds(restaurantSlug)
+      .then((r) => {
+        setRounds(r);
+        setLoaded(true);
+      })
+      .catch(() => setTimeout(load, 3000));
   }, [restaurantSlug]);
 
   useEffect(() => {
@@ -39,7 +46,8 @@ export function Kitchen({ restaurantSlug }: { restaurantSlug: string }) {
     <main>
       {!online && <div className="offline">Offline · new Rounds won't arrive until the connection is back</div>}
       <h1>Kitchen</h1>
-      {rounds.length === 0 && <p className="empty">No Rounds yet.</p>}
+      {!loaded && <p className="empty">Loading the queue…</p>}
+      {loaded && rounds.length === 0 && <p className="empty">No Rounds yet.</p>}
       <ul className="rounds">
         {rounds.map((r) => (
           <li key={r.id} className="round" data-testid="kitchen-round">

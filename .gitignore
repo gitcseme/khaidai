@@ -1,3 +1,7 @@
+# Claude Code: local-only state (project settings.json stays tracked)
+.claude/worktrees/
+.claude/settings.local.json
+
 # .NET
 bin/
 obj/
@@ -11,6 +15,3 @@ dist/
 *.tsbuildinfo
 test-results/
 playwright-report/
-
-# Claude Code agent worktrees
-.claude/worktrees/
