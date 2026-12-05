@@ -1,9 +1,8 @@
 namespace Khaidai.Core.Ordering;
 
 /// <summary>One submission of picks to the kitchen. Its id comes from the phone, so a retry can't duplicate it.</summary>
-public sealed class Round
+public sealed class Round : Entity
 {
-    public Guid Id { get; set; }
     public Guid RestaurantId { get; set; }
     public Guid OrderId { get; set; }
     public required string DeviceToken { get; set; }
@@ -12,9 +11,8 @@ public sealed class Round
 }
 
 /// <summary>A sent line. Name and price are frozen when the Round arrives; later Menu edits never change them.</summary>
-public sealed class RoundLine
+public sealed class RoundLine : Entity
 {
-    public Guid Id { get; set; }
     public Guid RoundId { get; set; }
     public int Position { get; set; }
     public Guid MenuItemId { get; set; }

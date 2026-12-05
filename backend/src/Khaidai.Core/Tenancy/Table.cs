@@ -1,8 +1,7 @@
 namespace Khaidai.Core.Tenancy;
 
-public sealed class Table
+public sealed class Table : Entity
 {
-    public Guid Id { get; set; }
     public Guid RestaurantId { get; set; }
     public required string Label { get; set; }
 

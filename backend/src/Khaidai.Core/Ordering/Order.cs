@@ -1,9 +1,8 @@
 namespace Khaidai.Core.Ordering;
 
 /// <summary>A Table's whole visit: opened by its first Round, closed when its Bill is paid or the Table is cleared.</summary>
-public sealed class Order
+public sealed class Order : Entity
 {
-    public Guid Id { get; set; }
     public Guid RestaurantId { get; set; }
     public Guid TableId { get; set; }
     public DateTimeOffset OpenedAt { get; set; }
