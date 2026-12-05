@@ -1,0 +1,89 @@
+using Khaidai.Core.Data;
+using Microsoft.EntityFrameworkCore;
+using Npgsql;
+
+namespace Khaidai.Core.Ordering;
+
+public sealed record LineToSend(Guid MenuItemId, int Quantity);
+
+public abstract record SendRoundResult
+{
+    public sealed record Sent(Round Round, bool IsNew) : SendRoundResult;
+    public sealed record TableNotFound : SendRoundResult;
+    public sealed record Rejected(string Reason) : SendRoundResult;
+}
+
+/// <summary>Receives a Round from a Guest phone at a Table.</summary>
+public sealed class RoundSender(KhaidaiDb db, TimeProvider clock)
+{
+    public async Task<SendRoundResult> Send(string tableKey, Guid roundId, string deviceToken, IReadOnlyList<LineToSend> lines)
+    {
+        var table = await db.Tables.SingleOrDefaultAsync(t => t.Key == tableKey);
+        if (table is null) return new SendRoundResult.TableNotFound();
+
+        var existing = await FindRound(roundId);
+        if (existing is not null) return Resent(existing, table.Id);
+
+        if (lines.Count == 0) return new SendRoundResult.Rejected("A Round needs at least one line.");
+        if (lines.Any(l => l.Quantity < 1)) return new SendRoundResult.Rejected("Every line needs a quantity of at least 1.");
+
+        var ids = lines.Select(l => l.MenuItemId).Distinct().ToList();
+        var items = await db.MenuItems.Where(m => m.RestaurantId == table.RestaurantId && ids.Contains(m.Id)).ToDictionaryAsync(m => m.Id);
+        if (items.Count != ids.Count) return new SendRoundResult.Rejected("A line is not on this Restaurant's Menu.");
+
+        var now = clock.GetUtcNow();
+        var round = new Round
+        {
+            Id = roundId,
+            RestaurantId = table.RestaurantId,
+            DeviceToken = deviceToken,
+            SentAt = now,
+            Lines = lines.Select((l, i) => new RoundLine
+            {
+                Id = Guid.CreateVersion7(),
+                Position = i,
+                MenuItemId = l.MenuItemId,
+                NameEn = items[l.MenuItemId].NameEn,
+                NameBn = items[l.MenuItemId].NameBn,
+                UnitPricePoisha = items[l.MenuItemId].PricePoisha,
+                Quantity = l.Quantity,
+            }).ToList(),
+        };
+
+        // Two phones can send the first Round at the same moment, and a phone can retry a Round
+        // before the first attempt has answered; unique indexes settle both, and we try again.
+        for (var attempt = 0; ; attempt++)
+        {
+            round.OrderId = (await OpenOrderOf(table.Id, table.RestaurantId, now)).Id;
+            db.Rounds.Add(round);
+            try
+            {
+                await db.SaveChangesAsync();
+                return new SendRoundResult.Sent(round, IsNew: true);
+            }
+            catch (DbUpdateException e) when (e.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation } && attempt < 2)
+            {
+                db.ChangeTracker.Clear();
+                existing = await FindRound(roundId);
+                if (existing is not null) return Resent(existing, table.Id);
+            }
+        }
+    }
+
+    private async Task<Order> OpenOrderOf(Guid tableId, Guid restaurantId, DateTimeOffset now)
+    {
+        var order = await db.Orders.SingleOrDefaultAsync(o => o.TableId == tableId && o.ClosedAt == null);
+        if (order is not null) return order;
+        order = new Order { Id = Guid.CreateVersion7(), RestaurantId = restaurantId, TableId = tableId, OpenedAt = now };
+        db.Orders.Add(order);
+        return order;
+    }
+
+    private Task<Round?> FindRound(Guid roundId) =>
+        db.Rounds.Include(r => r.Lines).AsNoTracking().SingleOrDefaultAsync(r => r.Id == roundId);
+
+    private SendRoundResult Resent(Round existing, Guid tableId) =>
+        db.Orders.Any(o => o.Id == existing.OrderId && o.TableId == tableId)
+            ? new SendRoundResult.Sent(existing, IsNew: false)
+            : new SendRoundResult.Rejected("That Round id was already used.");
+}

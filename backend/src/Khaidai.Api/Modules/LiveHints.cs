@@ -1,0 +1,12 @@
+using Microsoft.AspNetCore.SignalR;
+
+namespace Khaidai.Api.Modules;
+
+/// <summary>Pushes "something changed" hints; screens reload the state themselves.</summary>
+public sealed class LiveHints(IHubContext<LiveHub> hub)
+{
+    public sealed record Hint(string Topic);
+
+    public Task KitchenRoundsChanged(Guid restaurantId) =>
+        hub.Clients.Group(LiveHub.KitchenGroup(restaurantId)).SendAsync("changed", new Hint("kitchen.rounds"));
+}

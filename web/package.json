@@ -1,0 +1,11 @@
+{
+  "name": "khaidai-web",
+  "private": true,
+  "workspaces": ["api-client", "guest", "staff", "e2e"],
+  "scripts": {
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "dev:guest": "npm run dev -w guest",
+    "dev:staff": "npm run dev -w staff",
+    "e2e": "npm test -w e2e"
+  }
+}

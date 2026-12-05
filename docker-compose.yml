@@ -1,0 +1,14 @@
+# Local development database. Tests start their own Postgres container instead.
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: khaidai
+      POSTGRES_PASSWORD: khaidai
+      POSTGRES_DB: khaidai
+    ports:
+      - "5432:5432"
+    volumes:
+      - khaidai-pg:/var/lib/postgresql/data
+volumes:
+  khaidai-pg:
