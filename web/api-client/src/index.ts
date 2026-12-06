@@ -1,17 +1,56 @@
 // The one TypeScript client both apps use to talk to the Khaidai API.
 // Money is always in poisha (1 taka = 100 poisha).
 
+export type Language = "en" | "bn";
+
+/** A Menu text in English and Bangla; either may be missing. */
+export type Bilingual = { en: string | null; bn: string | null };
+
+/** The text in `language`, or in the other language when it is missing there; "" when it has neither. */
+export function inLanguage(text: Bilingual, language: Language): string {
+  const other: Language = language === "en" ? "bn" : "en";
+
+  return text[language] ?? text[other] ?? "";
+}
+
+/** "Serves 2" or "Serves 2–3", or null when the Restaurant didn't say. */
+export function servesLabel(item: { servesMin: number | null; servesMax: number | null }, language: Language) {
+  if (item.servesMin === null) {
+    return null;
+  }
+
+  const count = item.servesMax !== null && item.servesMax !== item.servesMin
+    ? `${item.servesMin}–${item.servesMax}`
+    : `${item.servesMin}`;
+
+  return language === "bn" ? `${toBanglaDigits(count)} জনের জন্য` : `Serves ${count}`;
+}
+
+const toBanglaDigits = (text: string) => text.replace(/[0-9]/g, (d) => "০১২৩৪৫৬৭৮৯"[Number(d)]);
+
 export type MenuItem = {
   id: string;
-  nameEn: string;
-  nameBn: string | null;
+  name: Bilingual;
+  shortDescription: Bilingual;
+  longDescription: Bilingual;
+  ingredients: Bilingual;
   pricePoisha: number;
+  servesMin: number | null;
+  servesMax: number | null;
 };
 
-export type TableMenu = {
-  restaurant: string;
-  table: string;
+export type MenuCategory = {
+  id: string;
+  name: Bilingual;
   items: MenuItem[];
+};
+
+/** The Menu as Guests at a Table see it: Hidden Menu Items never reach it. */
+export type TableMenu = {
+  restaurant: Bilingual;
+  table: string;
+  defaultLanguage: Language;
+  categories: MenuCategory[];
 };
 
 export type LineRequest = {
@@ -174,6 +213,61 @@ export const deactivate = (id: string) => request<TeamMember>(`${TEAM_PATH}/${id
 
 export const reactivate = (id: string) => request<TeamMember>(`${TEAM_PATH}/${id}/reactivate`, { method: "POST" });
 
+// ---- The Menu editor: a Manager's in the Staff app, and the same for Khaidai Admin in the back office ----
+
+export type EditorItem = {
+  id: string;
+  categoryId: string;
+  name: Bilingual;
+  shortDescription: Bilingual;
+  longDescription: Bilingual;
+  ingredients: Bilingual;
+  priceTaka: number;
+  servesMin: number | null;
+  servesMax: number | null;
+  hidden: boolean;
+};
+
+export type EditorCategory = { id: string; name: Bilingual; items: EditorItem[] };
+
+/** The whole Menu, Hidden Menu Items included. */
+export type EditorMenu = { defaultLanguage: Language; categories: EditorCategory[] };
+
+/** A Menu Item to add or change: serves-N is one number (servesMax null) or a range. */
+export type MenuItemDraft = Omit<EditorItem, "id">;
+
+export type MenuEdit = { at: string; editor: "Staff" | "KhaidaiAdmin"; by: string; what: string };
+
+/** One Restaurant's Menu editor; every change is recorded against whoever is signed in. */
+export type MenuEditorApi = ReturnType<typeof menuEditorApi>;
+
+const put = (path: string, body: unknown) => request<void>(path, { method: "PUT", body: JSON.stringify(body) });
+
+function menuEditorApi(base: string) {
+  return {
+    getMenu: () => request<EditorMenu>(base),
+    getEdits: () => request<MenuEdit[]>(`${base}/edits`),
+    addCategory: (name: Bilingual) =>
+      request<EditorCategory>(`${base}/categories`, { method: "POST", body: JSON.stringify({ name }) }),
+    renameCategory: (id: string, name: Bilingual) => put(`${base}/categories/${id}`, { name }),
+    /** Every Category, once each, in the new order. */
+    orderCategories: (ids: string[]) => put(`${base}/category-order`, { ids }),
+    addItem: (item: MenuItemDraft) =>
+      request<EditorItem>(`${base}/items`, { method: "POST", body: JSON.stringify(item) }),
+    updateItem: (id: string, item: MenuItemDraft) => put(`${base}/items/${id}`, item),
+    /** Every Menu Item of the Category, once each, in the new order. */
+    orderItems: (categoryId: string, ids: string[]) => put(`${base}/categories/${categoryId}/item-order`, { ids }),
+    setDefaultLanguage: (language: Language) => put(`${base}/default-language`, { language }),
+  };
+}
+
+/** The signed-in Manager's or Owner's own Restaurant. */
+export const staffMenuEditor = menuEditorApi("/api/staff/menu");
+
+/** Khaidai Admin editing a Restaurant's Menu on its behalf. */
+export const adminMenuEditor = (slug: string) =>
+  menuEditorApi(`/api/admin/restaurants/${encodeURIComponent(slug)}/menu`);
+
 // ---- Back office: Khaidai Admin signs in with email, password and an authenticator code ----
 
 /** The Khaidai Admin signed in on this device. */
@@ -208,6 +302,11 @@ export const getAdminSetup = (setupToken: string) =>
 /** Chooses the new Khaidai Admin's password and proves the authenticator is set up; this also signs in. */
 export const finishAdminSetup = (setupToken: string, password: string, code: string) =>
   post(adminSetupPath(setupToken), { password, code });
+
+export type AdminRestaurant = { slug: string; name: Bilingual };
+
+/** Every Restaurant, for Khaidai Admin to open its Menu. */
+export const getAdminRestaurants = () => request<AdminRestaurant[]>("/api/admin/restaurants");
 
 /** Creates a Restaurant with its first Owner, who then has 24 hours to choose a PIN. */
 export const createRestaurant = (restaurant: NewRestaurant) =>

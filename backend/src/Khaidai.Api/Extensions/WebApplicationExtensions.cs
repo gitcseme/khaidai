@@ -74,6 +74,7 @@ public static class WebApplicationExtensions
         app.MapTeam();
         app.MapAdmin();
         app.MapMenu();
+        app.MapMenuEditor();
         app.MapOrdering();
         app.MapHub<LiveHub>(LiveHubPath);
 

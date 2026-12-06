@@ -1,9 +1,10 @@
 import { StrictMode, useCallback, useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
-import { getStaffMe, signOut, type StaffMe, type StaffRole } from "@khaidai/api-client";
+import { getStaffMe, signOut, staffMenuEditor, type StaffMe, type StaffRole } from "@khaidai/api-client";
 import { AdminApp } from "./Admin";
 import { AdminSetup } from "./AdminSetup";
 import { Kitchen } from "./Kitchen";
+import { MenuEditor } from "./MenuEditor";
 import { SignIn } from "./SignIn";
 import { Team } from "./Team";
 import "./styles.css";
@@ -13,10 +14,14 @@ const RETRY_MS = 3000;
 /** The Staff app's screens, and the Roles that open each (the Role table); the server checks again. */
 const SCREENS: { name: string; path: string; roles: StaffRole[] }[] = [
   { name: "Kitchen", path: "/kitchen", roles: ["Kitchen", "Manager", "Owner"] },
+  { name: "Menu", path: "/menu", roles: ["Manager", "Owner"] },
   { name: "Team", path: "/team", roles: ["Manager", "Owner"] },
 ];
 
-/** Everything in the Staff app is behind Staff sign-in: the Kitchen screen and, for Managers and Owners, the Team. */
+/**
+ * Everything in the Staff app is behind Staff sign-in: the Kitchen screen and, for Managers and Owners, the Menu
+ * editor and the Team.
+ */
 function StaffApp() {
   // undefined: still finding out; null: nobody signed in on this device.
   const [me, setMe] = useState<StaffMe | null | undefined>(undefined);
@@ -60,6 +65,8 @@ function StaffApp() {
 
       {path.startsWith("/kitchen") ? (
         <Kitchen onSignedOut={load} />
+      ) : path.startsWith("/menu") ? (
+        <MenuEditor api={staffMenuEditor} onSignedOut={load} />
       ) : path.startsWith("/team") ? (
         <Team me={me} onSignedOut={load} />
       ) : (

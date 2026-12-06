@@ -7,8 +7,8 @@ using Microsoft.EntityFrameworkCore;
 namespace Khaidai.Api.Modules;
 
 /// <summary>
-/// Development only: one demo Restaurant so the apps have something to show before the Menu editor
-/// exists. Guest URL: /t/demo-7. Kitchen: /kitchen, signed in as the demo Kitchen Staff member;
+/// Development only: one demo Restaurant so the apps have something to show from the start.
+/// Guest URL: /t/demo-7. Kitchen: /kitchen, signed in as the demo Kitchen Staff member;
 /// Team: /team, signed in as the demo Manager. Both use the PIN below.
 /// </summary>
 public static class DevSeed
@@ -68,17 +68,24 @@ public static class DevSeed
             Key = TableKey,
         };
 
+        var mains = new Category
+        {
+            Id = Guid.CreateVersion7(),
+            RestaurantId = restaurant.Id,
+            Name = new Bilingual("Biryani", "বিরিয়ানি"),
+        };
+
         var kacchi = new MenuItem
         {
             Id = Guid.CreateVersion7(),
             RestaurantId = restaurant.Id,
-            NameEn = "Kacchi Biryani",
-            NameBn = "কাচ্চি বিরিয়ানি",
+            CategoryId = mains.Id,
+            Name = new Bilingual("Kacchi Biryani", "কাচ্চি বিরিয়ানি"),
             PricePoisha = 42_000,
             Position = 0,
         };
 
-        db.AddRange(restaurant, table, kacchi);
+        db.AddRange(restaurant, table, mains, kacchi);
         await db.ScopeTo(restaurant.Id);
         await db.SaveChangesAsync();
 

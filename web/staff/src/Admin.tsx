@@ -1,13 +1,17 @@
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
 import {
   addAdmin,
+  adminMenuEditor,
   adminSignIn,
   adminSignOut,
   createRestaurant,
   getAdminMe,
+  getAdminRestaurants,
   type AdminMe,
+  type AdminRestaurant,
 } from "@khaidai/api-client";
 import { Field, Problem, useSubmit } from "./forms";
+import { MenuEditor } from "./MenuEditor";
 
 const RETRY_MS = 3000;
 
@@ -32,19 +36,32 @@ export function AdminApp() {
     return <AdminSignIn onSignedIn={load} />;
   }
 
+  // The back office's Menu editor for one Restaurant, at /admin/restaurants/<slug>/menu.
+  const menuOf = location.pathname.match(/^\/admin\/restaurants\/([^/]+)\/menu$/)?.[1];
+
   return (
     <>
       <header className="who">
         <span>Khaidai Admin · {me.email}</span>
+        <nav>
+          <a href="/admin" aria-current={menuOf ? undefined : "page"}>
+            Back office
+          </a>
+        </nav>
         <button type="button" className="link" onClick={() => void adminSignOut().finally(load)}>
           Sign out
         </button>
       </header>
 
-      <main className="back-office">
-        <CreateRestaurant />
-        <AddAdmin />
-      </main>
+      {menuOf ? (
+        <AdminMenu slug={decodeURIComponent(menuOf)} onSignedOut={load} />
+      ) : (
+        <main className="back-office">
+          <Restaurants />
+          <CreateRestaurant />
+          <AddAdmin />
+        </main>
+      )}
     </>
   );
 }
@@ -95,6 +112,49 @@ function AdminSignIn({ onSignedIn }: { onSignedIn: () => void }) {
         </button>
       </form>
     </main>
+  );
+}
+
+/** Khaidai Admin editing one Restaurant's Menu on its behalf, with the Staff app's Menu editor. */
+function AdminMenu({ slug, onSignedOut }: { slug: string; onSignedOut: () => void }) {
+  const api = useMemo(() => adminMenuEditor(slug), [slug]);
+
+  return (
+    <>
+      <p className="on-behalf">Editing the Menu of {slug} on its behalf. Every change is recorded against you.</p>
+      <MenuEditor api={api} onSignedOut={onSignedOut} />
+    </>
+  );
+}
+
+/** Every Restaurant, each with a link to edit its Menu on its behalf. */
+function Restaurants() {
+  const [restaurants, setRestaurants] = useState<AdminRestaurant[] | null>(null);
+
+  useEffect(() => {
+    getAdminRestaurants().then(setRestaurants, () => setRestaurants([]));
+  }, []);
+
+  return (
+    <section className="panel">
+      <h1>Restaurants</h1>
+      {restaurants === null ? (
+        <p className="empty">Loading…</p>
+      ) : restaurants.length === 0 ? (
+        <p className="empty">No Restaurants yet.</p>
+      ) : (
+        <ul className="restaurants">
+          {restaurants.map((r) => (
+            <li key={r.slug}>
+              <span>
+                {r.name.en} <span lang="bn">{r.name.bn}</span>
+              </span>
+              <a href={`/admin/restaurants/${encodeURIComponent(r.slug)}/menu`}>Edit Menu</a>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
   );
 }
 

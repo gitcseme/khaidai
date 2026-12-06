@@ -53,7 +53,7 @@ public sealed class RoundSender(KhaidaiDb db, TimeProvider clock)
 
         var ids = lines.Select(l => l.MenuItemId).Distinct().ToList();
         var items = await db.MenuItems
-            .Where(m => ids.Contains(m.Id))
+            .Where(m => ids.Contains(m.Id) && !m.Hidden)
             .ToDictionaryAsync(m => m.Id);
 
         if (items.Count != ids.Count)
@@ -110,8 +110,8 @@ public sealed class RoundSender(KhaidaiDb db, TimeProvider clock)
         RestaurantId = item.RestaurantId,
         Position = position,
         MenuItemId = item.Id,
-        NameEn = item.NameEn,
-        NameBn = item.NameBn,
+        NameEn = item.Name.En,
+        NameBn = item.Name.Bn,
         UnitPricePoisha = item.PricePoisha,
         Quantity = line.Quantity,
     };

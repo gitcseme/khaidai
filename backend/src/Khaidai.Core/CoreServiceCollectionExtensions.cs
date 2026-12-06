@@ -1,5 +1,6 @@
 using Khaidai.Core.Admin;
 using Khaidai.Core.Data;
+using Khaidai.Core.Menu;
 using Khaidai.Core.Ordering;
 using Khaidai.Core.Staff;
 using Khaidai.Core.Tenancy;
@@ -59,6 +60,8 @@ public static class CoreServiceCollectionExtensions
         services.AddScoped<AdminSessions>();
         services.AddScoped<AdminAccounts>();
         services.AddScoped<RestaurantOnboarding>();
+        services.AddScoped<MenuEditor>();
+        services.AddScoped<GuestMenu>();
 
         return services;
     }

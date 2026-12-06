@@ -6,6 +6,7 @@ using Khaidai.Core.Ordering;
 using Khaidai.Core.Staff;
 using Khaidai.Core.Tenancy;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Metadata.Builders;
 
 namespace Khaidai.Core.Data;
 
@@ -24,7 +25,11 @@ public sealed class KhaidaiDb(DbContextOptions<KhaidaiDb> options) : DbContext(o
 
     public DbSet<Table> Tables => Set<Table>();
 
+    public DbSet<Category> Categories => Set<Category>();
+
     public DbSet<MenuItem> MenuItems => Set<MenuItem>();
+
+    public DbSet<MenuEdit> MenuEdits => Set<MenuEdit>();
 
     public DbSet<Order> Orders => Set<Order>();
 
@@ -82,6 +87,27 @@ public sealed class KhaidaiDb(DbContextOptions<KhaidaiDb> options) : DbContext(o
         model.Entity<Restaurant>(e =>
         {
             e.HasIndex(r => r.Slug).IsUnique();
+            e.Property(r => r.DefaultLanguage).HasConversion<string>();
+        });
+
+        model.Entity<Category>(e =>
+        {
+            BilingualColumns(e, c => c.Name, "Name");
+        });
+
+        model.Entity<MenuItem>(e =>
+        {
+            e.HasOne<Category>().WithMany().HasForeignKey(m => m.CategoryId).OnDelete(DeleteBehavior.Restrict);
+            BilingualColumns(e, m => m.Name, "Name");
+            BilingualColumns(e, m => m.ShortDescription, "ShortDescription");
+            BilingualColumns(e, m => m.LongDescription, "LongDescription");
+            BilingualColumns(e, m => m.Ingredients, "Ingredients");
+        });
+
+        model.Entity<MenuEdit>(e =>
+        {
+            e.Property(m => m.EditorKind).HasConversion<string>();
+            e.HasIndex(m => new { m.RestaurantId, m.At });
         });
 
         model.Entity<Table>(e =>
@@ -138,6 +164,18 @@ public sealed class KhaidaiDb(DbContextOptions<KhaidaiDb> options) : DbContext(o
 
         ScopeEveryRestaurantOwnedEntity(model);
     }
+
+    /// <summary>A Menu text in two columns, such as NameEn and NameBn.</summary>
+    private static void BilingualColumns<T>(
+        EntityTypeBuilder<T> entity,
+        Expression<Func<T, Bilingual>> text,
+        string prefix)
+        where T : class =>
+        entity.ComplexProperty(text, t =>
+        {
+            t.Property(b => b.En).HasColumnName($"{prefix}En");
+            t.Property(b => b.Bn).HasColumnName($"{prefix}Bn");
+        });
 
     /// <summary>Every query on Restaurant-owned rows sees those of the unit of work's Restaurant only.</summary>
     private void ScopeEveryRestaurantOwnedEntity(ModelBuilder model)

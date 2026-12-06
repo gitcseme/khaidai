@@ -1,0 +1,121 @@
+using System.Net.Http.Json;
+
+namespace Khaidai.Api.Tests.Harness;
+
+// ---- The Menu editor's API contract, the same for a Manager and for Khaidai Admin ----
+
+/// <summary>A text in English and Bangla; either may be missing.</summary>
+public sealed record Bilingual(string? En, string? Bn);
+
+public sealed record CategoryRequest(Bilingual Name);
+
+/// <param name="ServesMin">With <paramref name="ServesMax"/>: serves N (both equal) or a range; both null when unsaid.</param>
+public sealed record MenuItemRequest(
+    Guid CategoryId,
+    Bilingual Name,
+    Bilingual ShortDescription,
+    Bilingual LongDescription,
+    Bilingual Ingredients,
+    long PriceTaka,
+    int? ServesMin,
+    int? ServesMax,
+    bool Hidden);
+
+public sealed record OrderRequest(IReadOnlyList<Guid> Ids);
+
+public sealed record DefaultLanguageRequest(string Language);
+
+public sealed record EditorMenuDto(string DefaultLanguage, IReadOnlyList<EditorCategoryDto> Categories);
+
+public sealed record EditorCategoryDto(Guid Id, Bilingual Name, IReadOnlyList<EditorItemDto> Items);
+
+public sealed record EditorItemDto(
+    Guid Id,
+    Guid CategoryId,
+    Bilingual Name,
+    Bilingual ShortDescription,
+    Bilingual LongDescription,
+    Bilingual Ingredients,
+    long PriceTaka,
+    int? ServesMin,
+    int? ServesMax,
+    bool Hidden);
+
+/// <param name="Editor">"Staff" or "KhaidaiAdmin".</param>
+public sealed record MenuEditDto(DateTimeOffset At, string Editor, string By, string What);
+
+public sealed record AdminRestaurantDto(string Slug, Bilingual Name);
+
+/// <summary>The Menu editor, on a device where a Manager or a Khaidai Admin is signed in.</summary>
+public sealed class MenuEditor(HttpClient http, string basePath)
+{
+    public Task<HttpResponseMessage> MenuResponse() => http.GetAsync(basePath);
+
+    public async Task<EditorMenuDto> Menu() => await Read<EditorMenuDto>(await MenuResponse());
+
+    public Task<HttpResponseMessage> AddCategory(Bilingual name) =>
+        http.PostAsJsonAsync($"{basePath}/categories", new CategoryRequest(name));
+
+    public async Task<EditorCategoryDto> AddedCategory(string? en, string? bn = null) =>
+        await Read<EditorCategoryDto>(await AddCategory(new Bilingual(en, bn)));
+
+    public Task<HttpResponseMessage> RenameCategory(Guid id, Bilingual name) =>
+        http.PutAsJsonAsync($"{basePath}/categories/{id}", new CategoryRequest(name));
+
+    public Task<HttpResponseMessage> OrderCategories(params Guid[] ids) =>
+        http.PutAsJsonAsync($"{basePath}/category-order", new OrderRequest(ids));
+
+    public Task<HttpResponseMessage> AddItem(MenuItemRequest item) =>
+        http.PostAsJsonAsync($"{basePath}/items", item);
+
+    public async Task<EditorItemDto> AddedItem(MenuItemRequest item) => await Read<EditorItemDto>(await AddItem(item));
+
+    public Task<HttpResponseMessage> UpdateItem(Guid id, MenuItemRequest item) =>
+        http.PutAsJsonAsync($"{basePath}/items/{id}", item);
+
+    public Task<HttpResponseMessage> OrderItems(Guid categoryId, params Guid[] ids) =>
+        http.PutAsJsonAsync($"{basePath}/categories/{categoryId}/item-order", new OrderRequest(ids));
+
+    public Task<HttpResponseMessage> SetDefaultLanguage(string language) =>
+        http.PutAsJsonAsync($"{basePath}/default-language", new DefaultLanguageRequest(language));
+
+    public Task<HttpResponseMessage> EditsResponse() => http.GetAsync($"{basePath}/edits");
+
+    public async Task<IReadOnlyList<MenuEditDto>> Edits() => await Read<List<MenuEditDto>>(await EditsResponse());
+
+    /// <summary>A Menu Item with an English name and a price, and nothing else said.</summary>
+    public static MenuItemRequest Item(Guid categoryId, string nameEn, long priceTaka) => new(
+        categoryId,
+        new Bilingual(nameEn, null),
+        Empty,
+        Empty,
+        Empty,
+        priceTaka,
+        null,
+        null,
+        Hidden: false);
+
+    public static readonly Bilingual Empty = new(null, null);
+
+    private static async Task<T> Read<T>(HttpResponseMessage response)
+    {
+        response.EnsureSuccessStatusCode();
+
+        return (await response.Content.ReadFromJsonAsync<T>())!;
+    }
+}
+
+public static class MenuEditorScreens
+{
+    public const string StaffMenuPath = "/api/staff/menu";
+
+    /// <summary>The Menu editor of the Restaurant of whoever is signed in on this device.</summary>
+    public static MenuEditor MenuEditor(this StaffDevice device) => new(device.Http, StaffMenuPath);
+
+    /// <summary>The back office's Menu editor for one Restaurant.</summary>
+    public static MenuEditor MenuEditor(this AdminDevice device, string slug) =>
+        new(device.Http, $"{AdminDevice.RestaurantsPath}/{slug}/menu");
+
+    public static async Task<IReadOnlyList<AdminRestaurantDto>> Restaurants(this AdminDevice device) =>
+        (await device.Http.GetFromJsonAsync<List<AdminRestaurantDto>>(AdminDevice.RestaurantsPath))!;
+}

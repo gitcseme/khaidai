@@ -54,7 +54,31 @@ public sealed class TenantIsolationTests(KhaidaiApp app)
 
         var menu = await app.NewGuestPhone().Menu(star.TableKey);
 
-        Assert.Equal(["Kacchi Biryani"], menu.Items.Select(i => i.NameEn));
+        Assert.Equal(["Kacchi Biryani"], menu.Items.Select(i => i.Name.En));
+    }
+
+    [Fact]
+    public async Task A_Manager_neither_sees_nor_changes_another_Restaurants_Menu()
+    {
+        var star = await app.Arrange.Restaurant();
+        var moon = await app.Arrange.Restaurant();
+        var starMenu = (await app.SignedInStaff(star, StaffRole.Manager)).MenuEditor();
+        var moonMenu = (await app.SignedInStaff(moon, StaffRole.Manager)).MenuEditor();
+        var mains = await starMenu.AddedCategory("Mains");
+        var dal = await moonMenu.AddedCategory("Dal");
+        var moong = await moonMenu.AddedItem(MenuEditor.Item(dal.Id, "Moong Dal", 90));
+
+        Assert.Equal(["Mains"], (await starMenu.Menu()).Categories.Select(c => c.Name.En));
+        Assert.Equal(["Added the Category Mains"], (await starMenu.Edits()).Select(e => e.What));
+        Assert.Equal(HttpStatusCode.NotFound, (await starMenu.RenameCategory(dal.Id, new Bilingual("x", null))).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await starMenu.AddItem(MenuEditor.Item(dal.Id, "x", 1))).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await starMenu.UpdateItem(moong.Id, MenuEditor.Item(mains.Id, "x", 1))).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await starMenu.OrderItems(dal.Id, moong.Id)).StatusCode);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await starMenu.OrderCategories(mains.Id, dal.Id)).StatusCode);
+
+        var moonAfter = await moonMenu.Menu();
+        Assert.Equal([new Bilingual("Dal", null)], moonAfter.Categories.Select(c => c.Name));
+        Assert.Equal([("Moong Dal", 90L)], moonAfter.Categories[0].Items.Select(i => (i.Name.En, i.PriceTaka)));
     }
 
     [Fact]
