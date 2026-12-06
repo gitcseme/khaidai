@@ -36,6 +36,7 @@ public sealed class OrderingAtTheTableTests(KhaidaiApp app)
             new LineRequest(star.Items["Borhani"], 1));
 
         Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+        Assert.Equal($"/api/rounds/{roundId}", response.Headers.Location?.ToString());
         var sent = (await response.Content.ReadFromJsonAsync<RoundSent>())!;
         Assert.Equal(roundId, sent.RoundId);
 
@@ -155,6 +156,7 @@ public sealed class OrderingAtTheTableTests(KhaidaiApp app)
             .SendRound(star.TableKey, Guid.NewGuid(), new LineRequest(other.Items["Dal"], 1));
 
         Assert.Equal(HttpStatusCode.UnprocessableEntity, response.StatusCode);
+        Assert.Equal("A line is not on this Restaurant's Menu.", await response.ProblemDetail());
 
         await using var kitchen = await app.OpenKitchenScreen(star);
         Assert.Empty(await kitchen.Rounds());

@@ -18,18 +18,6 @@ public sealed record MenuItemDraft(
 
 public sealed record EditorMenu(Language DefaultLanguage, IReadOnlyList<MenuSection> Categories);
 
-public abstract record MenuEditResult
-{
-    public sealed record Done<T>(T Value) : MenuEditResult;
-
-    /// <summary>Saved, with nothing new to send back.</summary>
-    public sealed record Saved : MenuEditResult;
-
-    public sealed record NotFound : MenuEditResult;
-
-    public sealed record Invalid(string Reason) : MenuEditResult;
-}
-
 /// <summary>
 /// Managers build their Restaurant's Menu, and Khaidai Admin can do it on the Restaurant's behalf. The unit of
 /// work is scoped to that Restaurant already.
@@ -53,12 +41,12 @@ public sealed class MenuEditor(KhaidaiDb db, TimeProvider clock)
         return new EditorMenu(restaurant.DefaultLanguage, await MenuSections.Load(db, db.MenuItems));
     }
 
-    public async Task<MenuEditResult> AddCategory(Editor editor, Bilingual name)
+    public async Task<Outcome<Category>> AddCategory(Editor editor, Bilingual name)
     {
         name = Bilingual.Entered(name.En, name.Bn);
         if (WhyInvalidCategoryName(name) is { } reason)
         {
-            return new MenuEditResult.Invalid(reason);
+            return Refusal.Invalid(reason);
         }
 
         var category = new Category
@@ -72,20 +60,20 @@ public sealed class MenuEditor(KhaidaiDb db, TimeProvider clock)
         db.Categories.Add(category);
         await Save(editor, $"Added the Category {name.Display}");
 
-        return new MenuEditResult.Done<Category>(category);
+        return category;
     }
 
-    public async Task<MenuEditResult> AddItem(Editor editor, MenuItemDraft draft)
+    public async Task<Outcome<MenuItem>> AddItem(Editor editor, MenuItemDraft draft)
     {
         draft = Cleaned(draft);
         if (WhyInvalid(draft) is { } reason)
         {
-            return new MenuEditResult.Invalid(reason);
+            return Refusal.Invalid(reason);
         }
 
         if (await db.Categories.SingleOrDefaultAsync(c => c.Id == draft.CategoryId) is not { } category)
         {
-            return new MenuEditResult.NotFound();
+            return Refusal.NotFound();
         }
 
         var item = new MenuItem
@@ -100,42 +88,42 @@ public sealed class MenuEditor(KhaidaiDb db, TimeProvider clock)
         db.MenuItems.Add(item);
         await Save(editor, $"Added {item.Name.Display} to {category.Name.Display}");
 
-        return new MenuEditResult.Done<MenuItem>(item);
+        return item;
     }
 
-    public async Task<MenuEditResult> RenameCategory(Editor editor, Guid id, Bilingual name)
+    public async Task<Outcome<Category>> RenameCategory(Editor editor, Guid id, Bilingual name)
     {
         name = Bilingual.Entered(name.En, name.Bn);
         if (WhyInvalidCategoryName(name) is { } reason)
         {
-            return new MenuEditResult.Invalid(reason);
+            return Refusal.Invalid(reason);
         }
 
         if (await db.Categories.SingleOrDefaultAsync(c => c.Id == id) is not { } category)
         {
-            return new MenuEditResult.NotFound();
+            return Refusal.NotFound();
         }
 
         var was = category.Name;
         category.Name = name;
         await Save(editor, $"Renamed the Category {was.Display} to {name.Display}");
 
-        return new MenuEditResult.Done<Category>(category);
+        return category;
     }
 
     /// <summary>Changes a Menu Item; moved to another Category, it goes to the end of that one.</summary>
-    public async Task<MenuEditResult> UpdateItem(Editor editor, Guid id, MenuItemDraft draft)
+    public async Task<Outcome<MenuItem>> UpdateItem(Editor editor, Guid id, MenuItemDraft draft)
     {
         draft = Cleaned(draft);
         if (WhyInvalid(draft) is { } reason)
         {
-            return new MenuEditResult.Invalid(reason);
+            return Refusal.Invalid(reason);
         }
 
         if (await db.MenuItems.SingleOrDefaultAsync(m => m.Id == id) is not { } item
             || !await db.Categories.AnyAsync(c => c.Id == draft.CategoryId))
         {
-            return new MenuEditResult.NotFound();
+            return Refusal.NotFound();
         }
 
         if (item.CategoryId != draft.CategoryId)
@@ -146,26 +134,26 @@ public sealed class MenuEditor(KhaidaiDb db, TimeProvider clock)
         Apply(draft, item);
         await Save(editor, $"Changed {item.Name.Display}");
 
-        return new MenuEditResult.Done<MenuItem>(item);
+        return item;
     }
 
     /// <summary>The language Guests first see the Menu in.</summary>
-    public async Task<MenuEditResult> SetDefaultLanguage(Editor editor, Language language)
+    public async Task<Outcome<Saved>> SetDefaultLanguage(Editor editor, Language language)
     {
         var restaurant = await ScopedRestaurant();
         restaurant.DefaultLanguage = language;
         await Save(editor, $"Set the default language to {language.Name()}");
 
-        return new MenuEditResult.Saved();
+        return Saved.Now;
     }
 
     /// <summary>Puts the Categories in this order (as dragged); it lists every Category once.</summary>
-    public async Task<MenuEditResult> OrderCategories(Editor editor, IReadOnlyList<Guid> ids)
+    public async Task<Outcome<Saved>> OrderCategories(Editor editor, IReadOnlyList<Guid> ids)
     {
         var categories = await db.Categories.ToListAsync();
         if (!ListsEachOnce(ids, categories.Select(c => c.Id)))
         {
-            return new MenuEditResult.Invalid("The new order has to list every Category once. Reload and try again.");
+            return Refusal.Invalid("The new order has to list every Category once. Reload and try again.");
         }
 
         foreach (var category in categories)
@@ -175,21 +163,21 @@ public sealed class MenuEditor(KhaidaiDb db, TimeProvider clock)
 
         await Save(editor, "Reordered the Categories");
 
-        return new MenuEditResult.Saved();
+        return Saved.Now;
     }
 
     /// <summary>Puts a Category's Menu Items in this order (as dragged); it lists every one of them once.</summary>
-    public async Task<MenuEditResult> OrderItems(Editor editor, Guid categoryId, IReadOnlyList<Guid> ids)
+    public async Task<Outcome<Saved>> OrderItems(Editor editor, Guid categoryId, IReadOnlyList<Guid> ids)
     {
         if (await db.Categories.SingleOrDefaultAsync(c => c.Id == categoryId) is not { } category)
         {
-            return new MenuEditResult.NotFound();
+            return Refusal.NotFound();
         }
 
         var items = await db.MenuItems.Where(m => m.CategoryId == categoryId).ToListAsync();
         if (!ListsEachOnce(ids, items.Select(m => m.Id)))
         {
-            return new MenuEditResult.Invalid(
+            return Refusal.Invalid(
                 "The new order has to list every Menu Item of the Category once. Reload and try again.");
         }
 
@@ -200,7 +188,7 @@ public sealed class MenuEditor(KhaidaiDb db, TimeProvider clock)
 
         await Save(editor, $"Reordered {category.Name.Display}");
 
-        return new MenuEditResult.Saved();
+        return Saved.Now;
     }
 
     /// <summary>Every Menu edit, newest first, with who made it.</summary>

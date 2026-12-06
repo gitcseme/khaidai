@@ -5,35 +5,25 @@ using Microsoft.EntityFrameworkCore.Storage;
 
 namespace Khaidai.Core.Staff;
 
-public abstract record SignInResult
-{
-    /// <summary>Signed in: the session's token goes to the device in a cookie.</summary>
-    public sealed record SignedIn(SessionStarted Session) : SignInResult;
-
-    public sealed record WrongPhoneOrPin : SignInResult;
-
-    /// <summary>No PIN can be chosen for this phone number: unknown, already chosen, or too late.</summary>
-    public sealed record CantChoosePin : SignInResult;
-
-    public sealed record MalformedPin : SignInResult;
-
-    /// <summary>The PIN was entered again on a signed-in device: sensitive actions are allowed there for now.</summary>
-    public sealed record SteppedUp : SignInResult;
-
-    /// <summary>A wrong PIN at step-up, where the phone number is already known.</summary>
-    public sealed record WrongPin : SignInResult;
-
-    /// <summary>Too many wrong PINs: locked until <paramref name="Until"/>, or until the PIN is cleared.</summary>
-    public sealed record LockedOut(DateTimeOffset? Until) : SignInResult;
-}
-
 /// <summary>
 /// Every check of a Staff PIN: signing in, choosing one and stepping up. Each locks the account's row
 /// for its duration, so attempts on one account are counted one after another, however many arrive at once.
+/// A sign-in that is done starts a session, whose token goes to the device in a cookie.
 /// </summary>
 public sealed class StaffSignIn(KhaidaiDb db, TimeProvider clock)
 {
-    public async Task<SignInResult> SignIn(string phone, string pin)
+    private static readonly Refusal WrongPhoneOrPin = Refusal.WrongCredentials("Wrong phone number or PIN.");
+
+    /// <summary>A wrong PIN at step-up, where the phone number is already known.</summary>
+    private static readonly Refusal WrongPin = Refusal.NotAllowed("Wrong PIN.");
+
+    /// <summary>No PIN can be chosen for this phone number: unknown, already chosen, or too late.</summary>
+    private static readonly Refusal CantChoosePin =
+        Refusal.NotAllowed("This account can't choose a PIN. Ask your Manager to clear it.");
+
+    private static readonly Refusal MalformedPin = Refusal.Invalid("A PIN is exactly 4 digits.");
+
+    public async Task<Outcome<SessionStarted>> SignIn(string phone, string pin)
     {
         await using var transaction = await db.Database.BeginTransactionAsync();
         var member = await LockAccount(phone);
@@ -42,7 +32,7 @@ public sealed class StaffSignIn(KhaidaiDb db, TimeProvider clock)
         {
             Pin.Matches(pin, null); // takes as long as a real check, so timing doesn't reveal phone numbers
 
-            return new SignInResult.WrongPhoneOrPin();
+            return WrongPhoneOrPin;
         }
 
         var check = member.CheckPin(pin, clock.GetUtcNow());
@@ -53,17 +43,15 @@ public sealed class StaffSignIn(KhaidaiDb db, TimeProvider clock)
 
         await Commit(transaction);
 
-        return check is PinCheck.LockedOut locked
-            ? new SignInResult.LockedOut(locked.Until)
-            : new SignInResult.WrongPhoneOrPin();
+        return check is PinCheck.LockedOut locked ? LockedOut(locked.Until) : WrongPhoneOrPin;
     }
 
     /// <summary>Claims a new or cleared account by choosing its PIN, which also signs in.</summary>
-    public async Task<SignInResult> ChoosePin(string phone, string pin)
+    public async Task<Outcome<SessionStarted>> ChoosePin(string phone, string pin)
     {
         if (!Pin.IsWellFormed(pin))
         {
-            return new SignInResult.MalformedPin();
+            return MalformedPin;
         }
 
         await using var transaction = await db.Database.BeginTransactionAsync();
@@ -72,7 +60,7 @@ public sealed class StaffSignIn(KhaidaiDb db, TimeProvider clock)
 
         if (member is null || !member.CanChoosePin(now))
         {
-            return new SignInResult.CantChoosePin();
+            return CantChoosePin;
         }
 
         member.ChoosePin(pin, now);
@@ -81,10 +69,10 @@ public sealed class StaffSignIn(KhaidaiDb db, TimeProvider clock)
     }
 
     /// <summary>
-    /// Entering the PIN again on a signed-in device allows sensitive actions there for a short while.
-    /// A wrong PIN counts toward a lockout exactly as at sign-in.
+    /// Entering the PIN again on a signed-in device allows sensitive actions there for a short while, until the
+    /// time it answers with. A wrong PIN counts toward a lockout exactly as at sign-in.
     /// </summary>
-    public async Task<SignInResult> StepUp(Guid sessionId, string pin)
+    public async Task<Outcome<DateTimeOffset>> StepUp(Guid sessionId, string pin)
     {
         await using var transaction = await db.Database.BeginTransactionAsync();
         var session = await db.StaffSessions.SingleAsync(s => s.Id == sessionId);
@@ -105,11 +93,16 @@ public sealed class StaffSignIn(KhaidaiDb db, TimeProvider clock)
 
         return check switch
         {
-            PinCheck.Right => new SignInResult.SteppedUp(),
-            PinCheck.LockedOut locked => new SignInResult.LockedOut(locked.Until),
-            _ => new SignInResult.WrongPin(),
+            PinCheck.Right => session.StepUpUntil!.Value,
+            PinCheck.LockedOut locked => LockedOut(locked.Until),
+            _ => WrongPin,
         };
     }
+
+    /// <summary>Too many wrong PINs: locked until <paramref name="until"/>, or until the PIN is cleared.</summary>
+    private static Refusal LockedOut(DateTimeOffset? until) => until is not null
+        ? Refusal.LockedOut("Too many wrong PINs. Try again in a few minutes.", until)
+        : Refusal.LockedOut("Too many wrong PINs. Ask your Manager to clear your PIN.", null);
 
     private async Task<StaffMember?> LockAccount(string phone)
     {
@@ -122,14 +115,14 @@ public sealed class StaffSignIn(KhaidaiDb db, TimeProvider clock)
         return await db.StaffMembers.LockSingleOrDefault(m => m.Phone, normalized);
     }
 
-    private async Task<SignInResult> StartSession(StaffMember member, IDbContextTransaction transaction)
+    private async Task<SessionStarted> StartSession(StaffMember member, IDbContextTransaction transaction)
     {
         var (session, started) = StaffSession.Start(member, clock.GetUtcNow());
         db.StaffSessions.Add(session);
 
         await Commit(transaction);
 
-        return new SignInResult.SignedIn(started);
+        return started;
     }
 
     private async Task Commit(IDbContextTransaction transaction)

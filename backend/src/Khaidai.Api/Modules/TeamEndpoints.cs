@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using Khaidai.Core;
 using Khaidai.Core.Staff;
 
 namespace Khaidai.Api.Modules;
@@ -35,12 +36,12 @@ public static class TeamEndpoints
         });
         team.MapPost("", Add);
         team.MapPost("/{id:guid}/clear-pin", async (Guid id, ClaimsPrincipal user, StaffTeam staff) =>
-            Answer(await staff.ClearPin(user.HeldStaffRoles(), id), user));
+            await staff.ClearPin(user.HeldStaffRoles(), id).Answer(m => Ok(m, user)));
         team.MapPut("/{id:guid}/roles", ChangeRoles);
         team.MapPost("/{id:guid}/deactivate", async (Guid id, ClaimsPrincipal user, StaffTeam staff) =>
-            Answer(await staff.Deactivate(user.HeldStaffRoles(), id), user));
+            await staff.Deactivate(user.HeldStaffRoles(), id).Answer(m => Ok(m, user)));
         team.MapPost("/{id:guid}/reactivate", async (Guid id, ClaimsPrincipal user, StaffTeam staff) =>
-            Answer(await staff.Reactivate(user.HeldStaffRoles(), id), user));
+            await staff.Reactivate(user.HeldStaffRoles(), id).Answer(m => Ok(m, user)));
     }
 
     private static async Task<IResult> Add(AddStaffRequest request, ClaimsPrincipal user, StaffTeam staff)
@@ -50,11 +51,10 @@ public static class TeamEndpoints
             return UnknownRole();
         }
 
-        var result = await staff.Add(user.HeldStaffRoles(), request.Name ?? "", request.Phone ?? "", roles);
+        var viewer = user.HeldStaffRoles();
 
-        return result is TeamResult.Done done
-            ? Results.Created($"/api/staff/team/{done.Member.Id}", ToDto(done.Member, user.HeldStaffRoles()))
-            : Answer(result, user);
+        return await staff.Add(viewer, request.Name ?? "", request.Phone ?? "", roles)
+            .Answer(m => Results.Created($"/api/staff/team/{m.Id}", ToDto(m, viewer)));
     }
 
     private static async Task<IResult> ChangeRoles(
@@ -63,32 +63,14 @@ public static class TeamEndpoints
         ClaimsPrincipal user,
         StaffTeam staff) =>
         StaffRoleNames.Parse(request.Roles ?? []) is { } roles
-            ? Answer(await staff.ChangeRoles(user.HeldStaffRoles(), id, roles), user)
+            ? await staff.ChangeRoles(user.HeldStaffRoles(), id, roles).Answer(m => Ok(m, user))
             : UnknownRole();
 
-    private static IResult Answer(TeamResult result, ClaimsPrincipal user) => result switch
-    {
-        TeamResult.Done done => Results.Ok(ToDto(done.Member, user.HeldStaffRoles())),
-        TeamResult.NotFound => Results.NotFound(),
-        TeamResult.NotAllowed => Results.Problem(
-            "Only an Owner manages Managers and Owners.",
-            statusCode: StatusCodes.Status403Forbidden),
-        TeamResult.Invalid invalid =>
-            Results.Problem(invalid.Reason, statusCode: StatusCodes.Status422UnprocessableEntity),
-        TeamResult.PhoneTaken => Results.Problem(
-            "That phone number already signs in a Staff member, here or at another Restaurant.",
-            statusCode: StatusCodes.Status409Conflict),
-        TeamResult.LastOwner => Results.Problem(
-            "The Restaurant needs an active Owner. Add another Owner first.",
-            statusCode: StatusCodes.Status409Conflict),
-        TeamResult.Deactivated => Results.Problem(
-            "They are deactivated. Reactivate them first.",
-            statusCode: StatusCodes.Status409Conflict),
-        _ => throw new InvalidOperationException($"Unhandled result {result}."),
-    };
+    /// <summary>The changed Staff member, as the signed-in Staff member's Team screen shows them.</summary>
+    private static IResult Ok(TeamMember member, ClaimsPrincipal user) =>
+        Results.Ok(ToDto(member, user.HeldStaffRoles()));
 
-    private static IResult UnknownRole() =>
-        Results.Problem(StaffRoleNames.Unknown, statusCode: StatusCodes.Status422UnprocessableEntity);
+    private static IResult UnknownRole() => Answers.Problem(Refusal.Invalid(StaffRoleNames.Unknown));
 
     /// <summary>A Staff member as <paramref name="viewer"/>'s Team screen shows them.</summary>
     private static TeamMemberDto ToDto(TeamMember m, StaffRoles viewer) => new(

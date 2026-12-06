@@ -65,6 +65,22 @@ public sealed class StaffStepUpTests(KhaidaiApp app)
     }
 
     [Fact]
+    public async Task A_step_up_locked_out_by_wrong_PINs_says_until_when()
+    {
+        var (_, device) = await RinaSignedIn();
+        for (var i = 0; i < 4; i++)
+        {
+            await device.StepUp("0000");
+        }
+
+        var locked = await device.StepUp("0000");
+
+        Assert.Equal(HttpStatusCode.Locked, locked.StatusCode);
+        Assert.Equal(app.Clock.GetUtcNow() + TimeSpan.FromMinutes(5), await locked.LockedUntil());
+        Assert.Equal("Too many wrong PINs. Try again in a few minutes.", await locked.ProblemDetail());
+    }
+
+    [Fact]
     public async Task Nobody_steps_up_without_signing_in()
     {
         var device = app.NewStaffDevice();

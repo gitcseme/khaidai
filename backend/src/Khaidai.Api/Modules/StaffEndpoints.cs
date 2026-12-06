@@ -41,50 +41,22 @@ public static class StaffEndpoints
         PhonePinRequest request,
         HttpContext http,
         StaffSignIn signIn,
-        TimeProvider clock)
-    {
-        var result = await signIn.SignIn(request.Phone ?? "", request.Pin ?? "");
-
-        return result switch
-        {
-            SignInResult.SignedIn s => SignedIn(http, s.Session, clock),
-            SignInResult.LockedOut locked => Locked(locked),
-            _ => Results.Problem("Wrong phone number or PIN.", statusCode: StatusCodes.Status401Unauthorized),
-        };
-    }
+        TimeProvider clock) =>
+        await signIn.SignIn(request.Phone ?? "", request.Pin ?? "")
+            .Answer(session => SignedIn(http, session, clock));
 
     /// <summary>A new or cleared account is claimed by choosing its PIN, which also signs in.</summary>
     private static async Task<IResult> ChoosePin(
         PhonePinRequest request,
         HttpContext http,
         StaffSignIn signIn,
-        TimeProvider clock)
-    {
-        var result = await signIn.ChoosePin(request.Phone ?? "", request.Pin ?? "");
-
-        return result switch
-        {
-            SignInResult.SignedIn s => SignedIn(http, s.Session, clock),
-            SignInResult.MalformedPin =>
-                Results.Problem("A PIN is exactly 4 digits.", statusCode: StatusCodes.Status422UnprocessableEntity),
-            _ => Results.Problem(
-                "This account can't choose a PIN. Ask your Manager to clear it.",
-                statusCode: StatusCodes.Status403Forbidden),
-        };
-    }
+        TimeProvider clock) =>
+        await signIn.ChoosePin(request.Phone ?? "", request.Pin ?? "")
+            .Answer(session => SignedIn(http, session, clock));
 
     /// <summary>Entering the PIN again before a sensitive action, on a device that stays signed in.</summary>
-    private static async Task<IResult> StepUp(PinRequest request, ClaimsPrincipal user, StaffSignIn signIn)
-    {
-        var result = await signIn.StepUp(user.StaffSessionId(), request.Pin ?? "");
-
-        return result switch
-        {
-            SignInResult.SteppedUp => Results.NoContent(),
-            SignInResult.LockedOut locked => Locked(locked),
-            _ => Results.Problem("Wrong PIN.", statusCode: StatusCodes.Status403Forbidden),
-        };
-    }
+    private static async Task<IResult> StepUp(PinRequest request, ClaimsPrincipal user, StaffSignIn signIn) =>
+        await signIn.StepUp(user.StaffSessionId(), request.Pin ?? "").Answer(_ => Results.NoContent());
 
     /// <summary>Ends this device's session only; the Staff member stays signed in elsewhere.</summary>
     private static async Task<IResult> SignOut(ClaimsPrincipal user, HttpContext http, StaffSessions sessions)
@@ -101,15 +73,6 @@ public static class StaffEndpoints
 
         return Results.Ok();
     }
-
-    private static IResult Locked(SignInResult.LockedOut locked) => locked.Until is { } until
-        ? Results.Problem(
-            "Too many wrong PINs. Try again in a few minutes.",
-            statusCode: StatusCodes.Status423Locked,
-            extensions: new Dictionary<string, object?> { ["lockedUntil"] = until })
-        : Results.Problem(
-            "Too many wrong PINs. Ask your Manager to clear your PIN.",
-            statusCode: StatusCodes.Status423Locked);
 
     private static StaffMeDto Me(ClaimsPrincipal user)
     {

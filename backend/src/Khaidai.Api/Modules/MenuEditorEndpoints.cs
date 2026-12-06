@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using Khaidai.Core;
 using Khaidai.Core.Menu;
 using Khaidai.Core.Staff;
 using Khaidai.Core.Tenancy;
@@ -70,37 +71,36 @@ public static class MenuEditorEndpoints
             .Select(e => new MenuEditDto(e.At, e.EditorKind.ToString(), e.EditorName, e.What)));
 
         menu.MapPost("/categories", async (CategoryRequest request, ClaimsPrincipal user, MenuEditor editor) =>
-            Answer(await editor.AddCategory(editorOf(user), request.Name ?? Bilingual.None)));
+            await editor.AddCategory(editorOf(user), request.Name ?? Bilingual.None).Answer(CategoryAnswer));
 
         menu.MapPut(
             "/categories/{id:guid}",
             async (Guid id, CategoryRequest request, ClaimsPrincipal user, MenuEditor editor) =>
-                Answer(await editor.RenameCategory(editorOf(user), id, request.Name ?? Bilingual.None)));
+                await editor.RenameCategory(editorOf(user), id, request.Name ?? Bilingual.None)
+                    .Answer(CategoryAnswer));
 
         menu.MapPut(
             "/items/{id:guid}",
             async (Guid id, MenuItemRequest request, ClaimsPrincipal user, MenuEditor editor) =>
-                Answer(await editor.UpdateItem(editorOf(user), id, Draft(request))));
+                await editor.UpdateItem(editorOf(user), id, Draft(request)).Answer(ItemAnswer));
 
         menu.MapPut(
             "/default-language",
             async (DefaultLanguageRequest request, ClaimsPrincipal user, MenuEditor editor) =>
                 Languages.Parse(request.Language) is { } language
-                    ? Answer(await editor.SetDefaultLanguage(editorOf(user), language))
-                    : Results.Problem(
-                        Languages.Expected,
-                        statusCode: StatusCodes.Status422UnprocessableEntity));
+                    ? await editor.SetDefaultLanguage(editorOf(user), language).Answer(SavedAnswer)
+                    : Answers.Problem(Refusal.Invalid(Languages.Expected)));
 
         menu.MapPut("/category-order", async (OrderRequest request, ClaimsPrincipal user, MenuEditor editor) =>
-            Answer(await editor.OrderCategories(editorOf(user), request.Ids ?? [])));
+            await editor.OrderCategories(editorOf(user), request.Ids ?? []).Answer(SavedAnswer));
 
         menu.MapPost("/items", async (MenuItemRequest request, ClaimsPrincipal user, MenuEditor editor) =>
-            Answer(await editor.AddItem(editorOf(user), Draft(request))));
+            await editor.AddItem(editorOf(user), Draft(request)).Answer(ItemAnswer));
 
         menu.MapPut(
             "/categories/{id:guid}/item-order",
             async (Guid id, OrderRequest request, ClaimsPrincipal user, MenuEditor editor) =>
-                Answer(await editor.OrderItems(editorOf(user), id, request.Ids ?? [])));
+                await editor.OrderItems(editorOf(user), id, request.Ids ?? []).Answer(SavedAnswer));
     }
 
     private static Editor StaffEditor(ClaimsPrincipal user) => new(
@@ -124,16 +124,12 @@ public static class MenuEditorEndpoints
         r.ServesMax,
         r.Hidden);
 
-    private static IResult Answer(MenuEditResult result) => result switch
-    {
-        MenuEditResult.Done<Category> c => Results.Ok(ToDto(c.Value, [])),
-        MenuEditResult.Done<MenuItem> m => Results.Ok(ToDto(m.Value)),
-        MenuEditResult.Saved => Results.NoContent(),
-        MenuEditResult.NotFound => Results.NotFound(),
-        MenuEditResult.Invalid invalid =>
-            Results.Problem(invalid.Reason, statusCode: StatusCodes.Status422UnprocessableEntity),
-        _ => throw new InvalidOperationException($"Unhandled result {result}."),
-    };
+    /// <summary>A Category added or renamed, as the editor shows it; its Menu Items aren't sent again.</summary>
+    private static IResult CategoryAnswer(Category category) => Results.Ok(ToDto(category, []));
+
+    private static IResult ItemAnswer(MenuItem item) => Results.Ok(ToDto(item));
+
+    private static IResult SavedAnswer(Saved _) => Results.NoContent();
 
     private static EditorMenuDto ToDto(EditorMenu menu) => new(
         menu.DefaultLanguage.Code(),

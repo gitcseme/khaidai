@@ -313,6 +313,7 @@ public sealed class MenuEditorTests(KhaidaiApp app)
         Assert.Equal(HttpStatusCode.NotFound, (await editor.AddItem(Item(Guid.NewGuid(), "x", 100))).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await editor.RenameCategory(Guid.NewGuid(), new Bilingual("x", null))).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await editor.OrderItems(Guid.NewGuid())).StatusCode);
+        Assert.Empty(await (await editor.OrderItems(Guid.NewGuid())).Content.ReadAsByteArrayAsync());
     }
     [Theory]
     [InlineData(StaffRole.Manager)]

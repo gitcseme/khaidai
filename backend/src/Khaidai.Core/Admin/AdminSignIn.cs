@@ -4,23 +4,16 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Khaidai.Core.Admin;
 
-public abstract record AdminSignInResult
-{
-    /// <summary>Signed in: the session's token goes to the device in a cookie.</summary>
-    public sealed record SignedIn(SessionStarted Session) : AdminSignInResult;
-
-    public sealed record Wrong : AdminSignInResult;
-
-    public sealed record LockedOut(DateTimeOffset Until) : AdminSignInResult;
-}
-
 /// <summary>
 /// The Khaidai Admin's way in to the back office. Each attempt locks the account's row while it is
 /// checked, so attempts on one account are counted one after another, however many arrive at once.
 /// </summary>
 public sealed class AdminSignIn(KhaidaiDb db, TimeProvider clock)
 {
-    public async Task<AdminSignInResult> SignIn(string email, string password, string code)
+    private static readonly Refusal Wrong = Refusal.WrongCredentials("Wrong email, password or code.");
+
+    /// <summary>Signs in: the session's token goes to the device in a cookie.</summary>
+    public async Task<Outcome<SessionStarted>> SignIn(string email, string password, string code)
     {
         await using var transaction = await db.Database.BeginTransactionAsync();
         var normalized = KhaidaiAdmin.NormalizeEmail(email);
@@ -30,28 +23,30 @@ public sealed class AdminSignIn(KhaidaiDb db, TimeProvider clock)
         {
             KhaidaiAdmin.CheckNobody(password);
 
-            return new AdminSignInResult.Wrong();
+            return Wrong;
         }
 
         var now = clock.GetUtcNow();
         var check = admin.Check(password, code, now);
 
-        AdminSignInResult result = new AdminSignInResult.Wrong();
+        Outcome<SessionStarted> outcome = Wrong;
         if (check is AdminCheck.Right)
         {
             var (session, started) = AdminSession.Start(admin.Id, now);
             db.AdminSessions.Add(session);
-            result = new AdminSignInResult.SignedIn(started);
+            outcome = started;
         }
         else if (check is AdminCheck.LockedOut locked)
         {
-            result = new AdminSignInResult.LockedOut(locked.Until);
+            outcome = Refusal.LockedOut(
+                $"Too many wrong attempts. Try again in {KhaidaiAdmin.Lockouts.LockoutTime.TotalMinutes:0} minutes.",
+                locked.Until);
         }
 
         await db.SaveChangesAsync();
         await transaction.CommitAsync();
 
-        return result;
+        return outcome;
     }
 
     /// <summary>

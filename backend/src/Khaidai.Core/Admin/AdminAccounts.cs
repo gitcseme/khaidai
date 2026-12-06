@@ -4,41 +4,24 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Khaidai.Core.Admin;
 
-public abstract record AddAdminResult
-{
-    /// <summary>Added: the setup link carries <paramref name="SetupToken"/>, for the new Khaidai Admin only.</summary>
-    public sealed record Added(string SetupToken) : AddAdminResult;
-
-    public sealed record EmailTaken : AddAdminResult;
-
-    public sealed record MalformedEmail : AddAdminResult;
-}
-
 /// <summary>What a setup link shows: whose account it sets up, and the QR code for the authenticator app.</summary>
 public sealed record AdminSetup(string Email, string TotpUri);
-
-public abstract record FinishSetupResult
-{
-    public sealed record SignedIn(SessionStarted Session) : FinishSetupResult;
-
-    /// <summary>The link is unknown, already used or too old.</summary>
-    public sealed record NoSuchLink : FinishSetupResult;
-
-    public sealed record PasswordTooShort : FinishSetupResult;
-
-    public sealed record WrongCode : FinishSetupResult;
-}
 
 /// <summary>
 /// Khaidai Admins add each other; each new Khaidai Admin sets up their own password and authenticator.
 /// </summary>
 public sealed class AdminAccounts(KhaidaiDb db, TimeProvider clock)
 {
-    public async Task<AddAdminResult> Add(string email)
+    /// <summary>The link is unknown, already used or too old.</summary>
+    private static readonly Refusal NoSuchLink = Refusal.NotFound(
+        "This setup link has been used or has run out. Ask another Khaidai Admin for a new one.");
+
+    /// <summary>Adds a Khaidai Admin; the setup link carries the token it answers, for the new one only.</summary>
+    public async Task<Outcome<string>> Add(string email)
     {
         if (!KhaidaiAdmin.IsWellFormedEmail(email.Trim()))
         {
-            return new AddAdminResult.MalformedEmail();
+            return Refusal.Invalid("That isn't an email address.");
         }
 
         var (admin, setupToken) = KhaidaiAdmin.AddWithSetupLink(email, clock.GetUtcNow());
@@ -50,21 +33,22 @@ public sealed class AdminAccounts(KhaidaiDb db, TimeProvider clock)
         }
         catch (DbUpdateException e) when (e.UniqueViolation() is not null)
         {
-            return new AddAdminResult.EmailTaken();
+            return Refusal.Conflict("A Khaidai Admin with that email already exists.");
         }
 
-        return new AddAdminResult.Added(setupToken);
+        return setupToken;
     }
 
-    public async Task<AdminSetup?> OpenSetup(string setupToken) =>
+    public async Task<Outcome<AdminSetup>> OpenSetup(string setupToken) =>
         await FindWaitingForSetup(setupToken) is { } admin
             ? new AdminSetup(admin.Email, Totp.SetupUri(admin.Email, admin.TotpSecret))
-            : null;
+            : NoSuchLink;
 
     /// <summary>
     /// Locks the new Khaidai Admin's row while the link is used, so a link submitted twice at once is used once.
+    /// Setting up signs the new Khaidai Admin in.
     /// </summary>
-    public async Task<FinishSetupResult> FinishSetup(string setupToken, string password, string code)
+    public async Task<Outcome<SessionStarted>> FinishSetup(string setupToken, string password, string code)
     {
         await using var transaction = await db.Database.BeginTransactionAsync();
         var admin = await LockWaitingForSetup(setupToken);
@@ -72,17 +56,18 @@ public sealed class AdminAccounts(KhaidaiDb db, TimeProvider clock)
 
         if (admin is null)
         {
-            return new FinishSetupResult.NoSuchLink();
+            return NoSuchLink;
         }
 
         if (password.Length < KhaidaiAdmin.MinimumPasswordLength)
         {
-            return new FinishSetupResult.PasswordTooShort();
+            return Refusal.Invalid($"A password has at least {KhaidaiAdmin.MinimumPasswordLength} characters.");
         }
 
         if (!admin.FinishSetup(password, code, now))
         {
-            return new FinishSetupResult.WrongCode();
+            return Refusal.Invalid(
+                "That code doesn't match. Check the authenticator app and try the newest code.");
         }
 
         var (session, started) = AdminSession.Start(admin.Id, now);
@@ -90,7 +75,7 @@ public sealed class AdminAccounts(KhaidaiDb db, TimeProvider clock)
         await db.SaveChangesAsync();
         await transaction.CommitAsync();
 
-        return new FinishSetupResult.SignedIn(started);
+        return started;
     }
 
     private async Task<KhaidaiAdmin?> FindWaitingForSetup(string setupToken)
