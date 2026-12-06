@@ -1,3 +1,4 @@
+using Khaidai.Core.Sessions;
 using Khaidai.Core.Tenancy;
 
 namespace Khaidai.Core.Staff;
@@ -30,11 +31,10 @@ public sealed class StaffMember : Entity, IRestaurantOwned
     /// <summary>How long a new or cleared account can be claimed by choosing a PIN.</summary>
     public static readonly TimeSpan ClaimWindow = TimeSpan.FromHours(24);
 
-    public const int WrongPinsPerLockout = 5;
+    /// <summary>5 wrong PINs lock the account for 5 minutes.</summary>
+    public static readonly LockoutRule Lockouts = new(WrongTriesPerLockout: 5, LockoutTime: TimeSpan.FromMinutes(5));
 
     public const int LockoutsUntilPinCleared = 3;
-
-    public static readonly TimeSpan LockoutTime = TimeSpan.FromMinutes(5);
 
     public Guid RestaurantId { get; set; }
 
@@ -51,13 +51,11 @@ public sealed class StaffMember : Entity, IRestaurantOwned
     /// <summary>Until when a PIN can be chosen; null once one is.</summary>
     public DateTimeOffset? ClaimableUntil { get; set; }
 
-    /// <summary>Wrong PINs since the last right one or the last lockout.</summary>
-    public int WrongPins { get; set; }
+    /// <summary>Wrong PINs since the last right one or the last lockout, and any timed lock.</summary>
+    public Lockout Lockout { get; private set; } = new();
 
     /// <summary>Lockouts since the last right PIN.</summary>
     public int LockoutsInARow { get; set; }
-
-    public DateTimeOffset? LockedUntil { get; set; }
 
     /// <summary>Locked until a Manager (or Owner) clears the PIN, after too many lockouts in a row.</summary>
     public bool LockedUntilPinCleared { get; set; }
@@ -111,33 +109,41 @@ public sealed class StaffMember : Entity, IRestaurantOwned
             return new PinCheck.LockedOut(null);
         }
 
-        if (now < LockedUntil)
+        if (Lockout.LockedAt(now) is { } lockedUntil)
         {
-            return new PinCheck.LockedOut(LockedUntil);
+            return new PinCheck.LockedOut(lockedUntil);
         }
 
-        if (Pin.Matches(pin, PinHash))
-        {
-            WrongPins = 0;
-            LockoutsInARow = 0;
-            LockedUntil = null;
-
-            return new PinCheck.Right();
-        }
+        var right = Pin.Matches(pin, PinHash);
 
         // Nothing to guess before a PIN is chosen, so there is nothing to count either.
-        if (PinHash is not null && ++WrongPins >= WrongPinsPerLockout)
+        if (!right && PinHash is null)
         {
-            WrongPins = 0;
-            LockoutsInARow++;
-            LockedUntilPinCleared = LockoutsInARow >= LockoutsUntilPinCleared;
-            LockedUntil = LockedUntilPinCleared ? null : now + LockoutTime;
-
-            // The guess that starts a lockout says so at once.
-            return new PinCheck.LockedOut(LockedUntil);
+            return new PinCheck.Wrong();
         }
 
-        return new PinCheck.Wrong();
+        switch (Lockout.Count(right, now, Lockouts))
+        {
+            case LockoutCount.Right:
+                LockoutsInARow = 0;
+
+                return new PinCheck.Right();
+
+            case LockoutCount.JustLocked locked:
+                // The guess that starts a lockout says so at once; lockouts in a row lock until the PIN is cleared.
+                if (++LockoutsInARow < LockoutsUntilPinCleared)
+                {
+                    return new PinCheck.LockedOut(locked.Until);
+                }
+
+                Lockout.Clear();
+                LockedUntilPinCleared = true;
+
+                return new PinCheck.LockedOut(null);
+
+            default:
+                return new PinCheck.Wrong();
+        }
     }
 
     public void Deactivate(DateTimeOffset now) => DeactivatedAt ??= now;
@@ -154,9 +160,8 @@ public sealed class StaffMember : Entity, IRestaurantOwned
     {
         PinHash = null;
         ClaimableUntil = now + ClaimWindow;
-        WrongPins = 0;
+        Lockout.Clear();
         LockoutsInARow = 0;
-        LockedUntil = null;
         LockedUntilPinCleared = false;
     }
 }

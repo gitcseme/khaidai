@@ -86,6 +86,35 @@ public sealed class AdminLockoutTests(KhaidaiApp app)
             (await device.SignIn(nadia.Email, nadia.Password, nadia.Authenticator.Code())).StatusCode);
     }
 
+    [Fact]
+    public async Task A_Khaidai_Admins_lockout_ends_after_its_time_while_a_Staff_members_escalates()
+    {
+        var nadia = await app.NewAdmin();
+        var rina = await app.Staff(await app.Arrange.Restaurant(), "Rina", "4821", StaffRole.Kitchen);
+        var adminDevice = app.NewAdminDevice();
+        var staffDevice = app.NewStaffDevice();
+
+        for (var lockout = 1; lockout <= 3; lockout++)
+        {
+            await GuessWrong(adminDevice, nadia, times: 4);
+            Assert.Equal(
+                HttpStatusCode.Locked,
+                (await adminDevice.SignIn(nadia.Email, "still not it", nadia.Authenticator.Code())).StatusCode);
+
+            for (var guess = 0; guess < 5; guess++)
+            {
+                await staffDevice.SignIn(rina.Phone, "0000");
+            }
+
+            app.Clock.Advance(TimeSpan.FromMinutes(15));
+        }
+
+        Assert.Equal(
+            HttpStatusCode.OK,
+            (await adminDevice.SignIn(nadia.Email, nadia.Password, nadia.Authenticator.Code())).StatusCode);
+        Assert.Equal(HttpStatusCode.Locked, (await staffDevice.SignIn(rina.Phone, "4821")).StatusCode);
+    }
+
     private static async Task GuessWrong(AdminDevice device, SeededAdmin admin, int times)
     {
         for (var i = 0; i < times; i++)

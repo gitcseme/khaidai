@@ -1,4 +1,5 @@
 using Khaidai.Core.Data;
+using Khaidai.Core.Sessions;
 using Microsoft.EntityFrameworkCore;
 
 namespace Khaidai.Core.Admin;
@@ -18,7 +19,7 @@ public sealed record AdminSetup(string Email, string TotpUri);
 
 public abstract record FinishSetupResult
 {
-    public sealed record SignedIn(string Token) : FinishSetupResult;
+    public sealed record SignedIn(SessionStarted Session) : FinishSetupResult;
 
     /// <summary>The link is unknown, already used or too old.</summary>
     public sealed record NoSuchLink : FinishSetupResult;
@@ -84,12 +85,12 @@ public sealed class AdminAccounts(KhaidaiDb db, TimeProvider clock)
             return new FinishSetupResult.WrongCode();
         }
 
-        var (session, token) = AdminSession.Start(admin.Id, now);
+        var (session, started) = AdminSession.Start(admin.Id, now);
         db.AdminSessions.Add(session);
         await db.SaveChangesAsync();
         await transaction.CommitAsync();
 
-        return new FinishSetupResult.SignedIn(token);
+        return new FinishSetupResult.SignedIn(started);
     }
 
     private async Task<KhaidaiAdmin?> FindWaitingForSetup(string setupToken)
@@ -103,11 +104,9 @@ public sealed class AdminAccounts(KhaidaiDb db, TimeProvider clock)
     private async Task<KhaidaiAdmin?> LockWaitingForSetup(string setupToken)
     {
         var tokenHash = SessionToken.HashOf(setupToken);
-        var rows = await db.KhaidaiAdmins
-            .FromSql($"""SELECT * FROM "KhaidaiAdmins" WHERE "SetupTokenHash" = {tokenHash} FOR UPDATE""")
-            .ToListAsync();
+        var admin = await db.KhaidaiAdmins.LockSingleOrDefault(a => a.SetupTokenHash, tokenHash);
 
-        return WaitingForSetup(rows.SingleOrDefault());
+        return WaitingForSetup(admin);
     }
 
     private KhaidaiAdmin? WaitingForSetup(KhaidaiAdmin? admin) =>

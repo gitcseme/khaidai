@@ -19,26 +19,26 @@ public static class ApiServiceCollectionExtensions
     private static IServiceCollection AddSignIn(this IServiceCollection services)
     {
         services
-            .AddAuthentication(StaffAuthentication.Scheme)
-            .AddScheme<AuthenticationSchemeOptions, StaffAuthentication>(StaffAuthentication.Scheme, null)
-            .AddScheme<AuthenticationSchemeOptions, AdminAuthentication>(AdminAuthentication.Scheme, null);
+            .AddAuthentication(StaffAuthentication.SchemeName)
+            .AddScheme<AuthenticationSchemeOptions, StaffAuthentication>(StaffAuthentication.SchemeName, null)
+            .AddScheme<AuthenticationSchemeOptions, AdminAuthentication>(AdminAuthentication.SchemeName, null);
 
         services.AddAuthorization(options =>
         {
             options.AddPolicy(AdminAuthentication.Policy, policy => policy
-                .AddAuthenticationSchemes(AdminAuthentication.Scheme)
+                .AddAuthenticationSchemes(AdminAuthentication.SchemeName)
                 .RequireAuthenticatedUser());
 
             // One policy per row of the Role table, named after its permission.
             foreach (var permission in Enum.GetValues<StaffPermission>())
             {
                 options.AddPolicy(permission.ToString(), policy => policy
-                    .AddAuthenticationSchemes(StaffAuthentication.Scheme)
-                    .RequireRole(StaffClaims.RoleNames(StaffPermissions.AllowedRoles(permission))));
+                    .AddAuthenticationSchemes(StaffAuthentication.SchemeName)
+                    .RequireRole(StaffRoleNames.Of(StaffPermissions.AllowedRoles(permission))));
             }
 
             options.AddPolicy(StaffAuthorization.StepUpPolicy, policy => policy
-                .AddAuthenticationSchemes(StaffAuthentication.Scheme)
+                .AddAuthenticationSchemes(StaffAuthentication.SchemeName)
                 .RequireAuthenticatedUser()
                 .AddRequirements(new StepUpRequirement()));
         });

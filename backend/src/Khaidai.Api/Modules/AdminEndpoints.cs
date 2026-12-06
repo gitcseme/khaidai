@@ -1,6 +1,7 @@
 using System.Security.Claims;
 using Khaidai.Core.Admin;
 using Khaidai.Core.Menu;
+using Khaidai.Core.Sessions;
 using Khaidai.Core.Tenancy;
 
 namespace Khaidai.Api.Modules;
@@ -46,13 +47,17 @@ public static class AdminEndpoints
         signedIn.MapPost("/restaurants", CreateRestaurant);
     }
 
-    private static async Task<IResult> SignIn(AdminSignInRequest request, HttpContext http, AdminSignIn signIn)
+    private static async Task<IResult> SignIn(
+        AdminSignInRequest request,
+        HttpContext http,
+        AdminSignIn signIn,
+        TimeProvider clock)
     {
         var result = await signIn.SignIn(request.Email ?? "", request.Password ?? "", request.Code ?? "");
 
         return result switch
         {
-            AdminSignInResult.SignedIn s => SignedIn(http, s.Token),
+            AdminSignInResult.SignedIn s => SignedIn(http, s.Session, clock),
             AdminSignInResult.LockedOut locked => Results.Problem(
                 "Too many wrong attempts. Try again in 15 minutes.",
                 statusCode: StatusCodes.Status423Locked,
@@ -64,7 +69,7 @@ public static class AdminEndpoints
     private static async Task<IResult> SignOut(ClaimsPrincipal user, HttpContext http, AdminSessions sessions)
     {
         await sessions.End(AdminAuthentication.SessionId(user));
-        AdminAuthentication.DeleteCookie(http);
+        AdminAuthentication.Cookie.Delete(http);
 
         return Results.NoContent();
     }
@@ -96,13 +101,14 @@ public static class AdminEndpoints
         string setupToken,
         AdminSetupRequest request,
         HttpContext http,
-        AdminAccounts accounts)
+        AdminAccounts accounts,
+        TimeProvider clock)
     {
         var result = await accounts.FinishSetup(setupToken, request.Password ?? "", request.Code ?? "");
 
         return result switch
         {
-            FinishSetupResult.SignedIn s => SignedIn(http, s.Token),
+            FinishSetupResult.SignedIn s => SignedIn(http, s.Session, clock),
             FinishSetupResult.PasswordTooShort => Results.Problem(
                 $"A password has at least {KhaidaiAdmin.MinimumPasswordLength} characters.",
                 statusCode: StatusCodes.Status422UnprocessableEntity),
@@ -140,9 +146,9 @@ public static class AdminEndpoints
         };
     }
 
-    private static IResult SignedIn(HttpContext http, string token)
+    private static IResult SignedIn(HttpContext http, SessionStarted session, TimeProvider clock)
     {
-        AdminAuthentication.SetCookie(http, token, AdminSession.Lifetime);
+        AdminAuthentication.Cookie.Set(http, session, clock);
 
         return Results.Ok();
     }

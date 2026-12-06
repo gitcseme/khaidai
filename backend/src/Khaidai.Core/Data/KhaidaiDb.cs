@@ -3,6 +3,7 @@ using System.Linq.Expressions;
 using Khaidai.Core.Admin;
 using Khaidai.Core.Menu;
 using Khaidai.Core.Ordering;
+using Khaidai.Core.Sessions;
 using Khaidai.Core.Staff;
 using Khaidai.Core.Tenancy;
 using Microsoft.EntityFrameworkCore;
@@ -177,6 +178,7 @@ public sealed class KhaidaiDb(DbContextOptions<KhaidaiDb> options) : DbContext(o
         model.Entity<StaffMember>(e =>
         {
             e.HasIndex(s => s.Phone).IsUnique();
+            LockoutColumns(e, s => s.Lockout, wrongTries: "WrongPins");
         });
 
         model.Entity<StaffSession>(e =>
@@ -188,6 +190,7 @@ public sealed class KhaidaiDb(DbContextOptions<KhaidaiDb> options) : DbContext(o
         model.Entity<KhaidaiAdmin>(e =>
         {
             e.HasIndex(a => a.Email).IsUnique();
+            LockoutColumns(e, a => a.Lockout, wrongTries: "WrongAttempts");
         });
 
         model.Entity<AdminSession>(e =>
@@ -209,6 +212,18 @@ public sealed class KhaidaiDb(DbContextOptions<KhaidaiDb> options) : DbContext(o
         {
             t.Property(b => b.En).HasColumnName($"{prefix}En");
             t.Property(b => b.Bn).HasColumnName($"{prefix}Bn");
+        });
+
+    /// <summary>A sign-in's lockout in the account's own columns: its wrong tries, and LockedUntil.</summary>
+    private static void LockoutColumns<T>(
+        EntityTypeBuilder<T> entity,
+        Expression<Func<T, Lockout?>> lockout,
+        string wrongTries)
+        where T : class =>
+        entity.ComplexProperty(lockout, l =>
+        {
+            l.Property(x => x.WrongTries).HasColumnName(wrongTries);
+            l.Property(x => x.LockedUntil).HasColumnName(nameof(Lockout.LockedUntil));
         });
 
     /// <summary>Every query on Restaurant-owned rows sees those of the unit of work's Restaurant only.</summary>

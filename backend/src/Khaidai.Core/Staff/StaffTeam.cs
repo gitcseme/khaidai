@@ -183,8 +183,7 @@ public sealed class StaffTeam(KhaidaiDb db, TimeProvider clock)
         Func<StaffMember, DateTimeOffset, Task<TeamResult?>> change)
     {
         await using var transaction = await db.Database.BeginTransactionAsync();
-        await db.Database.ExecuteSqlAsync(
-            $"""SELECT 1 FROM "Restaurants" WHERE "Id" = {db.RestaurantId} FOR UPDATE""");
+        await db.Restaurants.LockSingleOrDefault(r => r.Id, db.RestaurantId);
 
         var member = await db.StaffMembers.SingleOrDefaultAsync(m => m.Id == id);
         if (member is null)
@@ -253,6 +252,6 @@ public sealed class StaffTeam(KhaidaiDb db, TimeProvider clock)
         m.IsActive,
         m.PinHash is not null ? PinState.Chosen : m.CanChoosePin(now) ? PinState.Waiting : PinState.Expired,
         m.PinHash is null ? m.ClaimableUntil : null,
-        now < m.LockedUntil ? m.LockedUntil : null,
+        m.Lockout.LockedAt(now),
         m.LockedUntilPinCleared);
 }

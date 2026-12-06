@@ -5,6 +5,7 @@ using Khaidai.Core.Staff;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.Extensions.Options;
+using RoleNames = Khaidai.Core.Staff.StaffRoleNames;
 
 namespace Khaidai.Api.Modules;
 
@@ -17,48 +18,19 @@ public sealed class StaffAuthentication(
     IOptionsMonitor<AuthenticationSchemeOptions> options,
     ILoggerFactory logger,
     UrlEncoder encoder,
+    TimeProvider clock,
     StaffSessions sessions)
-    : AuthenticationHandler<AuthenticationSchemeOptions>(options, logger, encoder)
+    : SessionAuthentication(Cookie, options, logger, encoder, clock)
 {
-    public const string Scheme = "StaffSession";
-    public const string CookieName = "kd_staff";
+    public const string SchemeName = "StaffSession";
 
-    public static void SetCookie(HttpContext http, string token, DateTimeOffset expires) =>
-        http.Response.Cookies.Append(CookieName, token, new CookieOptions
-        {
-            HttpOnly = true,
-            Secure = http.Request.IsHttps,
-            SameSite = SameSiteMode.Strict,
-            Expires = expires,
-            Path = "/",
-        });
+    /// <summary>Sent to every path: Staff use the whole Staff app and its live hub.</summary>
+    public static readonly SessionCookie Cookie = new("kd_staff", "/");
 
-    public static void DeleteCookie(HttpContext http) =>
-        http.Response.Cookies.Delete(CookieName, new CookieOptions { Path = "/" });
-
-    protected override async Task<AuthenticateResult> HandleAuthenticateAsync()
-    {
-        var token = Request.Cookies[CookieName];
-        if (string.IsNullOrEmpty(token))
-        {
-            return AuthenticateResult.NoResult();
-        }
-
-        var resumed = await sessions.Resume(token);
-        if (resumed is null)
-        {
-            return AuthenticateResult.NoResult();
-        }
-
-        if (resumed.RenewedUntil is { } renewedUntil)
-        {
-            SetCookie(Context, token, renewedUntil);
-        }
-
-        var principal = new ClaimsPrincipal(new ClaimsIdentity(StaffClaims.From(resumed.Staff), Scheme));
-
-        return AuthenticateResult.Success(new AuthenticationTicket(principal, Scheme));
-    }
+    protected override async Task<ResumedClaims?> Resume(string token) =>
+        await sessions.Resume(token) is { } resumed
+            ? new ResumedClaims(StaffClaims.From(resumed.Staff), resumed.RenewedUntil)
+            : null;
 }
 
 public static class StaffAuthorization
@@ -117,17 +89,11 @@ public static class StaffClaims
             yield return new Claim(StepUpUntil, stepUpUntil.ToString("O"), ClaimValueTypes.DateTime);
         }
 
-        foreach (var role in RoleNames(staff.Roles))
+        foreach (var role in RoleNames.Of(staff.Roles))
         {
             yield return new Claim(ClaimTypes.Role, role);
         }
     }
-
-    public static IReadOnlyList<string> RoleNames(StaffRoles roles) =>
-        Enum.GetValues<StaffRoles>()
-            .Where(r => r != StaffRoles.None && roles.HasFlag(r))
-            .Select(r => r.ToString())
-            .ToList();
 
     public static Guid StaffSessionId(this ClaimsPrincipal user) => Guid.Parse(user.FindFirstValue(SessionId)!);
 
@@ -144,25 +110,5 @@ public static class StaffClaims
         user.FindAll(ClaimTypes.Role).Select(c => c.Value).ToList();
 
     public static StaffRoles HeldStaffRoles(this ClaimsPrincipal user) =>
-        ParseRoles(user.StaffRoleNames()) ?? throw new InvalidOperationException("Not a Role in a Role claim.");
-
-    /// <summary>The Roles named, spelled as <see cref="RoleNames"/> spells them; null if any name isn't one.</summary>
-    public static StaffRoles? ParseRoles(IEnumerable<string> names)
-    {
-        var roles = StaffRoles.None;
-
-        foreach (var name in names)
-        {
-            var role = Enum.GetValues<StaffRoles>()
-                .FirstOrDefault(r => r != StaffRoles.None && r.ToString() == name);
-            if (role == StaffRoles.None)
-            {
-                return null;
-            }
-
-            roles |= role;
-        }
-
-        return roles;
-    }
+        RoleNames.Parse(user.StaffRoleNames()) ?? throw new InvalidOperationException("Not a Role in a Role claim.");
 }

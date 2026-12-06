@@ -6,9 +6,6 @@ namespace Khaidai.Api.Modules;
 /// <summary>The Team screen: Managers and Owners add Staff, change Roles, clear PINs and deactivate people.</summary>
 public static class TeamEndpoints
 {
-    private const StaffRoles AllRoles =
-        StaffRoles.Kitchen | StaffRoles.Waiter | StaffRoles.Cashier | StaffRoles.Manager | StaffRoles.Owner;
-
     public sealed record AddStaffRequest(string Name, string Phone, IReadOnlyList<string> Roles);
 
     public sealed record RolesRequest(IReadOnlyList<string> Roles);
@@ -41,7 +38,7 @@ public static class TeamEndpoints
 
     private static async Task<IResult> Add(AddStaffRequest request, ClaimsPrincipal user, StaffTeam staff)
     {
-        if (StaffClaims.ParseRoles(request.Roles ?? []) is not { } roles)
+        if (StaffRoleNames.Parse(request.Roles ?? []) is not { } roles)
         {
             return UnknownRole();
         }
@@ -58,7 +55,7 @@ public static class TeamEndpoints
         RolesRequest request,
         ClaimsPrincipal user,
         StaffTeam staff) =>
-        StaffClaims.ParseRoles(request.Roles ?? []) is { } roles
+        StaffRoleNames.Parse(request.Roles ?? []) is { } roles
             ? Answer(await staff.ChangeRoles(user.HeldStaffRoles(), id, roles))
             : UnknownRole();
 
@@ -83,15 +80,14 @@ public static class TeamEndpoints
         _ => throw new InvalidOperationException($"Unhandled result {result}."),
     };
 
-    private static IResult UnknownRole() => Results.Problem(
-        $"Roles are {string.Join(", ", StaffClaims.RoleNames(AllRoles))}.",
-        statusCode: StatusCodes.Status422UnprocessableEntity);
+    private static IResult UnknownRole() =>
+        Results.Problem(StaffRoleNames.Unknown, statusCode: StatusCodes.Status422UnprocessableEntity);
 
     private static TeamMemberDto ToDto(TeamMember m) => new(
         m.Id,
         m.Name,
         m.Phone,
-        StaffClaims.RoleNames(m.Roles),
+        StaffRoleNames.Of(m.Roles),
         m.Active,
         m.Pin.ToString(),
         m.ClaimableUntil,

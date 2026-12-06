@@ -1,4 +1,5 @@
 using Khaidai.Core.Data;
+using Khaidai.Core.Sessions;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
 
@@ -6,8 +7,8 @@ namespace Khaidai.Core.Staff;
 
 public abstract record SignInResult
 {
-    /// <summary>Signed in: <paramref name="Token"/> goes to the device in a cookie.</summary>
-    public sealed record SignedIn(string Token) : SignInResult;
+    /// <summary>Signed in: the session's token goes to the device in a cookie.</summary>
+    public sealed record SignedIn(SessionStarted Session) : SignInResult;
 
     public sealed record WrongPhoneOrPin : SignInResult;
 
@@ -118,21 +119,17 @@ public sealed class StaffSignIn(KhaidaiDb db, TimeProvider clock)
             return null;
         }
 
-        var rows = await db.StaffMembers
-            .FromSql($"""SELECT * FROM "StaffMembers" WHERE "Phone" = {normalized} FOR UPDATE""")
-            .ToListAsync();
-
-        return rows.SingleOrDefault();
+        return await db.StaffMembers.LockSingleOrDefault(m => m.Phone, normalized);
     }
 
     private async Task<SignInResult> StartSession(StaffMember member, IDbContextTransaction transaction)
     {
-        var (session, token) = StaffSession.Start(member, clock.GetUtcNow());
+        var (session, started) = StaffSession.Start(member, clock.GetUtcNow());
         db.StaffSessions.Add(session);
 
         await Commit(transaction);
 
-        return new SignInResult.SignedIn(token);
+        return new SignInResult.SignedIn(started);
     }
 
     private async Task Commit(IDbContextTransaction transaction)

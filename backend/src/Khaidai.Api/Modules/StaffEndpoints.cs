@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using Khaidai.Core.Sessions;
 using Khaidai.Core.Staff;
 
 namespace Khaidai.Api.Modules;
@@ -37,7 +38,7 @@ public static class StaffEndpoints
 
         return result switch
         {
-            SignInResult.SignedIn s => SignedIn(http, s.Token, clock),
+            SignInResult.SignedIn s => SignedIn(http, s.Session, clock),
             SignInResult.LockedOut locked => Locked(locked),
             _ => Results.Problem("Wrong phone number or PIN.", statusCode: StatusCodes.Status401Unauthorized),
         };
@@ -54,7 +55,7 @@ public static class StaffEndpoints
 
         return result switch
         {
-            SignInResult.SignedIn s => SignedIn(http, s.Token, clock),
+            SignInResult.SignedIn s => SignedIn(http, s.Session, clock),
             SignInResult.MalformedPin =>
                 Results.Problem("A PIN is exactly 4 digits.", statusCode: StatusCodes.Status422UnprocessableEntity),
             _ => Results.Problem(
@@ -80,14 +81,14 @@ public static class StaffEndpoints
     private static async Task<IResult> SignOut(ClaimsPrincipal user, HttpContext http, StaffSessions sessions)
     {
         await sessions.End(user.StaffSessionId());
-        StaffAuthentication.DeleteCookie(http);
+        StaffAuthentication.Cookie.Delete(http);
 
         return Results.NoContent();
     }
 
-    private static IResult SignedIn(HttpContext http, string token, TimeProvider clock)
+    private static IResult SignedIn(HttpContext http, SessionStarted session, TimeProvider clock)
     {
-        StaffAuthentication.SetCookie(http, token, clock.GetUtcNow() + StaffSession.SlidingWindow);
+        StaffAuthentication.Cookie.Set(http, session, clock);
 
         return Results.Ok();
     }

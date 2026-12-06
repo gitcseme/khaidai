@@ -1,4 +1,5 @@
 using Khaidai.Core.Data;
+using Khaidai.Core.Sessions;
 using Microsoft.EntityFrameworkCore;
 
 namespace Khaidai.Core.Staff;
@@ -39,10 +40,10 @@ public sealed class StaffSessions(KhaidaiDb db, IDbContextFactory<KhaidaiDb> uni
         }
 
         var found = await (
-                from session in unit.StaffSessions
+                from session in unit.StaffSessions.Live(token, now)
                 join member in unit.StaffMembers on session.StaffMemberId equals member.Id
                 join restaurant in unit.Restaurants on member.RestaurantId equals restaurant.Id
-                where session.TokenHash == tokenHash && session.ExpiresAt > now && member.DeactivatedAt == null
+                where member.DeactivatedAt == null
                 select new
                 {
                     Session = session,

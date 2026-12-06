@@ -1,12 +1,13 @@
 using Khaidai.Core.Data;
+using Khaidai.Core.Sessions;
 using Microsoft.EntityFrameworkCore;
 
 namespace Khaidai.Core.Admin;
 
 public abstract record AdminSignInResult
 {
-    /// <summary>Signed in: <paramref name="Token"/> goes to the device in a cookie.</summary>
-    public sealed record SignedIn(string Token) : AdminSignInResult;
+    /// <summary>Signed in: the session's token goes to the device in a cookie.</summary>
+    public sealed record SignedIn(SessionStarted Session) : AdminSignInResult;
 
     public sealed record Wrong : AdminSignInResult;
 
@@ -23,10 +24,7 @@ public sealed class AdminSignIn(KhaidaiDb db, TimeProvider clock)
     {
         await using var transaction = await db.Database.BeginTransactionAsync();
         var normalized = KhaidaiAdmin.NormalizeEmail(email);
-        var admin = (await db.KhaidaiAdmins
-                .FromSql($"""SELECT * FROM "KhaidaiAdmins" WHERE "Email" = {normalized} FOR UPDATE""")
-                .ToListAsync())
-            .SingleOrDefault();
+        var admin = await db.KhaidaiAdmins.LockSingleOrDefault(a => a.Email, normalized);
 
         if (admin is null)
         {
@@ -41,9 +39,9 @@ public sealed class AdminSignIn(KhaidaiDb db, TimeProvider clock)
         AdminSignInResult result = new AdminSignInResult.Wrong();
         if (check is AdminCheck.Right)
         {
-            var (session, token) = AdminSession.Start(admin.Id, now);
+            var (session, started) = AdminSession.Start(admin.Id, now);
             db.AdminSessions.Add(session);
-            result = new AdminSignInResult.SignedIn(token);
+            result = new AdminSignInResult.SignedIn(started);
         }
         else if (check is AdminCheck.LockedOut locked)
         {
