@@ -198,6 +198,9 @@ namespace Khaidai.Core.Data.Migrations
                     b.Property<int>("Quantity")
                         .HasColumnType("integer");
 
+                    b.Property<Guid>("RestaurantId")
+                        .HasColumnType("uuid");
+
                     b.Property<Guid>("RoundId")
                         .HasColumnType("uuid");
 
@@ -207,6 +210,8 @@ namespace Khaidai.Core.Data.Migrations
                     b.HasKey("Id");
 
                     b.HasIndex("MenuItemId");
+
+                    b.HasIndex("RestaurantId");
 
                     b.HasIndex("RoundId");
 
@@ -270,6 +275,9 @@ namespace Khaidai.Core.Data.Migrations
                     b.Property<DateTimeOffset>("ExpiresAt")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<Guid>("RestaurantId")
+                        .HasColumnType("uuid");
+
                     b.Property<Guid>("StaffMemberId")
                         .HasColumnType("uuid");
 
@@ -284,6 +292,8 @@ namespace Khaidai.Core.Data.Migrations
                         .HasColumnType("text");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("RestaurantId");
 
                     b.HasIndex("StaffMemberId");
 
@@ -402,6 +412,12 @@ namespace Khaidai.Core.Data.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
+                    b.HasOne("Khaidai.Core.Tenancy.Restaurant", null)
+                        .WithMany()
+                        .HasForeignKey("RestaurantId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
                     b.HasOne("Khaidai.Core.Ordering.Round", null)
                         .WithMany("Lines")
                         .HasForeignKey("RoundId")
@@ -420,6 +436,12 @@ namespace Khaidai.Core.Data.Migrations
 
             modelBuilder.Entity("Khaidai.Core.Staff.StaffSession", b =>
                 {
+                    b.HasOne("Khaidai.Core.Tenancy.Restaurant", null)
+                        .WithMany()
+                        .HasForeignKey("RestaurantId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
                     b.HasOne("Khaidai.Core.Staff.StaffMember", null)
                         .WithMany()
                         .HasForeignKey("StaffMemberId")

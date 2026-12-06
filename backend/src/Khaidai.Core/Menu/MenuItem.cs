@@ -1,6 +1,8 @@
+using Khaidai.Core.Tenancy;
+
 namespace Khaidai.Core.Menu;
 
-public sealed class MenuItem : Entity
+public sealed class MenuItem : Entity, IRestaurantOwned
 {
     public Guid RestaurantId { get; set; }
 

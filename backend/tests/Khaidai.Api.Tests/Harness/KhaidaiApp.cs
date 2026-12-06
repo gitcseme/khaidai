@@ -19,7 +19,7 @@ public sealed class KhaidaiApp : WebApplicationFactory<Program>, IAsyncLifetime
     /// <summary>The PIN the harness's Staff members choose, unless a test picks its own.</summary>
     public const string StaffPin = "2580";
 
-    /// <summary>The first Khaidai Admin, set up from configuration when there is no Admin yet.</summary>
+    /// <summary>The first Khaidai Admin, set up from configuration when there is no Khaidai Admin yet.</summary>
     public const string AdminEmail = "admin@khaidai.test";
 
     public const string AdminPassword = "correct horse battery staple";
@@ -28,7 +28,7 @@ public sealed class KhaidaiApp : WebApplicationFactory<Program>, IAsyncLifetime
 
     public FakeTimeProvider Clock { get; } = new(new DateTimeOffset(2026, 12, 5, 12, 0, 0, TimeSpan.Zero));
 
-    /// <summary>The first Admin's authenticator app.</summary>
+    /// <summary>The first Khaidai Admin's authenticator app.</summary>
     public Authenticator AdminAuthenticator => new(this, AdminTotpSecret);
 
     public Arrange Arrange => new(Services);
@@ -67,7 +67,7 @@ public sealed class KhaidaiApp : WebApplicationFactory<Program>, IAsyncLifetime
     public AdminDevice NewAdminDevice() => new(this);
 
     /// <summary>
-    /// A device with the first Admin signed in. The clock moves on half a minute first, because a code
+    /// A device with the first Khaidai Admin signed in. The clock moves on half a minute first, because a code
     /// from the authenticator app can be used only once.
     /// </summary>
     public async Task<AdminDevice> SignedInAdmin()
@@ -81,8 +81,8 @@ public sealed class KhaidaiApp : WebApplicationFactory<Program>, IAsyncLifetime
     }
 
     /// <summary>
-    /// A new Admin, added by the first one, who has set up their password and authenticator. Tests that
-    /// guess wrong use one of these, so the first Admin is never locked out.
+    /// A new Khaidai Admin, added by the first one, who has set up their password and authenticator. Tests that
+    /// guess wrong use one of these, so the first Khaidai Admin is never locked out.
     /// </summary>
     public async Task<SeededAdmin> NewAdmin(string password = "a long enough password")
     {

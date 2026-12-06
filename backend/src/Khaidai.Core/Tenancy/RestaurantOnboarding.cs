@@ -1,7 +1,6 @@
 using Khaidai.Core.Data;
 using Khaidai.Core.Staff;
 using Microsoft.EntityFrameworkCore;
-using Npgsql;
 
 namespace Khaidai.Core.Tenancy;
 
@@ -19,12 +18,14 @@ public abstract record CreateRestaurantResult
     public sealed record PhoneTaken : CreateRestaurantResult;
 }
 
-/// <summary>Khaidai Admin creates a Restaurant together with its first Owner, who claims the account by choosing a PIN.</summary>
+/// <summary>
+/// Khaidai Admin creates a Restaurant together with its first Owner, who claims the account by choosing a PIN.
+/// </summary>
 public sealed class RestaurantOnboarding(KhaidaiDb db, TimeProvider clock)
 {
     public async Task<CreateRestaurantResult> Create(NewRestaurant request)
     {
-        if (Problem(request) is { } reason)
+        if (WhyInvalid(request) is { } reason)
         {
             return new CreateRestaurantResult.Invalid(reason);
         }
@@ -45,15 +46,13 @@ public sealed class RestaurantOnboarding(KhaidaiDb db, TimeProvider clock)
             clock.GetUtcNow());
 
         db.AddRange(restaurant, owner);
+        await db.ScopeTo(restaurant.Id);
 
         try
         {
             await db.SaveChangesAsync();
         }
-        catch (DbUpdateException e) when (e.InnerException is PostgresException
-                                          {
-                                              SqlState: PostgresErrorCodes.UniqueViolation,
-                                          } unique)
+        catch (DbUpdateException e) when (e.UniqueViolation() is { } unique)
         {
             db.ChangeTracker.Clear();
 
@@ -65,7 +64,7 @@ public sealed class RestaurantOnboarding(KhaidaiDb db, TimeProvider clock)
         return new CreateRestaurantResult.Created(restaurant);
     }
 
-    private static string? Problem(NewRestaurant request)
+    private static string? WhyInvalid(NewRestaurant request)
     {
         if (string.IsNullOrWhiteSpace(request.NameEn) || string.IsNullOrWhiteSpace(request.NameBn))
         {

@@ -27,6 +27,12 @@ public sealed class StaffSessions(KhaidaiDb db, TimeProvider clock)
         var tokenHash = SessionToken.HashOf(token);
         var now = clock.GetUtcNow();
 
+        // The rest of the request works for the signed-in Staff member's Restaurant.
+        if (!await db.ScopeToRestaurantOfStaffSession(tokenHash))
+        {
+            return null;
+        }
+
         var found = await (
                 from session in db.StaffSessions
                 join member in db.StaffMembers on session.StaffMemberId equals member.Id

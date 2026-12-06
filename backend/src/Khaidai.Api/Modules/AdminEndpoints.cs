@@ -36,7 +36,7 @@ public static class AdminEndpoints
         var signedIn = admin.MapGroup("").RequireAuthorization(AdminAuthentication.Policy);
 
         signedIn.MapPost("/sign-out", SignOut);
-        signedIn.MapGet("/me", (ClaimsPrincipal user) => Results.Ok(new AdminMeDto(user.FindFirstValue(ClaimTypes.Email)!)));
+        signedIn.MapGet("/me", (ClaimsPrincipal user) => new AdminMeDto(user.FindFirstValue(ClaimTypes.Email)!));
         signedIn.MapPost("/admins", AddAdmin);
         signedIn.MapPost("/restaurants", CreateRestaurant);
     }
@@ -64,7 +64,9 @@ public static class AdminEndpoints
         return Results.NoContent();
     }
 
-    /// <summary>Adds an Admin; the answer carries the setup link's token, to hand to the new Admin privately.</summary>
+    /// <summary>
+    /// Adds a Khaidai Admin; the answer carries the setup link's token, to hand to the new Khaidai Admin privately.
+    /// </summary>
     private static async Task<IResult> AddAdmin(AddAdminRequest request, AdminAccounts accounts)
     {
         var result = await accounts.Add(request.Email ?? "");
@@ -73,7 +75,9 @@ public static class AdminEndpoints
         {
             AddAdminResult.Added added => Results.Ok(new AdminAddedDto(added.SetupToken)),
             AddAdminResult.EmailTaken =>
-                Results.Problem("An Admin with that email already exists.", statusCode: StatusCodes.Status409Conflict),
+                Results.Problem(
+                    "A Khaidai Admin with that email already exists.",
+                    statusCode: StatusCodes.Status409Conflict),
             _ => Results.Problem("That isn't an email address.", statusCode: StatusCodes.Status422UnprocessableEntity),
         };
     }
@@ -105,7 +109,9 @@ public static class AdminEndpoints
     }
 
     /// <summary>Creates a Restaurant with its first Owner, who then has 24 hours to choose a PIN.</summary>
-    private static async Task<IResult> CreateRestaurant(CreateRestaurantRequest request, RestaurantOnboarding onboarding)
+    private static async Task<IResult> CreateRestaurant(
+        CreateRestaurantRequest request,
+        RestaurantOnboarding onboarding)
     {
         var result = await onboarding.Create(new NewRestaurant(
             request.NameEn ?? "",
@@ -137,6 +143,6 @@ public static class AdminEndpoints
     }
 
     private static IResult NoSuchLink() => Results.Problem(
-        "This setup link has been used or has run out. Ask another Admin for a new one.",
+        "This setup link has been used or has run out. Ask another Khaidai Admin for a new one.",
         statusCode: StatusCodes.Status404NotFound);
 }

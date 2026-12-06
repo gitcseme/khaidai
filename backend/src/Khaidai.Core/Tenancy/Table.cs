@@ -1,6 +1,6 @@
 namespace Khaidai.Core.Tenancy;
 
-public sealed class Table : Entity
+public sealed class Table : Entity, IRestaurantOwned
 {
     public Guid RestaurantId { get; set; }
 

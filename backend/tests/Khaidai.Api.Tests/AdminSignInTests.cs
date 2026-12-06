@@ -12,7 +12,8 @@ public sealed class AdminSignInTests(KhaidaiApp app)
         app.Clock.Advance(TimeSpan.FromSeconds(30));
         var device = app.NewAdminDevice();
 
-        var response = await device.SignIn(KhaidaiApp.AdminEmail, KhaidaiApp.AdminPassword, app.AdminAuthenticator.Code());
+        var response = await device
+            .SignIn(KhaidaiApp.AdminEmail, KhaidaiApp.AdminPassword, app.AdminAuthenticator.Code());
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         Assert.Equal(KhaidaiApp.AdminEmail, (await device.Me()).Email);

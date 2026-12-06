@@ -1,3 +1,5 @@
+using Khaidai.Core.Tenancy;
+
 namespace Khaidai.Core.Staff;
 
 /// <summary>The Roles of the spec's Role table. One Staff member may hold several.</summary>
@@ -23,7 +25,7 @@ public abstract record PinCheck
 }
 
 /// <summary>A person working for a Restaurant, who signs in with their phone number and a 4-digit PIN.</summary>
-public sealed class StaffMember : Entity
+public sealed class StaffMember : Entity, IRestaurantOwned
 {
     /// <summary>How long a new or cleared account can be claimed by choosing a PIN.</summary>
     public static readonly TimeSpan ClaimWindow = TimeSpan.FromHours(24);

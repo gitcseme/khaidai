@@ -22,7 +22,8 @@ public sealed class AdminAccountsTests(KhaidaiApp app)
         Assert.Equal("nadia@khaidai.test", (await nadiasLaptop.Me()).Email);
 
         app.Clock.Advance(TimeSpan.FromSeconds(30));
-        var later = await app.NewAdminDevice().SignIn("nadia@khaidai.test", "nadia's long password", nadiasPhone.Code());
+        var later = await app.NewAdminDevice()
+            .SignIn("nadia@khaidai.test", "nadia's long password", nadiasPhone.Code());
         Assert.Equal(HttpStatusCode.OK, later.StatusCode);
     }
 

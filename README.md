@@ -18,6 +18,18 @@ cd web && npm install && npm run dev:guest                        # Guest app on
 cd web && npm run dev:staff                                       # Staff app on :5173 → http://localhost:5173/kitchen (demo Kitchen: 01700000007, PIN 1234)
 ```
 
+The back office is at http://localhost:5173/admin. In Development the first Khaidai Admin is `admin@khaidai.local` with password `khaidai demo admin`; add the key `JBSWY3DPEHPK3PXP` to an authenticator app for the codes.
+
+### The first Khaidai Admin
+
+Elsewhere, set `BootstrapAdmin:Email`, `BootstrapAdmin:Password` and `BootstrapAdmin:TotpSecret` (a base32 key for the authenticator app) through user secrets or environment variables. They are used only while there is no Khaidai Admin at all, so remove them once the first Khaidai Admin has signed in. That Khaidai Admin adds the others in the back office, and each new Khaidai Admin sets up their own password and authenticator from a one-time link.
+
+### Database roles
+
+Migrations run as the connection string's user, which owns the tables. The app itself works as the `khaidai_app` role, which the migrations create; Postgres row-level security keeps that role to one Restaurant's rows at a time (ADR 0002). The connection's user must be able to switch to `khaidai_app`: a superuser can, and the migrations grant it to whoever runs them (which needs the `CREATEROLE` right).
+
+The app switches role with `SET ROLE` on every connection it opens, so SQL running as the app could switch back. In production, give the app a login role of its own that doesn't own the tables (a member of `khaidai_app`), and keep the owner's credentials for migrations only. Because the role and the Restaurant are set per session, a pooler between the app and Postgres must not share sessions between clients: PgBouncer's transaction pooling would break isolation; session pooling is fine.
+
 ## Tests
 
 ```sh

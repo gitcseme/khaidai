@@ -3,7 +3,7 @@ using OtpNet;
 
 namespace Khaidai.Api.Tests.Harness;
 
-// ---- Back-office API contract as the Staff app's Admin area sees it ----
+// ---- Back-office API contract as the Staff app's back office sees it ----
 
 public sealed record AdminSignInRequest(string Email, string Password, string Code);
 
@@ -23,7 +23,7 @@ public sealed record CreateRestaurantRequest(string NameEn, string NameBn, strin
 
 public sealed record RestaurantCreatedDto(string Slug);
 
-/// <summary>An Admin added through the back office, who has set up their password and authenticator.</summary>
+/// <summary>A Khaidai Admin added through the back office, who has set up their password and authenticator.</summary>
 public sealed record SeededAdmin(string Email, string Password, Authenticator Authenticator);
 
 /// <summary>A Khaidai Admin's browser, on the back office.</summary>
@@ -59,7 +59,7 @@ public sealed class AdminDevice(KhaidaiApp app) : Device(app)
     public Task<HttpResponseMessage> FinishSetup(string setupToken, string password, string code) =>
         Http.PostAsJsonAsync($"/api/admin/setup/{setupToken}", new AdminSetupRequest(password, code));
 
-    /// <summary>Adds an Admin and returns the setup link's token, to hand to them.</summary>
+    /// <summary>Adds a Khaidai Admin and returns the setup link's token, to hand to them.</summary>
     public async Task<string> AddedAdminSetupToken(string email)
     {
         var response = await AddAdmin(email);
@@ -80,7 +80,7 @@ public sealed class AdminDevice(KhaidaiApp app) : Device(app)
 /// <summary>A Khaidai Admin's authenticator app, holding the secret from their QR code.</summary>
 public sealed class Authenticator(KhaidaiApp app, string base32Secret)
 {
-    /// <summary>Scans the QR code an Admin is shown at setup.</summary>
+    /// <summary>Scans the QR code a Khaidai Admin is shown at setup.</summary>
     public static Authenticator Scan(KhaidaiApp app, string totpUri)
     {
         var query = new Uri(totpUri).Query.TrimStart('?').Split('&');

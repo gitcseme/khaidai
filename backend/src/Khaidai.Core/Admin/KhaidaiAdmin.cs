@@ -24,7 +24,7 @@ public sealed class KhaidaiAdmin : Entity
     /// <summary>How long a setup link works.</summary>
     public static readonly TimeSpan SetupTime = TimeSpan.FromHours(24);
 
-    /// <summary>Slower than a PIN's: an Admin password guards every Restaurant at once.</summary>
+    /// <summary>Slower than a PIN's: a Khaidai Admin password guards every Restaurant at once.</summary>
     private const int PasswordIterations = 600_000;
 
     /// <summary>Compared against when the email is unknown, so both cases take as long.</summary>
@@ -32,7 +32,7 @@ public sealed class KhaidaiAdmin : Entity
 
     public required string Email { get; set; }
 
-    /// <summary>Only ever a hash; null until a new Admin finishes setup.</summary>
+    /// <summary>Only ever a hash; null until a new Khaidai Admin finishes setup.</summary>
     public string? PasswordHash { get; set; }
 
     /// <summary>The authenticator app's secret, in base32.</summary>
@@ -46,13 +46,13 @@ public sealed class KhaidaiAdmin : Entity
 
     public DateTimeOffset? LockedUntil { get; set; }
 
-    /// <summary>The hash of the one-time setup link's token, while the new Admin hasn't used it.</summary>
+    /// <summary>The hash of the one-time setup link's token, while the new Khaidai Admin hasn't used it.</summary>
     public string? SetupTokenHash { get; set; }
 
     public DateTimeOffset? SetupUntil { get; set; }
 
-    /// <summary>The first Admin, from configuration, already set up.</summary>
-    public static KhaidaiAdmin Add(string email, string password, string totpSecret) => new()
+    /// <summary>The first Khaidai Admin, from configuration, already set up.</summary>
+    public static KhaidaiAdmin AddFirst(string email, string password, string totpSecret) => new()
     {
         Id = Guid.CreateVersion7(),
         Email = NormalizeEmail(email),
@@ -61,7 +61,7 @@ public sealed class KhaidaiAdmin : Entity
     };
 
     /// <summary>
-    /// An Admin added by another: they choose their own password and set up their authenticator from a
+    /// A Khaidai Admin added by another: they choose their own password and set up their authenticator from a
     /// one-time link, so whoever added them never knows either.
     /// </summary>
     public static (KhaidaiAdmin Admin, string SetupToken) AddWithSetupLink(string email, DateTimeOffset now)

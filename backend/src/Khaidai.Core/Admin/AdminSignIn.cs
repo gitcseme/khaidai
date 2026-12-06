@@ -57,8 +57,8 @@ public sealed class AdminSignIn(KhaidaiDb db, TimeProvider clock)
     }
 
     /// <summary>
-    /// Adds the first Khaidai Admin from configuration, only while there is no Admin at all, so stale
-    /// configuration can never bring back a removed Admin or reset a password.
+    /// Adds the first Khaidai Admin from configuration, only while there is no Khaidai Admin at all, so stale
+    /// configuration can never bring back a removed Khaidai Admin or reset a password.
     /// </summary>
     public async Task AddFirstAdmin(string email, string password, string totpSecret)
     {
@@ -67,7 +67,7 @@ public sealed class AdminSignIn(KhaidaiDb db, TimeProvider clock)
             return;
         }
 
-        db.KhaidaiAdmins.Add(KhaidaiAdmin.Add(email, password, totpSecret));
+        db.KhaidaiAdmins.Add(KhaidaiAdmin.AddFirst(email, password, totpSecret));
         await db.SaveChangesAsync();
     }
 }

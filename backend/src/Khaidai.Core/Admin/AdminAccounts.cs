@@ -1,12 +1,11 @@
 using Khaidai.Core.Data;
 using Microsoft.EntityFrameworkCore;
-using Npgsql;
 
 namespace Khaidai.Core.Admin;
 
 public abstract record AddAdminResult
 {
-    /// <summary>Added: the setup link carries <paramref name="SetupToken"/>, for the new Admin only.</summary>
+    /// <summary>Added: the setup link carries <paramref name="SetupToken"/>, for the new Khaidai Admin only.</summary>
     public sealed record Added(string SetupToken) : AddAdminResult;
 
     public sealed record EmailTaken : AddAdminResult;
@@ -29,7 +28,9 @@ public abstract record FinishSetupResult
     public sealed record WrongCode : FinishSetupResult;
 }
 
-/// <summary>Khaidai Admins add each other; each new Admin sets up their own password and authenticator.</summary>
+/// <summary>
+/// Khaidai Admins add each other; each new Khaidai Admin sets up their own password and authenticator.
+/// </summary>
 public sealed class AdminAccounts(KhaidaiDb db, TimeProvider clock)
 {
     public async Task<AddAdminResult> Add(string email)
@@ -46,10 +47,7 @@ public sealed class AdminAccounts(KhaidaiDb db, TimeProvider clock)
         {
             await db.SaveChangesAsync();
         }
-        catch (DbUpdateException e) when (e.InnerException is PostgresException
-                                          {
-                                              SqlState: PostgresErrorCodes.UniqueViolation,
-                                          })
+        catch (DbUpdateException e) when (e.UniqueViolation() is not null)
         {
             return new AddAdminResult.EmailTaken();
         }
@@ -58,13 +56,17 @@ public sealed class AdminAccounts(KhaidaiDb db, TimeProvider clock)
     }
 
     public async Task<AdminSetup?> OpenSetup(string setupToken) =>
-        await WaitingForSetup(setupToken) is { } admin
+        await FindWaitingForSetup(setupToken) is { } admin
             ? new AdminSetup(admin.Email, Totp.SetupUri(admin.Email, admin.TotpSecret))
             : null;
 
+    /// <summary>
+    /// Locks the new Khaidai Admin's row while the link is used, so a link submitted twice at once is used once.
+    /// </summary>
     public async Task<FinishSetupResult> FinishSetup(string setupToken, string password, string code)
     {
-        var admin = await WaitingForSetup(setupToken);
+        await using var transaction = await db.Database.BeginTransactionAsync();
+        var admin = await LockWaitingForSetup(setupToken);
         var now = clock.GetUtcNow();
 
         if (admin is null)
@@ -85,15 +87,29 @@ public sealed class AdminAccounts(KhaidaiDb db, TimeProvider clock)
         var (session, token) = AdminSession.Start(admin.Id, now);
         db.AdminSessions.Add(session);
         await db.SaveChangesAsync();
+        await transaction.CommitAsync();
 
         return new FinishSetupResult.SignedIn(token);
     }
 
-    private async Task<KhaidaiAdmin?> WaitingForSetup(string setupToken)
+    private async Task<KhaidaiAdmin?> FindWaitingForSetup(string setupToken)
     {
         var tokenHash = SessionToken.HashOf(setupToken);
         var admin = await db.KhaidaiAdmins.SingleOrDefaultAsync(a => a.SetupTokenHash == tokenHash);
 
-        return admin is not null && admin.IsWaitingForSetup(clock.GetUtcNow()) ? admin : null;
+        return WaitingForSetup(admin);
     }
+
+    private async Task<KhaidaiAdmin?> LockWaitingForSetup(string setupToken)
+    {
+        var tokenHash = SessionToken.HashOf(setupToken);
+        var rows = await db.KhaidaiAdmins
+            .FromSql($"""SELECT * FROM "KhaidaiAdmins" WHERE "SetupTokenHash" = {tokenHash} FOR UPDATE""")
+            .ToListAsync();
+
+        return WaitingForSetup(rows.SingleOrDefault());
+    }
+
+    private KhaidaiAdmin? WaitingForSetup(KhaidaiAdmin? admin) =>
+        admin is not null && admin.IsWaitingForSetup(clock.GetUtcNow()) ? admin : null;
 }

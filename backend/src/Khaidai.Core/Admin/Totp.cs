@@ -20,7 +20,20 @@ public static class Totp
 
     public static string NewSecret() => Base32.Encode(RandomNumberGenerator.GetBytes(SecretBytes));
 
-    /// <summary>The time step <paramref name="code"/> belongs to near <paramref name="now"/>, or null if none.</summary>
+    /// <summary>A base32 secret of at least 80 bits, as RFC 4226 asks; ours are 160.</summary>
+    public static bool IsWellFormedSecret(string base32Secret)
+    {
+        try
+        {
+            return Base32.Decode(base32Secret).Length >= 10;
+        }
+        catch (FormatException)
+        {
+            return false;
+        }
+    }
+
+    /// <summary>The time step <paramref name="code"/> belongs to, near <paramref name="now"/>; null if none.</summary>
     public static long? StepOf(string base32Secret, string code, DateTimeOffset now)
     {
         if (code is not { Length: Digits } || !code.All(char.IsAsciiDigit))

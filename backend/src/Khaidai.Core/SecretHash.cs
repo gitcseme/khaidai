@@ -2,7 +2,7 @@ using System.Security.Cryptography;
 
 namespace Khaidai.Core;
 
-/// <summary>A secret people type (a Staff PIN, a Khaidai Admin password), stored only as a salted PBKDF2 hash.</summary>
+/// <summary>A secret people type (a Staff PIN, a Khaidai Admin password), stored only as a salted hash.</summary>
 public static class SecretHash
 {
     private const int SaltBytes = 16;

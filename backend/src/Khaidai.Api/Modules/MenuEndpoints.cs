@@ -13,16 +13,15 @@ public static class MenuEndpoints
     {
         app.MapGet("/api/tables/{tableKey}/menu", async (string tableKey, KhaidaiDb db) =>
         {
-            var table = await db.Tables.SingleOrDefaultAsync(t => t.Key == tableKey);
-            if (table is null)
+            if (!await db.ScopeToRestaurantOfTable(tableKey))
             {
                 return Results.NotFound();
             }
 
+            var table = await db.Tables.SingleAsync(t => t.Key == tableKey);
             var restaurant = await db.Restaurants.SingleAsync(r => r.Id == table.RestaurantId);
 
             var items = await db.MenuItems
-                .Where(m => m.RestaurantId == restaurant.Id)
                 .OrderBy(m => m.Position)
                 .Select(m => new MenuItemDto(m.Id, m.NameEn, m.NameBn, m.PricePoisha))
                 .ToListAsync();

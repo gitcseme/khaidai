@@ -8,7 +8,7 @@ namespace Khaidai.Api.Modules;
 
 /// <summary>
 /// Khaidai Admin sessions, kept on the server like Staff sessions but separate from them: their own
-/// cookie, sent only to the back-office API, and their own policy. Staff can never pass as an Admin.
+/// cookie, sent only to the back-office API, and their own policy. Staff can never pass as a Khaidai Admin.
 /// </summary>
 public sealed class AdminAuthentication(
     IOptionsMonitor<AuthenticationSchemeOptions> options,
