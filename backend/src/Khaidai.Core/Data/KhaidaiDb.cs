@@ -205,7 +205,7 @@ public sealed class KhaidaiDb(DbContextOptions<KhaidaiDb> options) : DbContext(o
     /// <summary>A Menu text in two columns, such as NameEn and NameBn.</summary>
     private static void BilingualColumns<T>(
         EntityTypeBuilder<T> entity,
-        Expression<Func<T, Bilingual>> text,
+        Expression<Func<T, Bilingual?>> text,
         string prefix)
         where T : class =>
         entity.ComplexProperty(text, t =>

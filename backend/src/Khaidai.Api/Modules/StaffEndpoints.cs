@@ -43,7 +43,7 @@ public static class StaffEndpoints
         StaffSignIn signIn,
         TimeProvider clock) =>
         await signIn.SignIn(request.Phone ?? "", request.Pin ?? "")
-            .Answer(session => SignedIn(http, session, clock));
+            .Answer(session => StaffAuthentication.Cookie.SignedIn(http, session, clock));
 
     /// <summary>A new or cleared account is claimed by choosing its PIN, which also signs in.</summary>
     private static async Task<IResult> ChoosePin(
@@ -52,7 +52,7 @@ public static class StaffEndpoints
         StaffSignIn signIn,
         TimeProvider clock) =>
         await signIn.ChoosePin(request.Phone ?? "", request.Pin ?? "")
-            .Answer(session => SignedIn(http, session, clock));
+            .Answer(session => StaffAuthentication.Cookie.SignedIn(http, session, clock));
 
     /// <summary>Entering the PIN again before a sensitive action, on a device that stays signed in.</summary>
     private static async Task<IResult> StepUp(PinRequest request, ClaimsPrincipal user, StaffSignIn signIn) =>
@@ -65,13 +65,6 @@ public static class StaffEndpoints
         StaffAuthentication.Cookie.Delete(http);
 
         return Results.NoContent();
-    }
-
-    private static IResult SignedIn(HttpContext http, SessionStarted session, TimeProvider clock)
-    {
-        StaffAuthentication.Cookie.Set(http, session, clock);
-
-        return Results.Ok();
     }
 
     private static StaffMeDto Me(ClaimsPrincipal user)

@@ -21,11 +21,4 @@ public static class RestaurantIsolation
             USING ("RestaurantId" = khaidai_current_restaurant())
             WITH CHECK ("RestaurantId" = khaidai_current_restaurant());
             """);
-
-    /// <summary>Undoes <see cref="IsolateRestaurantRows"/>.</summary>
-    public static void DropRestaurantIsolation(this MigrationBuilder migration, string table) =>
-        migration.Sql($"""
-            DROP POLICY {PolicyName} ON "{table}";
-            ALTER TABLE "{table}" DISABLE ROW LEVEL SECURITY;
-            """);
 }

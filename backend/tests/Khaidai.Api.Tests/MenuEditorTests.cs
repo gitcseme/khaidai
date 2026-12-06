@@ -118,7 +118,7 @@ public sealed class MenuEditorTests(KhaidaiApp app)
             [added.StatusCode, changed.StatusCode]);
         Assert.Equal(
             "A price is a whole number of taka, from 0 to 1,000,000.",
-            (await added.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("detail").GetString());
+            await added.ProblemDetail());
         Assert.Equal([42_000L], (await editor.Menu()).Categories[0].Items.Select(i => i.PricePoisha));
     }
 

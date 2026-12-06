@@ -19,7 +19,7 @@ export function AdminSetup({ setupToken, onSignedIn }: { setupToken: string; onS
     <main className="sign-in">
       <h1>Set up Khaidai Admin</h1>
 
-      {/* A link that has been used or has run out is notFound, and the API says so in words for the new Admin. */}
+      {/* A link that has been used or has run out is notFound, and the API says so in words for the new Khaidai Admin. */}
       <Loaded state={state} loading="Loading…">
         {(setup) => <SetupForm setupToken={setupToken} setup={setup} onSignedIn={onSignedIn} />}
       </Loaded>

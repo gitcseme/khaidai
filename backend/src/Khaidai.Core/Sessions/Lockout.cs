@@ -3,10 +3,13 @@ namespace Khaidai.Core.Sessions;
 /// <summary>How many wrong tries in a row lock an account, and for how long.</summary>
 public sealed record LockoutRule(int WrongTriesPerLockout, TimeSpan LockoutTime);
 
+/// <summary>What one try did to an account's lockout.</summary>
 public abstract record LockoutCount
 {
+    /// <summary>The try was right; the wrong tries start again from none.</summary>
     public sealed record Right : LockoutCount;
 
+    /// <summary>The try was wrong, and counted; the account isn't locked yet.</summary>
     public sealed record Wrong : LockoutCount;
 
     /// <summary>This wrong try started a lockout, until <paramref name="Until"/>.</summary>

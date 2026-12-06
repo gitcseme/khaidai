@@ -24,9 +24,13 @@ public sealed record SessionCookie(string Name, string Path)
             Path = Path,
         });
 
-    /// <summary>Gives the device a session just started, for as long as the session lasts.</summary>
-    public void Set(HttpContext http, SessionStarted started, TimeProvider clock) =>
+    /// <summary>Answers a sign-in: the device gets the session just started, for as long as the session lasts.</summary>
+    public IResult SignedIn(HttpContext http, SessionStarted started, TimeProvider clock)
+    {
         Set(http, started.Token, started.ExpiresAt - clock.GetUtcNow());
+
+        return Results.Ok();
+    }
 
     public void Delete(HttpContext http) => http.Response.Cookies.Delete(Name, new CookieOptions { Path = Path });
 }

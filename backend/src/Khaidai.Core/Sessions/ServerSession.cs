@@ -30,6 +30,7 @@ public abstract class ServerSession : Entity
     }
 }
 
+/// <summary>Finding a server-side session by the token a device holds.</summary>
 public static class ServerSessions
 {
     /// <summary>The session behind this token, if it hasn't run out.</summary>

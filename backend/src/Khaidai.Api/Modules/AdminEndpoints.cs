@@ -53,7 +53,7 @@ public static class AdminEndpoints
         AdminSignIn signIn,
         TimeProvider clock) =>
         await signIn.SignIn(request.Email ?? "", request.Password ?? "", request.Code ?? "")
-            .Answer(session => SignedIn(http, session, clock));
+            .Answer(session => AdminAuthentication.Cookie.SignedIn(http, session, clock));
 
     private static async Task<IResult> SignOut(ClaimsPrincipal user, HttpContext http, AdminSessions sessions)
     {
@@ -79,7 +79,7 @@ public static class AdminEndpoints
         AdminAccounts accounts,
         TimeProvider clock) =>
         await accounts.FinishSetup(setupToken, request.Password ?? "", request.Code ?? "")
-            .Answer(session => SignedIn(http, session, clock));
+            .Answer(session => AdminAuthentication.Cookie.SignedIn(http, session, clock));
 
     /// <summary>Creates a Restaurant with its first Owner, who then has 24 hours to choose a PIN.</summary>
     private static async Task<IResult> CreateRestaurant(
@@ -96,12 +96,5 @@ public static class AdminEndpoints
         return await onboarding.Create(restaurant).Answer(created => Results.Created(
             $"/api/admin/restaurants/{created.Slug}",
             new RestaurantCreatedDto(created.Slug)));
-    }
-
-    private static IResult SignedIn(HttpContext http, SessionStarted session, TimeProvider clock)
-    {
-        AdminAuthentication.Cookie.Set(http, session, clock);
-
-        return Results.Ok();
     }
 }

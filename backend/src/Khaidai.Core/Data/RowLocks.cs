@@ -28,6 +28,15 @@ public static class RowLocks
             throw new InvalidOperationException("A row lock lasts as long as its transaction; begin one first.");
         }
 
+        Expression<Func<TValue>> given = () => value;
+        var matches = Expression.Lambda<Func<T, bool>>(Expression.Equal(column.Body, given.Body), column.Parameters);
+
+        // EF hands back a row it already tracks as it was, not as the lock found it; so lock before loading.
+        if (rows.Local.Any(matches.Compile()))
+        {
+            throw new InvalidOperationException("This row was loaded before it was locked; lock it first.");
+        }
+
         var entity = rows.EntityType;
         var table = StoreObjectIdentifier.Table(entity.GetTableName()!, entity.GetSchema());
         var columnName = entity.GetProperty(MemberOf(column)).GetColumnName(table)!;
@@ -38,9 +47,6 @@ public static class RowLocks
         // The names come from the EF model, never from a request; the value goes as a parameter.
         var sql = $"SELECT 1 FROM {tableName} WHERE {Quote(columnName)} = {{0}} FOR UPDATE";
         await db.Database.ExecuteSqlRawAsync(sql, value!);
-
-        Expression<Func<TValue>> given = () => value;
-        var matches = Expression.Lambda<Func<T, bool>>(Expression.Equal(column.Body, given.Body), column.Parameters);
 
         return await rows.SingleOrDefaultAsync(matches);
     }

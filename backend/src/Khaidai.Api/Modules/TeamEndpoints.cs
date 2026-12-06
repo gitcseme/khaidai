@@ -36,12 +36,12 @@ public static class TeamEndpoints
         });
         team.MapPost("", Add);
         team.MapPost("/{id:guid}/clear-pin", async (Guid id, ClaimsPrincipal user, StaffTeam staff) =>
-            await staff.ClearPin(user.HeldStaffRoles(), id).Answer(m => Ok(m, user)));
+            await staff.ClearPin(user.HeldStaffRoles(), id).Answer(m => AsSeenBy(m, user)));
         team.MapPut("/{id:guid}/roles", ChangeRoles);
         team.MapPost("/{id:guid}/deactivate", async (Guid id, ClaimsPrincipal user, StaffTeam staff) =>
-            await staff.Deactivate(user.HeldStaffRoles(), id).Answer(m => Ok(m, user)));
+            await staff.Deactivate(user.HeldStaffRoles(), id).Answer(m => AsSeenBy(m, user)));
         team.MapPost("/{id:guid}/reactivate", async (Guid id, ClaimsPrincipal user, StaffTeam staff) =>
-            await staff.Reactivate(user.HeldStaffRoles(), id).Answer(m => Ok(m, user)));
+            await staff.Reactivate(user.HeldStaffRoles(), id).Answer(m => AsSeenBy(m, user)));
     }
 
     private static async Task<IResult> Add(AddStaffRequest request, ClaimsPrincipal user, StaffTeam staff)
@@ -63,11 +63,11 @@ public static class TeamEndpoints
         ClaimsPrincipal user,
         StaffTeam staff) =>
         StaffRoleNames.Parse(request.Roles ?? []) is { } roles
-            ? await staff.ChangeRoles(user.HeldStaffRoles(), id, roles).Answer(m => Ok(m, user))
+            ? await staff.ChangeRoles(user.HeldStaffRoles(), id, roles).Answer(m => AsSeenBy(m, user))
             : UnknownRole();
 
     /// <summary>The changed Staff member, as the signed-in Staff member's Team screen shows them.</summary>
-    private static IResult Ok(TeamMember member, ClaimsPrincipal user) =>
+    private static IResult AsSeenBy(TeamMember member, ClaimsPrincipal user) =>
         Results.Ok(ToDto(member, user.HeldStaffRoles()));
 
     private static IResult UnknownRole() => Answers.Problem(Refusal.Invalid(StaffRoleNames.Unknown));
