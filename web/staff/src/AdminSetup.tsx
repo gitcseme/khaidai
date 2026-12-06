@@ -1,7 +1,8 @@
 import { useEffect, useState, type FormEvent } from "react";
 import QRCode from "qrcode";
 import { finishAdminSetup, getAdminSetup, type AdminSetup as Setup } from "@khaidai/api-client";
-import { CodeInput, Field, Problem, useSubmit } from "./Admin";
+import { CodeInput } from "./Admin";
+import { Field, Problem, useSubmit } from "./forms";
 
 const MINIMUM_PASSWORD_LENGTH = 12;
 

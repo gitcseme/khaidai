@@ -227,6 +227,9 @@ namespace Khaidai.Core.Data.Migrations
                     b.Property<DateTimeOffset?>("ClaimableUntil")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<DateTimeOffset?>("DeactivatedAt")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<DateTimeOffset?>("LockedUntil")
                         .HasColumnType("timestamp with time zone");
 

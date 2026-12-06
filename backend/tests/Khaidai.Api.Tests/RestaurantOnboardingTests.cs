@@ -12,7 +12,7 @@ public sealed class RestaurantOnboardingTests(KhaidaiApp app)
     {
         var admin = await app.SignedInAdmin();
         var slug = NewSlug();
-        var phone = NewPhone();
+        var phone = Phones.New();
 
         var created = await admin.CreateRestaurant(slug, "Karim", phone);
 
@@ -31,7 +31,7 @@ public sealed class RestaurantOnboardingTests(KhaidaiApp app)
     public async Task The_first_Owner_has_24_hours_to_claim_the_account()
     {
         var admin = await app.SignedInAdmin();
-        var phone = NewPhone();
+        var phone = Phones.New();
         (await admin.CreateRestaurant(NewSlug(), "Karim", phone)).EnsureSuccessStatusCode();
 
         app.Clock.Advance(TimeSpan.FromHours(24) + TimeSpan.FromSeconds(1));
@@ -51,7 +51,7 @@ public sealed class RestaurantOnboardingTests(KhaidaiApp app)
     {
         var admin = await app.SignedInAdmin();
 
-        var response = await admin.CreateRestaurant(slug, "Karim", NewPhone());
+        var response = await admin.CreateRestaurant(slug, "Karim", Phones.New());
 
         Assert.Equal(HttpStatusCode.UnprocessableEntity, response.StatusCode);
     }
@@ -61,9 +61,9 @@ public sealed class RestaurantOnboardingTests(KhaidaiApp app)
     {
         var admin = await app.SignedInAdmin();
         var slug = NewSlug();
-        (await admin.CreateRestaurant(slug, "Karim", NewPhone())).EnsureSuccessStatusCode();
+        (await admin.CreateRestaurant(slug, "Karim", Phones.New())).EnsureSuccessStatusCode();
 
-        var response = await admin.CreateRestaurant(slug, "Salma", NewPhone());
+        var response = await admin.CreateRestaurant(slug, "Salma", Phones.New());
 
         Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
     }
@@ -72,12 +72,12 @@ public sealed class RestaurantOnboardingTests(KhaidaiApp app)
     public async Task An_Owner_whose_phone_number_is_already_Staff_somewhere_creates_nothing()
     {
         var admin = await app.SignedInAdmin();
-        var phone = NewPhone();
+        var phone = Phones.New();
         (await admin.CreateRestaurant(NewSlug(), "Karim", phone)).EnsureSuccessStatusCode();
         var slug = NewSlug();
 
         var taken = await admin.CreateRestaurant(slug, "Karim", phone);
-        var retried = await admin.CreateRestaurant(slug, "Salma", NewPhone());
+        var retried = await admin.CreateRestaurant(slug, "Salma", Phones.New());
 
         Assert.Equal(HttpStatusCode.Conflict, taken.StatusCode);
         Assert.Equal(HttpStatusCode.Created, retried.StatusCode);
@@ -106,7 +106,7 @@ public sealed class RestaurantOnboardingTests(KhaidaiApp app)
     {
         var star = await app.Arrange.Restaurant();
         var owner = await app.SignedInStaff(star, StaffRole.Owner);
-        var request = new CreateRestaurantRequest("Moon", "মুন", NewSlug(), new NewOwnerRequest("Karim", NewPhone()));
+        var request = new CreateRestaurantRequest("Moon", "মুন", NewSlug(), new NewOwnerRequest("Karim", Phones.New()));
 
         var asOwner = await owner.Http.PostAsJsonAsync(AdminDevice.RestaurantsPath, request);
         var asNobody = await app.NewAdminDevice().Http.PostAsJsonAsync(AdminDevice.RestaurantsPath, request);
@@ -116,6 +116,4 @@ public sealed class RestaurantOnboardingTests(KhaidaiApp app)
     }
 
     private static string NewSlug() => $"star-kabab-{Guid.NewGuid().ToString("N")[..8]}";
-
-    private static string NewPhone() => $"018{Random.Shared.Next(0, 100_000_000):D8}";
 }

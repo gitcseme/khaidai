@@ -51,7 +51,8 @@ public static class WebApplicationExtensions
         var totpSecret = first["TotpSecret"];
         if (totpSecret is null || !Totp.IsWellFormedSecret(totpSecret))
         {
-            throw new InvalidOperationException("BootstrapAdmin:TotpSecret needs a base32 key of at least 16 characters.");
+            throw new InvalidOperationException(
+                "BootstrapAdmin:TotpSecret needs a base32 key of at least 16 characters.");
         }
 
         await signIn.AddFirstAdmin(email, password, totpSecret);
@@ -70,6 +71,7 @@ public static class WebApplicationExtensions
     {
         app.MapGuestDevice();
         app.MapStaff();
+        app.MapTeam();
         app.MapAdmin();
         app.MapMenu();
         app.MapOrdering();

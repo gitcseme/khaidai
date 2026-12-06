@@ -76,7 +76,7 @@ public sealed class StaffStepUpTests(KhaidaiApp app)
     private async Task<(SeededStaff Rina, StaffDevice Device)> RinaSignedIn()
     {
         var star = await app.Arrange.Restaurant();
-        var rina = await app.Arrange.Staff(star, "Rina", RightPin, StaffRole.Cashier);
+        var rina = await app.Staff(star, "Rina", RightPin, StaffRole.Cashier);
         var device = app.NewStaffDevice();
         (await device.SignIn(rina.Phone, RightPin)).EnsureSuccessStatusCode();
 

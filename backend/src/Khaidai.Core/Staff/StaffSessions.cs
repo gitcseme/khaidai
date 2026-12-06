@@ -37,7 +37,7 @@ public sealed class StaffSessions(KhaidaiDb db, TimeProvider clock)
                 from session in db.StaffSessions
                 join member in db.StaffMembers on session.StaffMemberId equals member.Id
                 join restaurant in db.Restaurants on member.RestaurantId equals restaurant.Id
-                where session.TokenHash == tokenHash && session.ExpiresAt > now
+                where session.TokenHash == tokenHash && session.ExpiresAt > now && member.DeactivatedAt == null
                 select new
                 {
                     Session = session,

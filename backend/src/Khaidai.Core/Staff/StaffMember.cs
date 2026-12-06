@@ -62,6 +62,14 @@ public sealed class StaffMember : Entity, IRestaurantOwned
     /// <summary>Locked until a Manager (or Owner) clears the PIN, after too many lockouts in a row.</summary>
     public bool LockedUntilPinCleared { get; set; }
 
+    /// <summary>
+    /// When a Manager or Owner deactivated (removed) them. The account and its history stay, and so does the
+    /// phone number; a deactivated Staff member can't sign in until someone reactivates them.
+    /// </summary>
+    public DateTimeOffset? DeactivatedAt { get; set; }
+
+    public bool IsActive => DeactivatedAt is null;
+
     /// <summary>A new account, waiting for its Staff member to choose a PIN.</summary>
     public static StaffMember Add(Guid restaurantId, string name, string phone, StaffRoles roles, DateTimeOffset now)
     {
@@ -79,7 +87,7 @@ public sealed class StaffMember : Entity, IRestaurantOwned
         return member;
     }
 
-    public bool CanChoosePin(DateTimeOffset now) => PinHash is null && now <= ClaimableUntil;
+    public bool CanChoosePin(DateTimeOffset now) => IsActive && PinHash is null && now <= ClaimableUntil;
 
     public void ChoosePin(string pin, DateTimeOffset now)
     {
@@ -130,6 +138,15 @@ public sealed class StaffMember : Entity, IRestaurantOwned
         }
 
         return new PinCheck.Wrong();
+    }
+
+    public void Deactivate(DateTimeOffset now) => DeactivatedAt ??= now;
+
+    /// <summary>Back on the team, with a PIN to choose afresh within the claim window.</summary>
+    public void Reactivate(DateTimeOffset now)
+    {
+        DeactivatedAt = null;
+        ClearPin(now);
     }
 
     /// <summary>Forgets the PIN and any lockout, so a new one is chosen within the claim window.</summary>

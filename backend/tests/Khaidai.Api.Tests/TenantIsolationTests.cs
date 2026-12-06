@@ -70,12 +70,33 @@ public sealed class TenantIsolationTests(KhaidaiApp app)
     }
 
     [Fact]
+    public async Task A_Manager_neither_sees_nor_changes_another_Restaurants_team()
+    {
+        var star = await app.Arrange.Restaurant();
+        var moon = await app.Arrange.Restaurant();
+        var starOwner = await app.SignedInStaff(star, StaffRole.Owner);
+        var moonOwner = await app.SignedInStaff(moon, StaffRole.Owner);
+        var phone = Phones.New();
+        var jamal = await moonOwner.AddedStaff("Jamal", phone, StaffRole.Waiter);
+
+        Assert.DoesNotContain(await starOwner.Team(), m => m.Id == jamal.Id);
+        Assert.Equal(HttpStatusCode.NotFound, (await starOwner.ClearPin(jamal.Id)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await starOwner.Deactivate(jamal.Id)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await starOwner.ChangeRoles(jamal.Id, StaffRole.Owner)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await starOwner.Reactivate(jamal.Id)).StatusCode);
+
+        var unchanged = await moonOwner.Member(jamal.Id);
+        Assert.Equal((true, "Waiting"), (unchanged.Active, unchanged.Pin));
+        Assert.Equal(["Waiter"], unchanged.Roles);
+    }
+
+    [Fact]
     public async Task A_new_Restaurants_Owner_sees_an_empty_Kitchen_while_others_are_busy()
     {
         var star = await app.Arrange.Restaurant(("Kacchi Biryani", 420));
         await app.NewGuestPhone()
             .SendRound(star.TableKey, Guid.NewGuid(), new LineRequest(star.Items["Kacchi Biryani"], 1));
-        var phone = $"019{Random.Shared.Next(0, 100_000_000):D8}";
+        var phone = Phones.New();
         var admin = await app.SignedInAdmin();
         (await admin.CreateRestaurant($"moon-{Guid.NewGuid().ToString("N")[..8]}", "Karim", phone))
             .EnsureSuccessStatusCode();

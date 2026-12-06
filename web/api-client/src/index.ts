@@ -136,6 +136,44 @@ export const signOut = () => post("/api/staff/sign-out");
 /** Who is signed in on this device, or null when nobody is. */
 export const getStaffMe = () => orNullWhen(401, () => request<StaffMe>("/api/staff/me"));
 
+// ---- The Team screen: Managers and Owners run their Restaurant's Staff ----
+
+export type PinState = "Chosen" | "Waiting" | "Expired";
+
+export type TeamMember = {
+  id: string;
+  name: string;
+  phone: string;
+  roles: StaffRole[];
+  active: boolean;
+  /** "Waiting": the PIN is to be chosen until claimableUntil; "Expired": it has to be cleared again. */
+  pin: PinState;
+  claimableUntil: string | null;
+  /** Locked out after wrong PINs until then. */
+  lockedUntil: string | null;
+  /** Locked out after 3 lockouts in a row, until someone clears the PIN. */
+  lockedUntilPinCleared: boolean;
+};
+
+const TEAM_PATH = "/api/staff/team";
+
+export const getTeam = () => request<TeamMember[]>(TEAM_PATH);
+
+/** Adds a Staff member, who then chooses a PIN within 24 hours. */
+export const addStaff = (name: string, phone: string, roles: StaffRole[]) =>
+  request<TeamMember>(TEAM_PATH, { method: "POST", body: JSON.stringify({ name, phone, roles }) });
+
+export const changeRoles = (id: string, roles: StaffRole[]) =>
+  request<TeamMember>(`${TEAM_PATH}/${id}/roles`, { method: "PUT", body: JSON.stringify({ roles }) });
+
+/** Forgets the PIN and any lockout, and signs them out; they choose a new PIN within 24 hours. */
+export const clearPin = (id: string) => request<TeamMember>(`${TEAM_PATH}/${id}/clear-pin`, { method: "POST" });
+
+/** Removes them from the team; their history stays, and they can be reactivated. */
+export const deactivate = (id: string) => request<TeamMember>(`${TEAM_PATH}/${id}/deactivate`, { method: "POST" });
+
+export const reactivate = (id: string) => request<TeamMember>(`${TEAM_PATH}/${id}/reactivate`, { method: "POST" });
+
 // ---- Back office: Khaidai Admin signs in with email, password and an authenticator code ----
 
 /** The Khaidai Admin signed in on this device. */
