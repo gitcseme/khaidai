@@ -12,11 +12,15 @@ import {
 } from "@khaidai/api-client";
 import { Field, Problem, useSubmit } from "./forms";
 import { MenuEditor } from "./MenuEditor";
+import { pathOf, type Route } from "./routes";
 
 const RETRY_MS = 3000;
 
-/** The back office at /admin, for Khaidai Admin only: signed in with email, password and an authenticator code. */
-export function AdminApp() {
+/**
+ * The back office at /admin, for Khaidai Admin only: signed in with email, password and an authenticator code. It
+ * opens on the back office itself or on one Restaurant's Menu.
+ */
+export function AdminApp({ route }: { route: Extract<Route, { name: "backOffice" | "adminMenu" }> }) {
   // undefined: still finding out; null: no Khaidai Admin signed in on this device.
   const [me, setMe] = useState<AdminMe | null | undefined>(undefined);
 
@@ -36,15 +40,12 @@ export function AdminApp() {
     return <AdminSignIn onSignedIn={load} />;
   }
 
-  // The back office's Menu editor for one Restaurant, at /admin/restaurants/<slug>/menu.
-  const menuOf = location.pathname.match(/^\/admin\/restaurants\/([^/]+)\/menu$/)?.[1];
-
   return (
     <>
       <header className="who">
         <span>Khaidai Admin · {me.email}</span>
         <nav>
-          <a href="/admin" aria-current={menuOf ? undefined : "page"}>
+          <a href={pathOf({ name: "backOffice" })} aria-current={route.name === "backOffice" ? "page" : undefined}>
             Back office
           </a>
         </nav>
@@ -53,8 +54,8 @@ export function AdminApp() {
         </button>
       </header>
 
-      {menuOf ? (
-        <AdminMenu slug={decodeURIComponent(menuOf)} onSignedOut={load} />
+      {route.name === "adminMenu" ? (
+        <AdminMenu slug={route.slug} onSignedOut={load} />
       ) : (
         <main className="back-office">
           <Restaurants />
@@ -149,7 +150,7 @@ function Restaurants() {
               <span>
                 {r.name.en} <span lang="bn">{r.name.bn}</span>
               </span>
-              <a href={`/admin/restaurants/${encodeURIComponent(r.slug)}/menu`}>Edit Menu</a>
+              <a href={pathOf({ name: "adminMenu", slug: r.slug })}>Edit Menu</a>
             </li>
           ))}
         </ul>
@@ -238,7 +239,7 @@ function AddAdmin() {
   const submit = (e: FormEvent) =>
     run(e, async () => {
       const { setupToken } = await addAdmin(email);
-      setLink(`${location.origin}/admin/setup/${setupToken}`);
+      setLink(location.origin + pathOf({ name: "adminSetup", setupToken }));
       setEmail("");
     });
 
