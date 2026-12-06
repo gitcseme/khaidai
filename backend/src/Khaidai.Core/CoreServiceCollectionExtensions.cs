@@ -1,6 +1,8 @@
+using Khaidai.Core.Admin;
 using Khaidai.Core.Data;
 using Khaidai.Core.Ordering;
 using Khaidai.Core.Staff;
+using Khaidai.Core.Tenancy;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -34,6 +36,10 @@ public static class CoreServiceCollectionExtensions
         services.AddScoped<KitchenQueue>();
         services.AddScoped<StaffSignIn>();
         services.AddScoped<StaffSessions>();
+        services.AddScoped<AdminSignIn>();
+        services.AddScoped<AdminSessions>();
+        services.AddScoped<AdminAccounts>();
+        services.AddScoped<RestaurantOnboarding>();
 
         return services;
     }

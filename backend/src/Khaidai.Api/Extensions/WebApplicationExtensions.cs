@@ -1,4 +1,5 @@
 using Khaidai.Api.Modules;
+using Khaidai.Core.Admin;
 using Khaidai.Core.Data;
 using Microsoft.EntityFrameworkCore;
 
@@ -16,11 +17,30 @@ public static class WebApplicationExtensions
         var db = scope.ServiceProvider.GetRequiredService<KhaidaiDb>();
 
         await db.Database.MigrateAsync();
+        await AddFirstAdmin(app, scope.ServiceProvider.GetRequiredService<AdminSignIn>());
 
         if (app.Environment.IsDevelopment())
         {
             await DevSeed.Run(db, scope.ServiceProvider.GetRequiredService<TimeProvider>());
         }
+    }
+
+    /// <summary>
+    /// The first Khaidai Admin comes from configuration (<c>BootstrapAdmin:Email</c>, <c>:Password</c> and
+    /// <c>:TotpSecret</c>, in base32), and only while there is no Admin yet. Later Admins are added by an Admin.
+    /// </summary>
+    private static async Task AddFirstAdmin(WebApplication app, AdminSignIn signIn)
+    {
+        var first = app.Configuration.GetSection("BootstrapAdmin");
+        if (first["Email"] is not { Length: > 0 } email)
+        {
+            return;
+        }
+
+        await signIn.AddFirstAdmin(
+            email,
+            first["Password"] ?? throw new InvalidOperationException("BootstrapAdmin:Password is not configured."),
+            first["TotpSecret"] ?? throw new InvalidOperationException("BootstrapAdmin:TotpSecret is not configured."));
     }
 
     public static WebApplication UseKhaidaiMiddleware(this WebApplication app)
@@ -36,6 +56,7 @@ public static class WebApplicationExtensions
     {
         app.MapGuestDevice();
         app.MapStaff();
+        app.MapAdmin();
         app.MapMenu();
         app.MapOrdering();
         app.MapHub<LiveHub>(LiveHubPath);

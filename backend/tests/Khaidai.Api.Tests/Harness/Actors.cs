@@ -65,16 +65,21 @@ public sealed class GuestPhone(HttpClient http)
         Http.PostAsJsonAsync($"/api/tables/{tableKey}/rounds", new RoundRequest(roundId, lines));
 }
 
-/// <summary>
-/// A device in the Restaurant (tablet, phone or PC) running the Staff app. It keeps its cookies,
-/// so a Staff member who signs in on it stays signed in.
-/// </summary>
-public sealed class StaffDevice(KhaidaiApp app)
+/// <summary>A browser on some device: it keeps its cookies, so whoever signs in on it stays signed in.</summary>
+public abstract class Device(KhaidaiApp app)
 {
     private readonly CookieContainer _cookies = new();
 
     public HttpClient Http => field ??= new HttpClient(Handler()) { BaseAddress = app.Server.BaseAddress };
 
+    /// <summary>A handler that sends and keeps this device's cookies, for HTTP and the live hub alike.</summary>
+    internal HttpMessageHandler Handler() =>
+        new CookieContainerHandler(_cookies) { InnerHandler = app.Server.CreateHandler() };
+}
+
+/// <summary>A device in the Restaurant (tablet, phone or PC) running the Staff app.</summary>
+public sealed class StaffDevice(KhaidaiApp app) : Device(app)
+{
     public Task<HttpResponseMessage> SignIn(string phone, string pin) =>
         Http.PostAsJsonAsync("/api/staff/sign-in", new PhonePinRequest(phone, pin));
 
@@ -102,10 +107,6 @@ public sealed class StaffDevice(KhaidaiApp app)
 
         return (await response.Content.ReadFromJsonAsync<StaffMeDto>())!;
     }
-
-    /// <summary>A handler that sends and keeps this device's cookies, for HTTP and the live hub alike.</summary>
-    internal HttpMessageHandler Handler() =>
-        new CookieContainerHandler(_cookies) { InnerHandler = app.Server.CreateHandler() };
 }
 
 public sealed class KitchenScreen : IAsyncDisposable

@@ -12,4 +12,7 @@ public static class PhoneNumber
 
         return digits.StartsWith(CountryCode) ? "0" + digits[CountryCode.Length..] : digits;
     }
+
+    /// <summary>A Bangladeshi mobile number, which Staff sign in with: 11 digits starting 01.</summary>
+    public static bool IsMobile(string typed) => Normalize(typed) is { Length: 11 } n && n.StartsWith("01");
 }

@@ -1,3 +1,4 @@
+using Khaidai.Core.Admin;
 using Khaidai.Core.Menu;
 using Khaidai.Core.Ordering;
 using Khaidai.Core.Staff;
@@ -25,6 +26,10 @@ public sealed class KhaidaiDb(DbContextOptions<KhaidaiDb> options) : DbContext(o
     public DbSet<StaffMember> StaffMembers => Set<StaffMember>();
 
     public DbSet<StaffSession> StaffSessions => Set<StaffSession>();
+
+    public DbSet<KhaidaiAdmin> KhaidaiAdmins => Set<KhaidaiAdmin>();
+
+    public DbSet<AdminSession> AdminSessions => Set<AdminSession>();
 
     protected override void OnModelCreating(ModelBuilder model)
     {
@@ -80,6 +85,17 @@ public sealed class KhaidaiDb(DbContextOptions<KhaidaiDb> options) : DbContext(o
         model.Entity<StaffSession>(e =>
         {
             e.HasOne<StaffMember>().WithMany().HasForeignKey(s => s.StaffMemberId);
+            e.HasIndex(s => s.TokenHash).IsUnique();
+        });
+
+        model.Entity<KhaidaiAdmin>(e =>
+        {
+            e.HasIndex(a => a.Email).IsUnique();
+        });
+
+        model.Entity<AdminSession>(e =>
+        {
+            e.HasOne<KhaidaiAdmin>().WithMany().HasForeignKey(s => s.KhaidaiAdminId);
             e.HasIndex(s => s.TokenHash).IsUnique();
         });
     }
