@@ -23,6 +23,8 @@ public static class DevSeed
         var restaurant = await db.Restaurants.SingleOrDefaultAsync(r => r.Slug == RestaurantSlug)
             ?? await AddRestaurant(db);
 
+        await db.ScopeTo(restaurant.Id);
+
         if (!await db.StaffMembers.AnyAsync(s => s.Phone == KitchenPhone))
         {
             var now = clock.GetUtcNow();
@@ -63,6 +65,7 @@ public static class DevSeed
         };
 
         db.AddRange(restaurant, table, kacchi);
+        await db.ScopeTo(restaurant.Id);
         await db.SaveChangesAsync();
 
         return restaurant;

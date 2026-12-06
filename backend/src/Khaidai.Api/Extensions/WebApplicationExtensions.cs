@@ -1,6 +1,7 @@
 using Khaidai.Api.Modules;
+using Khaidai.Core;
+using Khaidai.Core.Admin;
 using Khaidai.Core.Data;
-using Microsoft.EntityFrameworkCore;
 
 namespace Khaidai.Api.Extensions;
 
@@ -9,18 +10,51 @@ public static class WebApplicationExtensions
 {
     public const string LiveHubPath = "/hubs/live";
 
-    /// <summary>Applies pending migrations and, in Development, seeds the demo Restaurant.</summary>
+    /// <summary>
+    /// Applies pending migrations, adds the first Khaidai Admin and, in Development, seeds the demo Restaurant.
+    /// </summary>
     public static async Task PrepareDatabaseAsync(this WebApplication app)
     {
+        await CoreServiceCollectionExtensions.MigrateKhaidaiDatabase(app.Configuration);
+
         await using var scope = app.Services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<KhaidaiDb>();
 
-        await db.Database.MigrateAsync();
+        await AddFirstAdmin(app, scope.ServiceProvider.GetRequiredService<AdminSignIn>());
 
         if (app.Environment.IsDevelopment())
         {
             await DevSeed.Run(db, scope.ServiceProvider.GetRequiredService<TimeProvider>());
         }
+    }
+
+    /// <summary>
+    /// The first Khaidai Admin comes from configuration (<c>BootstrapAdmin:Email</c>, <c>:Password</c> and
+    /// <c>:TotpSecret</c>, in base32), and only while there is no Khaidai Admin yet. Later Khaidai Admins are
+    /// added by a Khaidai Admin.
+    /// </summary>
+    private static async Task AddFirstAdmin(WebApplication app, AdminSignIn signIn)
+    {
+        var first = app.Configuration.GetSection("BootstrapAdmin");
+        if (first["Email"] is not { Length: > 0 } email)
+        {
+            return;
+        }
+
+        var password = first["Password"];
+        if (password is not { Length: >= KhaidaiAdmin.MinimumPasswordLength })
+        {
+            throw new InvalidOperationException(
+                $"BootstrapAdmin:Password needs at least {KhaidaiAdmin.MinimumPasswordLength} characters.");
+        }
+
+        var totpSecret = first["TotpSecret"];
+        if (totpSecret is null || !Totp.IsWellFormedSecret(totpSecret))
+        {
+            throw new InvalidOperationException("BootstrapAdmin:TotpSecret needs a base32 key of at least 16 characters.");
+        }
+
+        await signIn.AddFirstAdmin(email, password, totpSecret);
     }
 
     public static WebApplication UseKhaidaiMiddleware(this WebApplication app)
@@ -36,6 +70,7 @@ public static class WebApplicationExtensions
     {
         app.MapGuestDevice();
         app.MapStaff();
+        app.MapAdmin();
         app.MapMenu();
         app.MapOrdering();
         app.MapHub<LiveHub>(LiveHubPath);

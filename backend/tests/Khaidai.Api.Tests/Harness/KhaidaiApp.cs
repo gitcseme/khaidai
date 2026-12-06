@@ -1,3 +1,4 @@
+using System.Net.Http.Json;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.DependencyInjection;
@@ -18,7 +19,17 @@ public sealed class KhaidaiApp : WebApplicationFactory<Program>, IAsyncLifetime
     /// <summary>The PIN the harness's Staff members choose, unless a test picks its own.</summary>
     public const string StaffPin = "2580";
 
+    /// <summary>The first Khaidai Admin, set up from configuration when there is no Khaidai Admin yet.</summary>
+    public const string AdminEmail = "admin@khaidai.test";
+
+    public const string AdminPassword = "correct horse battery staple";
+
+    private const string AdminTotpSecret = "JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP";
+
     public FakeTimeProvider Clock { get; } = new(new DateTimeOffset(2026, 12, 5, 12, 0, 0, TimeSpan.Zero));
+
+    /// <summary>The first Khaidai Admin's authenticator app.</summary>
+    public Authenticator AdminAuthenticator => new(this, AdminTotpSecret);
 
     public Arrange Arrange => new(Services);
 
@@ -53,6 +64,41 @@ public sealed class KhaidaiApp : WebApplicationFactory<Program>, IAsyncLifetime
         return device;
     }
 
+    public AdminDevice NewAdminDevice() => new(this);
+
+    /// <summary>
+    /// A device with the first Khaidai Admin signed in. The clock moves on half a minute first, because a code
+    /// from the authenticator app can be used only once.
+    /// </summary>
+    public async Task<AdminDevice> SignedInAdmin()
+    {
+        Clock.Advance(TimeSpan.FromSeconds(30));
+        var device = NewAdminDevice();
+
+        (await device.SignIn(AdminEmail, AdminPassword, AdminAuthenticator.Code())).EnsureSuccessStatusCode();
+
+        return device;
+    }
+
+    /// <summary>
+    /// A new Khaidai Admin, added by the first one, who has set up their password and authenticator. Tests that
+    /// guess wrong use one of these, so the first Khaidai Admin is never locked out.
+    /// </summary>
+    public async Task<SeededAdmin> NewAdmin(string password = "a long enough password")
+    {
+        var email = $"admin-{Guid.NewGuid():N}@khaidai.test";
+        var setupToken = await (await SignedInAdmin()).AddedAdminSetupToken(email);
+        var device = NewAdminDevice();
+
+        var setup = (await (await device.OpenSetup(setupToken)).Content.ReadFromJsonAsync<AdminSetupDto>())!;
+        var authenticator = Authenticator.Scan(this, setup.TotpUri);
+        (await device.FinishSetup(setupToken, password, authenticator.Code())).EnsureSuccessStatusCode();
+
+        Clock.Advance(TimeSpan.FromSeconds(30)); // the code just used can't sign in again
+
+        return new SeededAdmin(email, password, authenticator);
+    }
+
     /// <summary>The Kitchen screen on a device: HTTP for state, SignalR for hints.</summary>
     public Task<KitchenScreen> OpenKitchenScreen(StaffDevice device) => KitchenScreen.Open(this, device);
 
@@ -64,6 +110,9 @@ public sealed class KhaidaiApp : WebApplicationFactory<Program>, IAsyncLifetime
     {
         builder.UseEnvironment("Testing");
         builder.UseSetting("ConnectionStrings:Khaidai", _postgres.GetConnectionString());
+        builder.UseSetting("BootstrapAdmin:Email", AdminEmail);
+        builder.UseSetting("BootstrapAdmin:Password", AdminPassword);
+        builder.UseSetting("BootstrapAdmin:TotpSecret", AdminTotpSecret);
 
         builder.ConfigureServices(services =>
         {

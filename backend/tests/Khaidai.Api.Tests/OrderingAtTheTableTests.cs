@@ -106,7 +106,7 @@ public sealed class OrderingAtTheTableTests(KhaidaiApp app)
         var phone = app.NewGuestPhone();
         await phone.SendRound(star.TableKey, Guid.NewGuid(), new LineRequest(star.Items["Kacchi Biryani"], 1));
 
-        await app.Arrange.MenuPrice(star.Items["Kacchi Biryani"], 450);
+        await app.Arrange.MenuPrice(star, "Kacchi Biryani", 450);
 
         await using var kitchen = await app.OpenKitchenScreen(star);
         var line = Assert.Single(Assert.Single(await kitchen.Rounds()).Lines);

@@ -24,8 +24,14 @@ public sealed class StaffSessions(KhaidaiDb db, TimeProvider clock)
 
     public async Task<ResumedSession?> Resume(string token)
     {
-        var tokenHash = StaffSession.HashOf(token);
+        var tokenHash = SessionToken.HashOf(token);
         var now = clock.GetUtcNow();
+
+        // The rest of the request works for the signed-in Staff member's Restaurant.
+        if (!await db.ScopeToRestaurantOfStaffSession(tokenHash))
+        {
+            return null;
+        }
 
         var found = await (
                 from session in db.StaffSessions

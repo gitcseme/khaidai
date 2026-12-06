@@ -1,0 +1,89 @@
+using System.Net;
+using System.Net.Http.Json;
+using Khaidai.Api.Tests.Harness;
+
+namespace Khaidai.Api.Tests;
+
+/// <summary>
+/// No Restaurant ever sees or changes another's data, through any endpoint. (ADR 0002: EF Core filters
+/// scope every query, and Postgres row-level security backs them up.)
+/// </summary>
+[Collection(nameof(KhaidaiCollection))]
+public sealed class TenantIsolationTests(KhaidaiApp app)
+{
+    [Fact]
+    public async Task Each_Restaurants_Kitchen_sees_only_its_own_Rounds()
+    {
+        var star = await app.Arrange.Restaurant(("Kacchi Biryani", 420));
+        var moon = await app.Arrange.Restaurant(("Dal", 90));
+        var starRound = Guid.NewGuid();
+        var moonRound = Guid.NewGuid();
+        await app.NewGuestPhone().SendRound(star.TableKey, starRound, new LineRequest(star.Items["Kacchi Biryani"], 1));
+        await app.NewGuestPhone().SendRound(moon.TableKey, moonRound, new LineRequest(moon.Items["Dal"], 3));
+
+        await using var starKitchen = await app.OpenKitchenScreen(star);
+        await using var moonKitchen = await app.OpenKitchenScreen(moon);
+
+        Assert.Equal([starRound], (await starKitchen.Rounds()).Select(r => r.Id));
+        Assert.Equal([moonRound], (await moonKitchen.Rounds()).Select(r => r.Id));
+    }
+
+    [Fact]
+    public async Task A_Round_id_already_used_at_another_Restaurant_is_refused_and_changes_nothing_there()
+    {
+        var star = await app.Arrange.Restaurant(("Kacchi Biryani", 420));
+        var moon = await app.Arrange.Restaurant(("Dal", 90));
+        var roundId = Guid.NewGuid();
+        await app.NewGuestPhone().SendRound(star.TableKey, roundId, new LineRequest(star.Items["Kacchi Biryani"], 1));
+
+        var reused = await app.NewGuestPhone().SendRound(moon.TableKey, roundId, new LineRequest(moon.Items["Dal"], 3));
+
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, reused.StatusCode);
+        await using var starKitchen = await app.OpenKitchenScreen(star);
+        await using var moonKitchen = await app.OpenKitchenScreen(moon);
+        var round = Assert.Single(await starKitchen.Rounds());
+        Assert.Equal([("Kacchi Biryani", 1)], round.Lines.Select(l => (l.Name, l.Quantity)));
+        Assert.Empty(await moonKitchen.Rounds());
+    }
+
+    [Fact]
+    public async Task A_Guest_at_one_Restaurants_Table_sees_only_that_Restaurants_Menu()
+    {
+        var star = await app.Arrange.Restaurant(("Kacchi Biryani", 420));
+        await app.Arrange.Restaurant(("Dal", 90));
+
+        var menu = await app.NewGuestPhone().Menu(star.TableKey);
+
+        Assert.Equal(["Kacchi Biryani"], menu.Items.Select(i => i.NameEn));
+    }
+
+    [Fact]
+    public async Task Staff_are_signed_in_to_their_own_Restaurant_only()
+    {
+        var star = await app.Arrange.Restaurant();
+        var moon = await app.Arrange.Restaurant();
+        var starOwner = await app.SignedInStaff(star, StaffRole.Owner);
+        var moonOwner = await app.SignedInStaff(moon, StaffRole.Owner);
+
+        Assert.Equal(star.Slug, (await starOwner.Me()).RestaurantSlug);
+        Assert.Equal(moon.Slug, (await moonOwner.Me()).RestaurantSlug);
+    }
+
+    [Fact]
+    public async Task A_new_Restaurants_Owner_sees_an_empty_Kitchen_while_others_are_busy()
+    {
+        var star = await app.Arrange.Restaurant(("Kacchi Biryani", 420));
+        await app.NewGuestPhone()
+            .SendRound(star.TableKey, Guid.NewGuid(), new LineRequest(star.Items["Kacchi Biryani"], 1));
+        var phone = $"019{Random.Shared.Next(0, 100_000_000):D8}";
+        var admin = await app.SignedInAdmin();
+        (await admin.CreateRestaurant($"moon-{Guid.NewGuid().ToString("N")[..8]}", "Karim", phone))
+            .EnsureSuccessStatusCode();
+        var karim = app.NewStaffDevice();
+        (await karim.ChoosePin(phone, "4821")).EnsureSuccessStatusCode();
+
+        var rounds = await karim.Http.GetFromJsonAsync<List<KitchenRoundDto>>(StaffDevice.KitchenRoundsPath);
+
+        Assert.Empty(rounds!);
+    }
+}

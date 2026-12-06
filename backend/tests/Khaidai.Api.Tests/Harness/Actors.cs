@@ -65,16 +65,21 @@ public sealed class GuestPhone(HttpClient http)
         Http.PostAsJsonAsync($"/api/tables/{tableKey}/rounds", new RoundRequest(roundId, lines));
 }
 
-/// <summary>
-/// A device in the Restaurant (tablet, phone or PC) running the Staff app. It keeps its cookies,
-/// so a Staff member who signs in on it stays signed in.
-/// </summary>
-public sealed class StaffDevice(KhaidaiApp app)
+/// <summary>A browser on some device: it keeps its cookies, so whoever signs in on it stays signed in.</summary>
+public abstract class Device(KhaidaiApp app)
 {
     private readonly CookieContainer _cookies = new();
 
     public HttpClient Http => field ??= new HttpClient(Handler()) { BaseAddress = app.Server.BaseAddress };
 
+    /// <summary>A handler that sends and keeps this device's cookies, for HTTP and the live hub alike.</summary>
+    internal HttpMessageHandler Handler() =>
+        new CookieContainerHandler(_cookies) { InnerHandler = app.Server.CreateHandler() };
+}
+
+/// <summary>A device in the Restaurant (tablet, phone or PC) running the Staff app.</summary>
+public sealed class StaffDevice(KhaidaiApp app) : Device(app)
+{
     public Task<HttpResponseMessage> SignIn(string phone, string pin) =>
         Http.PostAsJsonAsync("/api/staff/sign-in", new PhonePinRequest(phone, pin));
 
@@ -102,10 +107,6 @@ public sealed class StaffDevice(KhaidaiApp app)
 
         return (await response.Content.ReadFromJsonAsync<StaffMeDto>())!;
     }
-
-    /// <summary>A handler that sends and keeps this device's cookies, for HTTP and the live hub alike.</summary>
-    internal HttpMessageHandler Handler() =>
-        new CookieContainerHandler(_cookies) { InnerHandler = app.Server.CreateHandler() };
 }
 
 public sealed class KitchenScreen : IAsyncDisposable
@@ -221,18 +222,19 @@ public sealed class Arrange(IServiceProvider services)
 
         db.AddRange(restaurant, table);
         db.AddRange(menu);
+        await db.ScopeTo(restaurant.Id);
         await db.SaveChangesAsync();
 
         return new SeededRestaurant(restaurant.Slug, table.Key, menu.ToDictionary(m => m.NameEn, m => m.Id));
     }
 
-    public async Task MenuPrice(Guid menuItemId, long priceTaka)
+    public async Task MenuPrice(SeededRestaurant restaurant, string item, long priceTaka)
     {
         await using var scope = services.CreateAsyncScope();
-        var db = scope.ServiceProvider.GetRequiredService<KhaidaiDb>();
+        var db = await ScopedTo(scope, restaurant);
 
         await db.MenuItems
-            .Where(m => m.Id == menuItemId)
+            .Where(m => m.Id == restaurant.Items[item])
             .ExecuteUpdateAsync(s => s.SetProperty(m => m.PricePoisha, priceTaka * 100));
     }
 
@@ -251,6 +253,7 @@ public sealed class Arrange(IServiceProvider services)
         var db = scope.ServiceProvider.GetRequiredService<KhaidaiDb>();
         var now = scope.ServiceProvider.GetRequiredService<TimeProvider>().GetUtcNow();
 
+        await db.ScopeToRestaurantOfStaff(staff.Phone);
         var member = await db.StaffMembers.SingleAsync(s => s.Phone == staff.Phone);
         member.ClearPin(now);
         await db.SaveChangesAsync();
@@ -259,11 +262,11 @@ public sealed class Arrange(IServiceProvider services)
     private async Task<SeededStaff> AddStaff(SeededRestaurant restaurant, string name, string? pin, StaffRole[] roles)
     {
         await using var scope = services.CreateAsyncScope();
-        var db = scope.ServiceProvider.GetRequiredService<KhaidaiDb>();
+        var db = await ScopedTo(scope, restaurant);
         var now = scope.ServiceProvider.GetRequiredService<TimeProvider>().GetUtcNow();
 
         var member = StaffMember.Add(
-            await db.Restaurants.Where(r => r.Slug == restaurant.Slug).Select(r => r.Id).SingleAsync(),
+            db.RestaurantId!.Value,
             name,
             NewPhone(),
             roles.Aggregate(StaffRoles.None, (all, role) => all | Enum.Parse<StaffRoles>(role.ToString())),
@@ -281,6 +284,15 @@ public sealed class Arrange(IServiceProvider services)
     }
 
     private static string NewPhone() => $"017{Random.Shared.Next(0, 100_000_000):D8}";
+
+    /// <summary>The app's database, working for <paramref name="restaurant"/> as a request of its own would.</summary>
+    private static async Task<KhaidaiDb> ScopedTo(AsyncServiceScope scope, SeededRestaurant restaurant)
+    {
+        var db = scope.ServiceProvider.GetRequiredService<KhaidaiDb>();
+        await db.ScopeTo(await db.Restaurants.Where(r => r.Slug == restaurant.Slug).Select(r => r.Id).SingleAsync());
+
+        return db;
+    }
 }
 
 public sealed record SeededStaff(string Phone);

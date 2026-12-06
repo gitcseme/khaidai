@@ -134,11 +134,54 @@ export const stepUp = (pin: string) => post("/api/staff/step-up", { pin });
 export const signOut = () => post("/api/staff/sign-out");
 
 /** Who is signed in on this device, or null when nobody is. */
-export async function getStaffMe(): Promise<StaffMe | null> {
+export const getStaffMe = () => orNullWhen(401, () => request<StaffMe>("/api/staff/me"));
+
+// ---- Back office: Khaidai Admin signs in with email, password and an authenticator code ----
+
+/** The Khaidai Admin signed in on this device. */
+export type AdminMe = { email: string };
+
+/** What a setup link shows a new Khaidai Admin: whose account it is, and the authenticator QR code's contents. */
+export type AdminSetup = { email: string; totpUri: string };
+
+export type NewRestaurant = {
+  nameEn: string;
+  nameBn: string;
+  slug: string;
+  owner: { name: string; phone: string };
+};
+
+export const adminSignIn = (email: string, password: string, code: string) =>
+  post("/api/admin/sign-in", { email, password, code });
+
+export const adminSignOut = () => post("/api/admin/sign-out");
+
+/** Who is signed in to the back office on this device, or null when nobody is. */
+export const getAdminMe = () => orNullWhen(401, () => request<AdminMe>("/api/admin/me"));
+
+/** Adds a Khaidai Admin; the setup link carries the returned token and is for the new Khaidai Admin only. */
+export const addAdmin = (email: string) =>
+  request<{ setupToken: string }>("/api/admin/admins", { method: "POST", body: JSON.stringify({ email }) });
+
+/** The setup link's account, or null when the link has been used or has run out. */
+export const getAdminSetup = (setupToken: string) =>
+  orNullWhen(404, () => request<AdminSetup>(adminSetupPath(setupToken)));
+
+/** Chooses the new Khaidai Admin's password and proves the authenticator is set up; this also signs in. */
+export const finishAdminSetup = (setupToken: string, password: string, code: string) =>
+  post(adminSetupPath(setupToken), { password, code });
+
+/** Creates a Restaurant with its first Owner, who then has 24 hours to choose a PIN. */
+export const createRestaurant = (restaurant: NewRestaurant) =>
+  request<{ slug: string }>("/api/admin/restaurants", { method: "POST", body: JSON.stringify(restaurant) });
+
+const adminSetupPath = (setupToken: string) => `/api/admin/setup/${encodeURIComponent(setupToken)}`;
+
+async function orNullWhen<T>(status: number, call: () => Promise<T>): Promise<T | null> {
   try {
-    return await request<StaffMe>("/api/staff/me");
+    return await call();
   } catch (e) {
-    if (e instanceof ApiError && e.status === 401) {
+    if (e instanceof ApiError && e.status === status) {
       return null;
     }
     throw e;

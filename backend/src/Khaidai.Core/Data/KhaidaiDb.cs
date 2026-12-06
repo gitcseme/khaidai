@@ -1,3 +1,6 @@
+using System.Data;
+using System.Linq.Expressions;
+using Khaidai.Core.Admin;
 using Khaidai.Core.Menu;
 using Khaidai.Core.Ordering;
 using Khaidai.Core.Staff;
@@ -7,11 +10,16 @@ using Microsoft.EntityFrameworkCore;
 namespace Khaidai.Core.Data;
 
 /// <remarks>
-/// Tenant isolation (ADR 0002): queries are scoped by RestaurantId by hand for now. EF Core global
-/// query filters and Postgres row-level security arrive with ticket #3, before any tenant-facing endpoint grows.
+/// Tenant isolation (ADR 0002): a unit of work sees and writes the rows of one Restaurant only, the one
+/// it is scoped to (<see cref="ScopeTo"/>); scoped to none, it sees no Restaurant's rows at all. An EF Core
+/// filter on every <see cref="IRestaurantOwned"/> entity scopes each query, and Postgres row-level security
+/// (see <see cref="RestaurantScopeInterceptor"/>) blocks whatever a query might still reach.
 /// </remarks>
 public sealed class KhaidaiDb(DbContextOptions<KhaidaiDb> options) : DbContext(options)
 {
+    /// <summary>The Restaurant this unit of work is for; null until it is scoped to one.</summary>
+    public Guid? RestaurantId { get; private set; }
+
     public DbSet<Restaurant> Restaurants => Set<Restaurant>();
 
     public DbSet<Table> Tables => Set<Table>();
@@ -26,6 +34,49 @@ public sealed class KhaidaiDb(DbContextOptions<KhaidaiDb> options) : DbContext(o
 
     public DbSet<StaffSession> StaffSessions => Set<StaffSession>();
 
+    public DbSet<KhaidaiAdmin> KhaidaiAdmins => Set<KhaidaiAdmin>();
+
+    public DbSet<AdminSession> AdminSessions => Set<AdminSession>();
+
+    /// <summary>Works for <paramref name="restaurantId"/> from now on, in EF queries and the database alike.</summary>
+    public async Task ScopeTo(Guid restaurantId)
+    {
+        RestaurantId = restaurantId;
+
+        if (Database.GetDbConnection().State == ConnectionState.Open)
+        {
+            await RestaurantScopeInterceptor.SwitchRestaurant(Database.GetDbConnection(), restaurantId);
+        }
+    }
+
+    /// <summary>Scopes to the Restaurant of the Table with this key; false if there is no such Table.</summary>
+    public Task<bool> ScopeToRestaurantOfTable(string tableKey) =>
+        ScopeToRestaurantFrom($"SELECT khaidai_restaurant_of_table({tableKey}) AS \"Value\"");
+
+    /// <summary>Scopes to the Restaurant of the Staff member with this phone number; false if there is none.</summary>
+    public Task<bool> ScopeToRestaurantOfStaff(string normalizedPhone) =>
+        ScopeToRestaurantFrom($"SELECT khaidai_restaurant_of_staff({normalizedPhone}) AS \"Value\"");
+
+    /// <summary>Scopes to the Restaurant of the Staff session with this token hash; false if there is none.</summary>
+    public Task<bool> ScopeToRestaurantOfStaffSession(string tokenHash) =>
+        ScopeToRestaurantFrom($"SELECT khaidai_restaurant_of_staff_session({tokenHash}) AS \"Value\"");
+
+    /// <summary>
+    /// Some requests only say which Restaurant they are for through a key, a phone number or a token. These
+    /// database functions see across Restaurants to find it, and tell nothing else.
+    /// </summary>
+    private async Task<bool> ScopeToRestaurantFrom(FormattableString lookup)
+    {
+        if (await Database.SqlQuery<Guid?>(lookup).SingleAsync() is not { } restaurantId)
+        {
+            return false;
+        }
+
+        await ScopeTo(restaurantId);
+
+        return true;
+    }
+
     protected override void OnModelCreating(ModelBuilder model)
     {
         model.Entity<Restaurant>(e =>
@@ -36,17 +87,10 @@ public sealed class KhaidaiDb(DbContextOptions<KhaidaiDb> options) : DbContext(o
         model.Entity<Table>(e =>
         {
             e.HasIndex(t => t.Key).IsUnique();
-            e.HasOne<Restaurant>().WithMany().HasForeignKey(t => t.RestaurantId);
-        });
-
-        model.Entity<MenuItem>(e =>
-        {
-            e.HasOne<Restaurant>().WithMany().HasForeignKey(m => m.RestaurantId);
         });
 
         model.Entity<Order>(e =>
         {
-            e.HasOne<Restaurant>().WithMany().HasForeignKey(o => o.RestaurantId);
             e.HasOne<Table>().WithMany().HasForeignKey(o => o.TableId);
 
             // A Table has at most one open Order.
@@ -58,7 +102,6 @@ public sealed class KhaidaiDb(DbContextOptions<KhaidaiDb> options) : DbContext(o
         model.Entity<Round>(e =>
         {
             e.Property(r => r.Id).ValueGeneratedNever();
-            e.HasOne<Restaurant>().WithMany().HasForeignKey(r => r.RestaurantId);
             e.HasOne<Order>().WithMany().HasForeignKey(r => r.OrderId);
             e.HasMany(r => r.Lines).WithOne().HasForeignKey(l => l.RoundId);
         });
@@ -73,7 +116,6 @@ public sealed class KhaidaiDb(DbContextOptions<KhaidaiDb> options) : DbContext(o
 
         model.Entity<StaffMember>(e =>
         {
-            e.HasOne<Restaurant>().WithMany().HasForeignKey(s => s.RestaurantId);
             e.HasIndex(s => s.Phone).IsUnique();
         });
 
@@ -82,5 +124,42 @@ public sealed class KhaidaiDb(DbContextOptions<KhaidaiDb> options) : DbContext(o
             e.HasOne<StaffMember>().WithMany().HasForeignKey(s => s.StaffMemberId);
             e.HasIndex(s => s.TokenHash).IsUnique();
         });
+
+        model.Entity<KhaidaiAdmin>(e =>
+        {
+            e.HasIndex(a => a.Email).IsUnique();
+        });
+
+        model.Entity<AdminSession>(e =>
+        {
+            e.HasOne<KhaidaiAdmin>().WithMany().HasForeignKey(s => s.KhaidaiAdminId);
+            e.HasIndex(s => s.TokenHash).IsUnique();
+        });
+
+        ScopeEveryRestaurantOwnedEntity(model);
+    }
+
+    /// <summary>Every query on Restaurant-owned rows sees those of the unit of work's Restaurant only.</summary>
+    private void ScopeEveryRestaurantOwnedEntity(ModelBuilder model)
+    {
+        var owned = model.Model.GetEntityTypes()
+            .Where(t => typeof(IRestaurantOwned).IsAssignableFrom(t.ClrType))
+            .ToList();
+
+        foreach (var type in owned)
+        {
+            model.Entity(type.ClrType)
+                .HasOne(typeof(Restaurant))
+                .WithMany()
+                .HasForeignKey(nameof(IRestaurantOwned.RestaurantId));
+
+            // row => (Guid?)row.RestaurantId == this.RestaurantId
+            var row = Expression.Parameter(type.ClrType, "row");
+            var scoped = Expression.Equal(
+                Expression.Convert(Expression.Property(row, nameof(IRestaurantOwned.RestaurantId)), typeof(Guid?)),
+                Expression.Property(Expression.Constant(this), nameof(RestaurantId)));
+
+            model.Entity(type.ClrType).HasQueryFilter(Expression.Lambda(scoped, row));
+        }
     }
 }

@@ -113,6 +113,11 @@ public sealed class StaffSignIn(KhaidaiDb db, TimeProvider clock)
     private async Task<StaffMember?> LockAccount(string phone)
     {
         var normalized = PhoneNumber.Normalize(phone);
+        if (!await db.ScopeToRestaurantOfStaff(normalized))
+        {
+            return null;
+        }
+
         var rows = await db.StaffMembers
             .FromSql($"""SELECT * FROM "StaffMembers" WHERE "Phone" = {normalized} FOR UPDATE""")
             .ToListAsync();
@@ -122,7 +127,7 @@ public sealed class StaffSignIn(KhaidaiDb db, TimeProvider clock)
 
     private async Task<SignInResult> StartSession(StaffMember member, IDbContextTransaction transaction)
     {
-        var (session, token) = StaffSession.Start(member.Id, clock.GetUtcNow());
+        var (session, token) = StaffSession.Start(member, clock.GetUtcNow());
         db.StaffSessions.Add(session);
 
         await Commit(transaction);

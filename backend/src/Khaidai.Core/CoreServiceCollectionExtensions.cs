@@ -1,6 +1,8 @@
+using Khaidai.Core.Admin;
 using Khaidai.Core.Data;
 using Khaidai.Core.Ordering;
 using Khaidai.Core.Staff;
+using Khaidai.Core.Tenancy;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -16,14 +18,32 @@ public static class CoreServiceCollectionExtensions
     /// <summary>The database and the clock: everything a process needs to read and write Khaidai data.</summary>
     public static IServiceCollection AddKhaidaiData(this IServiceCollection services, IConfiguration configuration)
     {
-        var connectionString = configuration.GetConnectionString(ConnectionStringName)
-            ?? throw new InvalidOperationException($"Connection string '{ConnectionStringName}' is not configured.");
+        var connectionString = ConnectionString(configuration);
 
-        services.AddDbContext<KhaidaiDb>(options => options.UseNpgsql(connectionString));
+        services.AddDbContext<KhaidaiDb>(options => options
+            .UseNpgsql(connectionString)
+            .AddInterceptors(new RestaurantScopeInterceptor()));
+
         services.TryAddSingleton(TimeProvider.System);
 
         return services;
     }
+
+    /// <summary>
+    /// Applies pending migrations as the database owner, outside the app's role: migrations create the
+    /// tables and the row-level security that the app's role then works under.
+    /// </summary>
+    public static async Task MigrateKhaidaiDatabase(IConfiguration configuration)
+    {
+        var options = new DbContextOptionsBuilder<KhaidaiDb>().UseNpgsql(ConnectionString(configuration)).Options;
+        await using var owner = new KhaidaiDb(options);
+
+        await owner.Database.MigrateAsync();
+    }
+
+    private static string ConnectionString(IConfiguration configuration) =>
+        configuration.GetConnectionString(ConnectionStringName)
+        ?? throw new InvalidOperationException($"Connection string '{ConnectionStringName}' is not configured.");
 
     /// <summary>The data services plus the domain services, such as ordering.</summary>
     public static IServiceCollection AddKhaidaiCore(this IServiceCollection services, IConfiguration configuration)
@@ -34,6 +54,10 @@ public static class CoreServiceCollectionExtensions
         services.AddScoped<KitchenQueue>();
         services.AddScoped<StaffSignIn>();
         services.AddScoped<StaffSessions>();
+        services.AddScoped<AdminSignIn>();
+        services.AddScoped<AdminSessions>();
+        services.AddScoped<AdminAccounts>();
+        services.AddScoped<RestaurantOnboarding>();
 
         return services;
     }

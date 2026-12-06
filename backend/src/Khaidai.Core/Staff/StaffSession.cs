@@ -1,6 +1,4 @@
-using System.Buffers.Text;
-using System.Security.Cryptography;
-using System.Text;
+using Khaidai.Core.Tenancy;
 
 namespace Khaidai.Core.Staff;
 
@@ -8,12 +6,14 @@ namespace Khaidai.Core.Staff;
 /// One signed-in device, kept on the server. The device holds a random token in an httpOnly cookie;
 /// only the token's hash is stored, so a database leak signs nobody in.
 /// </summary>
-public sealed class StaffSession : Entity
+public sealed class StaffSession : Entity, IRestaurantOwned
 {
     public static readonly TimeSpan SlidingWindow = TimeSpan.FromDays(30);
 
     /// <summary>How long entering the PIN again allows sensitive actions on this device.</summary>
     public static readonly TimeSpan StepUpTime = TimeSpan.FromMinutes(2);
+
+    public Guid RestaurantId { get; set; }
 
     public Guid StaffMemberId { get; set; }
 
@@ -27,22 +27,20 @@ public sealed class StaffSession : Entity
     public DateTimeOffset? StepUpUntil { get; set; }
 
     /// <summary>Creates a session and returns the token the device keeps.</summary>
-    public static (StaffSession Session, string Token) Start(Guid staffMemberId, DateTimeOffset now)
+    public static (StaffSession Session, string Token) Start(StaffMember member, DateTimeOffset now)
     {
-        var token = Base64Url.EncodeToString(RandomNumberGenerator.GetBytes(32));
+        var token = SessionToken.New();
 
         var session = new StaffSession
         {
             Id = Guid.CreateVersion7(),
-            StaffMemberId = staffMemberId,
-            TokenHash = HashOf(token),
+            RestaurantId = member.RestaurantId,
+            StaffMemberId = member.Id,
+            TokenHash = SessionToken.HashOf(token),
             StartedAt = now,
             ExpiresAt = now + SlidingWindow,
         };
 
         return (session, token);
     }
-
-    public static string HashOf(string token) =>
-        Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(token)));
 }

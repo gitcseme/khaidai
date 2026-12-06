@@ -11,9 +11,20 @@ h1 { font-size: 20px; margin: 0 0 12px; }
 .who { display: flex; justify-content: space-between; align-items: center; padding: 8px 16px; background: #1d2330; color: #adb5bd; font-size: 14px; }
 .link { background: none; border: 0; color: #74c0fc; font: inherit; cursor: pointer; padding: 8px 0; }
 .sign-in { max-width: 360px; margin: 48px auto; }
-.sign-in form { display: grid; gap: 12px; }
 .sign-in label { display: grid; gap: 4px; font-size: 14px; color: #adb5bd; }
 .sign-in input { font: inherit; font-size: 20px; padding: 10px 12px; border-radius: 8px; border: 1px solid #495057; background: #1d2330; color: #f1f3f5; }
 .sign-in button[type="submit"] { font: inherit; font-weight: 700; padding: 12px; border: 0; border-radius: 8px; background: #2f9e44; color: #fff; cursor: pointer; }
 .sign-in button[disabled] { opacity: 0.6; }
 .error { color: #ff8787; margin: 0; }
+.back-office { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 16px; }
+.panel { background: #1d2330; border-radius: 12px; padding: 16px; }
+.sign-in form, .panel form { display: grid; gap: 12px; }
+.panel label { display: grid; gap: 4px; font-size: 14px; color: #adb5bd; }
+.panel input { font: inherit; padding: 10px 12px; border-radius: 8px; border: 1px solid #495057; background: #111; color: #f1f3f5; }
+.panel button[type="submit"] { font: inherit; font-weight: 700; padding: 12px; border: 0; border-radius: 8px; background: #2f9e44; color: #fff; cursor: pointer; }
+.panel button[disabled] { opacity: 0.6; }
+.done { color: #8ce99a; }
+.setup-link { width: 100%; font: 14px ui-monospace, monospace; padding: 8px; border-radius: 8px; border: 1px solid #495057; background: #111; color: #f1f3f5; }
+.qr { display: grid; gap: 8px; justify-items: start; font-size: 14px; color: #adb5bd; }
+.qr img { background: #fff; border-radius: 8px; }
+.qr code { word-break: break-all; color: #f1f3f5; }

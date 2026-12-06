@@ -22,6 +22,75 @@ namespace Khaidai.Core.Data.Migrations
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
 
+            modelBuilder.Entity("Khaidai.Core.Admin.AdminSession", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("ExpiresAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("KhaidaiAdminId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("StartedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("TokenHash")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("KhaidaiAdminId");
+
+                    b.HasIndex("TokenHash")
+                        .IsUnique();
+
+                    b.ToTable("AdminSessions");
+                });
+
+            modelBuilder.Entity("Khaidai.Core.Admin.KhaidaiAdmin", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Email")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<long?>("LastTotpStep")
+                        .HasColumnType("bigint");
+
+                    b.Property<DateTimeOffset?>("LockedUntil")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("PasswordHash")
+                        .HasColumnType("text");
+
+                    b.Property<string>("SetupTokenHash")
+                        .HasColumnType("text");
+
+                    b.Property<DateTimeOffset?>("SetupUntil")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("TotpSecret")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<int>("WrongAttempts")
+                        .HasColumnType("integer");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Email")
+                        .IsUnique();
+
+                    b.ToTable("KhaidaiAdmins");
+                });
+
             modelBuilder.Entity("Khaidai.Core.Menu.MenuItem", b =>
                 {
                     b.Property<Guid>("Id")
@@ -129,6 +198,9 @@ namespace Khaidai.Core.Data.Migrations
                     b.Property<int>("Quantity")
                         .HasColumnType("integer");
 
+                    b.Property<Guid>("RestaurantId")
+                        .HasColumnType("uuid");
+
                     b.Property<Guid>("RoundId")
                         .HasColumnType("uuid");
 
@@ -138,6 +210,8 @@ namespace Khaidai.Core.Data.Migrations
                     b.HasKey("Id");
 
                     b.HasIndex("MenuItemId");
+
+                    b.HasIndex("RestaurantId");
 
                     b.HasIndex("RoundId");
 
@@ -201,6 +275,9 @@ namespace Khaidai.Core.Data.Migrations
                     b.Property<DateTimeOffset>("ExpiresAt")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<Guid>("RestaurantId")
+                        .HasColumnType("uuid");
+
                     b.Property<Guid>("StaffMemberId")
                         .HasColumnType("uuid");
 
@@ -215,6 +292,8 @@ namespace Khaidai.Core.Data.Migrations
                         .HasColumnType("text");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("RestaurantId");
 
                     b.HasIndex("StaffMemberId");
 
@@ -231,6 +310,7 @@ namespace Khaidai.Core.Data.Migrations
                         .HasColumnType("uuid");
 
                     b.Property<string>("NameBn")
+                        .IsRequired()
                         .HasColumnType("text");
 
                     b.Property<string>("NameEn")
@@ -274,6 +354,15 @@ namespace Khaidai.Core.Data.Migrations
                     b.HasIndex("RestaurantId");
 
                     b.ToTable("Tables");
+                });
+
+            modelBuilder.Entity("Khaidai.Core.Admin.AdminSession", b =>
+                {
+                    b.HasOne("Khaidai.Core.Admin.KhaidaiAdmin", null)
+                        .WithMany()
+                        .HasForeignKey("KhaidaiAdminId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("Khaidai.Core.Menu.MenuItem", b =>
@@ -323,6 +412,12 @@ namespace Khaidai.Core.Data.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
+                    b.HasOne("Khaidai.Core.Tenancy.Restaurant", null)
+                        .WithMany()
+                        .HasForeignKey("RestaurantId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
                     b.HasOne("Khaidai.Core.Ordering.Round", null)
                         .WithMany("Lines")
                         .HasForeignKey("RoundId")
@@ -341,6 +436,12 @@ namespace Khaidai.Core.Data.Migrations
 
             modelBuilder.Entity("Khaidai.Core.Staff.StaffSession", b =>
                 {
+                    b.HasOne("Khaidai.Core.Tenancy.Restaurant", null)
+                        .WithMany()
+                        .HasForeignKey("RestaurantId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
                     b.HasOne("Khaidai.Core.Staff.StaffMember", null)
                         .WithMany()
                         .HasForeignKey("StaffMemberId")

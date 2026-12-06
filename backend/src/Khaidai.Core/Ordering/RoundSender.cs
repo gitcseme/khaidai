@@ -1,7 +1,6 @@
 using Khaidai.Core.Data;
 using Khaidai.Core.Menu;
 using Microsoft.EntityFrameworkCore;
-using Npgsql;
 
 namespace Khaidai.Core.Ordering;
 
@@ -21,17 +20,20 @@ public sealed class RoundSender(KhaidaiDb db, TimeProvider clock)
 {
     private const int MaxSaveAttempts = 5;
 
+    private const string RoundIdConstraint = "PK_Rounds";
+
     public async Task<SendRoundResult> Send(
         string tableKey,
         Guid roundId,
         string deviceToken,
         IReadOnlyList<LineToSend> lines)
     {
-        var table = await db.Tables.SingleOrDefaultAsync(t => t.Key == tableKey);
-        if (table is null)
+        if (!await db.ScopeToRestaurantOfTable(tableKey))
         {
             return new SendRoundResult.TableNotFound();
         }
+
+        var table = await db.Tables.SingleAsync(t => t.Key == tableKey);
 
         var existing = await FindRound(roundId);
         if (existing is not null)
@@ -51,7 +53,7 @@ public sealed class RoundSender(KhaidaiDb db, TimeProvider clock)
 
         var ids = lines.Select(l => l.MenuItemId).Distinct().ToList();
         var items = await db.MenuItems
-            .Where(m => m.RestaurantId == table.RestaurantId && ids.Contains(m.Id))
+            .Where(m => ids.Contains(m.Id))
             .ToDictionaryAsync(m => m.Id);
 
         if (items.Count != ids.Count)
@@ -83,7 +85,7 @@ public sealed class RoundSender(KhaidaiDb db, TimeProvider clock)
 
                 return new SendRoundResult.Sent(round, IsNew: true);
             }
-            catch (DbUpdateException e) when (IsUniqueViolation(e) && attempt < MaxSaveAttempts)
+            catch (DbUpdateException e) when (e.UniqueViolation() is { } unique && attempt < MaxSaveAttempts)
             {
                 db.ChangeTracker.Clear();
 
@@ -92,6 +94,12 @@ public sealed class RoundSender(KhaidaiDb db, TimeProvider clock)
                 {
                     return AlreadySent(existing, table.Id);
                 }
+
+                // The id is taken, yet no Round of this Restaurant has it: another Restaurant's Round does.
+                if (unique.ConstraintName == RoundIdConstraint)
+                {
+                    return new SendRoundResult.Rejected("That Round id was already used.");
+                }
             }
         }
     }
@@ -99,6 +107,7 @@ public sealed class RoundSender(KhaidaiDb db, TimeProvider clock)
     private static RoundLine FreezeLine(LineToSend line, int position, MenuItem item) => new()
     {
         Id = Guid.CreateVersion7(),
+        RestaurantId = item.RestaurantId,
         Position = position,
         MenuItemId = item.Id,
         NameEn = item.NameEn,
@@ -106,9 +115,6 @@ public sealed class RoundSender(KhaidaiDb db, TimeProvider clock)
         UnitPricePoisha = item.PricePoisha,
         Quantity = line.Quantity,
     };
-
-    private static bool IsUniqueViolation(DbUpdateException e) =>
-        e.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation };
 
     private async Task<Order> OpenOrderOf(Guid tableId, Guid restaurantId, DateTimeOffset now)
     {
