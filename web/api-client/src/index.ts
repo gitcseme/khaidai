@@ -1,5 +1,9 @@
 // The one TypeScript client both apps use to talk to the Khaidai API.
-// Money is always in poisha (1 taka = 100 poisha).
+// Money is always in poisha (1 taka = 100 poisha). Every call answers with an Outcome (see request.ts).
+
+import { request, type CallOptions, type RequestOptions } from "./request";
+
+export * from "./request";
 
 export type Language = "en" | "bn";
 
@@ -79,73 +83,36 @@ export type KitchenRound = {
 
 export type StaffRole = "Kitchen" | "Waiter" | "Cashier" | "Manager" | "Owner";
 
-/** The Staff member signed in on this device. */
+/** What a Staff member's Roles may allow; the API alone decides which Roles allow which. */
+export type StaffPermission =
+  | "Kitchen"
+  | "VoidItems"
+  | "TableCodesAndMessages"
+  | "WaiterCalls"
+  | "SubmitRoundsForGuests"
+  | "PaymentsAndPhones"
+  | "RunTheRestaurant"
+  | "ManageStaff"
+  | "ManageManagersAndOwners"
+  | "OrdersList";
+
+/** The Staff member signed in on this device, and what their Roles allow. */
 export type StaffMe = {
   name: string;
   restaurantSlug: string;
   roles: StaffRole[];
+  permissions: StaffPermission[];
+  /** The Roles they may give on the Team screen, and whose holders they may manage. */
+  manageableRoles: StaffRole[];
 };
 
 export const LIVE_HUB_PATH = "/hubs/live";
 
-const DEVICE_KEY = "kd_device";
-const DEVICE_HEADER = "X-Device-Token";
+const tableMenuPath = (tableKey: string) => `/api/tables/${encodeURIComponent(tableKey)}/menu`;
 
-export class ApiError extends Error {
-  constructor(
-    public status: number,
-    message: string,
-  ) {
-    super(message);
-  }
-}
-
-async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
-  const headers = new Headers(init.headers);
-
-  const mirrored = typeof localStorage === "undefined" ? null : localStorage.getItem(DEVICE_KEY);
-  if (mirrored) {
-    headers.set(DEVICE_HEADER, mirrored);
-  }
-
-  if (init.body) {
-    headers.set("Content-Type", "application/json");
-  }
-
-  const response = await fetch(path, { ...init, headers, credentials: "same-origin" });
-  const text = await response.text();
-
-  if (!response.ok) {
-    const fallback = `${init.method ?? "GET"} ${path} failed with ${response.status}`;
-    throw new ApiError(response.status, problemDetail(text) ?? fallback);
-  }
-
-  return (text ? JSON.parse(text) : undefined) as T;
-}
-
-/** Problem details carry a message meant for the person using the app. */
-function problemDetail(body: string): string | undefined {
-  try {
-    return (JSON.parse(body) as { detail?: string }).detail;
-  } catch {
-    return undefined;
-  }
-}
-
-/**
- * The device token lives in an httpOnly cookie; we mirror it in local storage so the
- * server can restore it if the browser drops the cookie.
- */
-export async function mirrorDeviceToken(): Promise<string> {
-  const { token } = await request<{ token: string }>("/api/device");
-  localStorage.setItem(DEVICE_KEY, token);
-
-  return token;
-}
-
-export const tableMenuPath = (tableKey: string) => `/api/tables/${encodeURIComponent(tableKey)}/menu`;
-
-export const getTableMenu = (tableKey: string) => request<TableMenu>(tableMenuPath(tableKey));
+/** The Menu at a Table. The Guest app renders it on its server, which passes the API's own `baseUrl`. */
+export const getTableMenu = (tableKey: string, options?: RequestOptions) =>
+  request<TableMenu>(tableMenuPath(tableKey), {}, options);
 
 /** `roundId` comes from the phone, so resending after a dropped connection never duplicates the Round. */
 export const sendRound = (tableKey: string, roundId: string, lines: LineRequest[]) =>
@@ -159,21 +126,23 @@ export const getKitchenRounds = () => request<KitchenRound[]>("/api/kitchen/roun
 
 // ---- Staff sign-in: phone number + 4-digit PIN, a server-side session in an httpOnly cookie ----
 
-const post = (path: string, body?: unknown) =>
-  request<void>(path, { method: "POST", body: body === undefined ? undefined : JSON.stringify(body) });
+const post = (path: string, body?: unknown, options?: CallOptions) =>
+  request<void>(path, { method: "POST", body: body === undefined ? undefined : JSON.stringify(body) }, options);
 
-export const signIn = (phone: string, pin: string) => post("/api/staff/sign-in", { phone, pin });
+/** A wrong phone number or PIN is a rejection (401), not "signed out". */
+export const signIn = (phone: string, pin: string) => post("/api/staff/sign-in", { phone, pin }, { rejects: [401] });
 
-/** A new or cleared account (within 24 hours) chooses its PIN, which also signs in. */
-export const choosePin = (phone: string, pin: string) => post("/api/staff/choose-pin", { phone, pin });
+/** A new or cleared account (within 24 hours) chooses its PIN, which also signs in; 403: it can't choose one. */
+export const choosePin = (phone: string, pin: string) =>
+  post("/api/staff/choose-pin", { phone, pin }, { rejects: [403] });
 
-/** Entering the PIN again before a sensitive action; it counts for about 2 minutes on this device. */
-export const stepUp = (pin: string) => post("/api/staff/step-up", { pin });
+/** Entering the PIN again before a sensitive action; it counts for about 2 minutes on this device. 403: wrong PIN. */
+export const stepUp = (pin: string) => post("/api/staff/step-up", { pin }, { rejects: [403] });
 
 export const signOut = () => post("/api/staff/sign-out");
 
-/** Who is signed in on this device, or null when nobody is. */
-export const getStaffMe = () => orNullWhen(401, () => request<StaffMe>("/api/staff/me"));
+/** Who is signed in on this device; signedOut when nobody is. */
+export const getStaffMe = () => request<StaffMe>("/api/staff/me");
 
 // ---- The Team screen: Managers and Owners run their Restaurant's Staff ----
 
@@ -192,6 +161,8 @@ export type TeamMember = {
   lockedUntil: string | null;
   /** Locked out after 3 lockouts in a row, until someone clears the PIN. */
   lockedUntilPinCleared: boolean;
+  /** Whether the Staff member looking at the Team may manage them. */
+  canManage: boolean;
 };
 
 const TEAM_PATH = "/api/staff/team";
@@ -222,7 +193,8 @@ export type EditorItem = {
   shortDescription: Bilingual;
   longDescription: Bilingual;
   ingredients: Bilingual;
-  priceTaka: number;
+  /** Like all money, in poisha; Khaidai prices a Menu Item in whole taka. */
+  pricePoisha: number;
   servesMin: number | null;
   servesMax: number | null;
   hidden: boolean;
@@ -283,21 +255,21 @@ export type NewRestaurant = {
   owner: { name: string; phone: string };
 };
 
+/** A wrong email, password or code is a rejection (401), not "signed out". */
 export const adminSignIn = (email: string, password: string, code: string) =>
-  post("/api/admin/sign-in", { email, password, code });
+  post("/api/admin/sign-in", { email, password, code }, { rejects: [401] });
 
 export const adminSignOut = () => post("/api/admin/sign-out");
 
-/** Who is signed in to the back office on this device, or null when nobody is. */
-export const getAdminMe = () => orNullWhen(401, () => request<AdminMe>("/api/admin/me"));
+/** Who is signed in to the back office on this device; signedOut when nobody is. */
+export const getAdminMe = () => request<AdminMe>("/api/admin/me");
 
 /** Adds a Khaidai Admin; the setup link carries the returned token and is for the new Khaidai Admin only. */
 export const addAdmin = (email: string) =>
   request<{ setupToken: string }>("/api/admin/admins", { method: "POST", body: JSON.stringify({ email }) });
 
-/** The setup link's account, or null when the link has been used or has run out. */
-export const getAdminSetup = (setupToken: string) =>
-  orNullWhen(404, () => request<AdminSetup>(adminSetupPath(setupToken)));
+/** The setup link's account; notFound, in the API's words, when the link has been used or has run out. */
+export const getAdminSetup = (setupToken: string) => request<AdminSetup>(adminSetupPath(setupToken));
 
 /** Chooses the new Khaidai Admin's password and proves the authenticator is set up; this also signs in. */
 export const finishAdminSetup = (setupToken: string, password: string, code: string) =>
@@ -314,17 +286,6 @@ export const createRestaurant = (restaurant: NewRestaurant) =>
 
 const adminSetupPath = (setupToken: string) => `/api/admin/setup/${encodeURIComponent(setupToken)}`;
 
-async function orNullWhen<T>(status: number, call: () => Promise<T>): Promise<T | null> {
-  try {
-    return await call();
-  } catch (e) {
-    if (e instanceof ApiError && e.status === status) {
-      return null;
-    }
-    throw e;
-  }
-}
-
 export function formatTaka(poisha: number): string {
   const taka = (poisha / 100).toLocaleString("en-IN", {
     minimumFractionDigits: poisha % 100 ? 2 : 0,
@@ -333,3 +294,9 @@ export function formatTaka(poisha: number): string {
 
   return `৳${taka}`;
 }
+
+/** Taka as typed by a person, in poisha as the API counts money. */
+export const poishaFromTaka = (taka: number): number => Math.round(taka * 100);
+
+/** Poisha as the API counts money, in taka for a person to read or type. */
+export const takaFromPoisha = (poisha: number): number => poisha / 100;

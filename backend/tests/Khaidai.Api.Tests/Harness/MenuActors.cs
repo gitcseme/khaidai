@@ -16,7 +16,7 @@ public sealed record MenuItemRequest(
     Bilingual ShortDescription,
     Bilingual LongDescription,
     Bilingual Ingredients,
-    long PriceTaka,
+    long PricePoisha,
     int? ServesMin,
     int? ServesMax,
     bool Hidden);
@@ -36,7 +36,7 @@ public sealed record EditorItemDto(
     Bilingual ShortDescription,
     Bilingual LongDescription,
     Bilingual Ingredients,
-    long PriceTaka,
+    long PricePoisha,
     int? ServesMin,
     int? ServesMax,
     bool Hidden);
@@ -84,13 +84,13 @@ public sealed class MenuEditor(HttpClient http, string basePath)
     public async Task<IReadOnlyList<MenuEditDto>> Edits() => await Read<List<MenuEditDto>>(await EditsResponse());
 
     /// <summary>A Menu Item with an English name and a price, and nothing else said.</summary>
-    public static MenuItemRequest Item(Guid categoryId, string nameEn, long priceTaka) => new(
+    public static MenuItemRequest Item(Guid categoryId, string nameEn, long pricePoisha) => new(
         categoryId,
         new Bilingual(nameEn, null),
         Empty,
         Empty,
         Empty,
-        priceTaka,
+        pricePoisha,
         null,
         null,
         Hidden: false);

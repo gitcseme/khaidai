@@ -52,6 +52,7 @@ public sealed class StaffTeamTests(KhaidaiApp app)
         var byOwner = await owner.AddStaff("Salma", Phones.New(), StaffRole.Waiter, role);
 
         Assert.Equal(HttpStatusCode.Forbidden, byManager.StatusCode);
+        Assert.Equal("Only an Owner manages Managers and Owners.", await byManager.ProblemDetail());
         Assert.Equal(HttpStatusCode.Created, byOwner.StatusCode);
     }
 
@@ -108,6 +109,50 @@ public sealed class StaffTeamTests(KhaidaiApp app)
         var response = await starManager.AddStaff("Jamal", phone, StaffRole.Waiter);
 
         Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task Someone_not_on_the_Team_is_just_not_found()
+    {
+        var star = await app.Arrange.Restaurant();
+        var manager = await app.SignedInStaff(star, StaffRole.Manager);
+
+        var response = await manager.ClearPin(Guid.NewGuid());
+
+        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+        Assert.Empty(await response.Content.ReadAsByteArrayAsync());
+    }
+
+    [Fact]
+    public async Task The_Team_screen_and_the_back_office_refuse_a_taken_phone_number_in_the_same_words()
+    {
+        var star = await app.Arrange.Restaurant();
+        var manager = await app.SignedInStaff(star, StaffRole.Manager);
+        var admin = await app.SignedInAdmin();
+
+        var onTheTeam = await manager.AddStaff("Jamal", star.OwnerPhone, StaffRole.Waiter);
+        var asAnOwner = await admin.CreateRestaurant($"moon-{Guid.NewGuid():N}"[..20], "Jamal", star.OwnerPhone);
+
+        Assert.Equal([HttpStatusCode.Conflict, HttpStatusCode.Conflict], [onTheTeam.StatusCode, asAnOwner.StatusCode]);
+        const string Taken = "That phone number already signs in a Staff member, here or at another Restaurant.";
+        Assert.Equal(Taken, await onTheTeam.ProblemDetail());
+        Assert.Equal(Taken, await asAnOwner.ProblemDetail());
+    }
+
+    [Fact]
+    public async Task The_Team_screen_and_the_back_office_ask_for_a_mobile_number()
+    {
+        var star = await app.Arrange.Restaurant();
+        var manager = await app.SignedInStaff(star, StaffRole.Manager);
+        var admin = await app.SignedInAdmin();
+
+        var onTheTeam = await manager.AddStaff("Jamal", "1234", StaffRole.Waiter);
+        var asAnOwner = await admin.CreateRestaurant($"moon-{Guid.NewGuid():N}"[..20], "Jamal", "1234");
+
+        Assert.Equal(
+            "A Staff member needs a Bangladeshi mobile number, like 01712345678.",
+            await onTheTeam.ProblemDetail());
+        Assert.Equal("The Owner needs a Bangladeshi mobile number, like 01712345678.", await asAnOwner.ProblemDetail());
     }
 
     [Fact]
@@ -212,6 +257,7 @@ public sealed class StaffTeamTests(KhaidaiApp app)
 
         Assert.Equal(HttpStatusCode.Conflict, clearPin.StatusCode);
         Assert.Equal(HttpStatusCode.Conflict, changeRoles.StatusCode);
+        Assert.Equal("They are deactivated. Reactivate them first.", await clearPin.ProblemDetail());
         Assert.Equal(["Waiter"], (await manager.Member(jamal.Id)).Roles);
     }
 
@@ -239,6 +285,9 @@ public sealed class StaffTeamTests(KhaidaiApp app)
         var withAnotherOwner = await karim.Deactivate(karimsId);
 
         Assert.Equal(HttpStatusCode.Conflict, alone.StatusCode);
+        Assert.Equal(
+            "The Restaurant needs an active Owner. Add another Owner first.",
+            await alone.ProblemDetail());
         Assert.Equal(HttpStatusCode.OK, withAnotherOwner.StatusCode);
     }
 
@@ -264,12 +313,38 @@ public sealed class StaffTeamTests(KhaidaiApp app)
         var manager = await app.SignedInStaff(star, StaffRole.Manager);
         var (jamal, jamalsPhone) = await SignedInMember(manager, StaffRole.Waiter);
         Assert.Equal(HttpStatusCode.Forbidden, (await jamalsPhone.KitchenRoundsResponse()).StatusCode);
+        Assert.Equal(
+            ["TableCodesAndMessages", "WaiterCalls", "SubmitRoundsForGuests"],
+            (await jamalsPhone.Me()).Permissions);
 
         var response = await manager.ChangeRoles(jamal.Id, StaffRole.Kitchen, StaffRole.Waiter);
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         Assert.Equal(["Kitchen", "Waiter"], (await manager.Member(jamal.Id)).Roles);
         Assert.Equal(HttpStatusCode.OK, (await jamalsPhone.KitchenRoundsResponse()).StatusCode);
+        Assert.Equal(
+            ["Kitchen", "VoidItems", "TableCodesAndMessages", "WaiterCalls", "SubmitRoundsForGuests"],
+            (await jamalsPhone.Me()).Permissions);
+    }
+
+    [Fact]
+    public async Task The_Team_tells_whoever_looks_at_it_whom_they_may_manage()
+    {
+        var star = await app.Arrange.Restaurant();
+        var owner = await app.SignedInStaff(star, StaffRole.Owner);
+        var manager = await app.SignedInStaff(star, StaffRole.Manager);
+        var (jamal, _) = await SignedInMember(owner, StaffRole.Waiter);
+
+        var managerSees = (await manager.Team()).ToDictionary(m => m.Roles[0], m => m.CanManage);
+        var ownerSees = (await owner.Team()).ToDictionary(m => m.Roles[0], m => m.CanManage);
+
+        Assert.Equal(
+            new Dictionary<string, bool> { ["Owner"] = false, ["Manager"] = false, ["Waiter"] = true },
+            managerSees);
+        Assert.Equal(
+            new Dictionary<string, bool> { ["Owner"] = true, ["Manager"] = true, ["Waiter"] = true },
+            ownerSees);
+        Assert.True((await manager.Member(jamal.Id)).CanManage);
     }
 
     [Fact]

@@ -58,7 +58,14 @@ public sealed record PhonePinRequest(string Phone, string Pin);
 
 public sealed record PinRequest(string Pin);
 
-public sealed record StaffMeDto(string Name, string RestaurantSlug, IReadOnlyList<string> Roles);
+/// <param name="Permissions">What the Staff member's Roles allow, as the API names its permissions.</param>
+/// <param name="ManageableRoles">The Roles they may give on the Team screen, and whose holders they may manage.</param>
+public sealed record StaffMeDto(
+    string Name,
+    string RestaurantSlug,
+    IReadOnlyList<string> Roles,
+    IReadOnlyList<string> Permissions,
+    IReadOnlyList<string> ManageableRoles);
 
 /// <summary>The Roles of the spec's Role table, as the harness names them.</summary>
 public enum StaffRole
@@ -95,14 +102,15 @@ public abstract class Device(KhaidaiApp app)
     /// <summary>A handler that sends and keeps this device's cookies, for HTTP and the live hub alike.</summary>
     internal HttpMessageHandler Handler() =>
         new CookieContainerHandler(_cookies) { InnerHandler = app.Server.CreateHandler() };
+
+    /// <summary>Signs a Staff member in on this device, whatever else it is used for.</summary>
+    public Task<HttpResponseMessage> SignIn(string phone, string pin) =>
+        Http.PostAsJsonAsync("/api/staff/sign-in", new PhonePinRequest(phone, pin));
 }
 
 /// <summary>A device in the Restaurant (tablet, phone or PC) running the Staff app.</summary>
 public sealed class StaffDevice(KhaidaiApp app) : Device(app)
 {
-    public Task<HttpResponseMessage> SignIn(string phone, string pin) =>
-        Http.PostAsJsonAsync("/api/staff/sign-in", new PhonePinRequest(phone, pin));
-
     public Task<HttpResponseMessage> ChoosePin(string phone, string pin) =>
         Http.PostAsJsonAsync("/api/staff/choose-pin", new PhonePinRequest(phone, pin));
 
@@ -207,7 +215,7 @@ public sealed class KitchenScreen : IAsyncDisposable
 /// </summary>
 public sealed class Arrange(IServiceProvider services)
 {
-    public async Task<SeededRestaurant> Restaurant(params (string NameEn, long PriceTaka)[] items)
+    public async Task<SeededRestaurant> Restaurant(params (string NameEn, long PricePoisha)[] items)
     {
         var suffix = Guid.NewGuid().ToString("N")[..8];
 
@@ -241,7 +249,7 @@ public sealed class Arrange(IServiceProvider services)
                 RestaurantId = restaurant.Id,
                 CategoryId = category.Id,
                 Name = new StoredText(item.NameEn, null),
-                PricePoisha = item.PriceTaka * 100,
+                PricePoisha = item.PricePoisha,
                 Position = position,
             })
             .ToList();
@@ -271,14 +279,14 @@ public sealed class Arrange(IServiceProvider services)
             owner.Phone);
     }
 
-    public async Task MenuPrice(SeededRestaurant restaurant, string item, long priceTaka)
+    public async Task MenuPrice(SeededRestaurant restaurant, string item, long pricePoisha)
     {
         await using var scope = services.CreateAsyncScope();
         var db = await ScopedTo(scope, restaurant);
 
         await db.MenuItems
             .Where(m => m.Id == restaurant.Items[item])
-            .ExecuteUpdateAsync(s => s.SetProperty(m => m.PricePoisha, priceTaka * 100));
+            .ExecuteUpdateAsync(s => s.SetProperty(m => m.PricePoisha, pricePoisha));
     }
 
     /// <summary>The app's database, working for <paramref name="restaurant"/> as a request of its own would.</summary>

@@ -1,0 +1,61 @@
+/**
+ * Every URL of the Staff app, built and matched here only: the Staff screens, the back office at /admin, a
+ * Restaurant's Menu in the back office, and the setup links new Khaidai Admins open.
+ */
+export type Route =
+  | { name: "home" }
+  | { name: "kitchen" }
+  | { name: "menu" }
+  | { name: "team" }
+  | { name: "backOffice" }
+  | { name: "adminMenu"; slug: string }
+  | { name: "adminSetup"; setupToken: string };
+
+const SCREEN_PATHS = { kitchen: "/kitchen", menu: "/menu", team: "/team" } as const;
+
+const ADMIN_MENU = /^\/admin\/restaurants\/([^/]+)\/menu$/;
+const ADMIN_SETUP = /^\/admin\/setup\/([^/]+)$/;
+
+/**
+ * The Route at this path, matched exactly (a trailing slash aside). A path nothing matches is the Staff app's home,
+ * or the back office when it's under /admin.
+ */
+export function routeOf(pathname: string): Route {
+  const path = pathname.length > 1 ? pathname.replace(/\/$/, "") : pathname;
+
+  for (const name of ["kitchen", "menu", "team"] as const) {
+    if (path === SCREEN_PATHS[name]) {
+      return { name };
+    }
+  }
+
+  const slug = path.match(ADMIN_MENU)?.[1];
+  if (slug) {
+    return { name: "adminMenu", slug: decodeURIComponent(slug) };
+  }
+
+  const setupToken = path.match(ADMIN_SETUP)?.[1];
+  if (setupToken) {
+    return { name: "adminSetup", setupToken: decodeURIComponent(setupToken) };
+  }
+
+  return path === "/admin" || path.startsWith("/admin/") ? { name: "backOffice" } : { name: "home" };
+}
+
+/** The path that opens this Route. */
+export function pathOf(route: Route): string {
+  switch (route.name) {
+    case "home":
+      return "/";
+    case "kitchen":
+    case "menu":
+    case "team":
+      return SCREEN_PATHS[route.name];
+    case "backOffice":
+      return "/admin";
+    case "adminMenu":
+      return `/admin/restaurants/${encodeURIComponent(route.slug)}/menu`;
+    case "adminSetup":
+      return `/admin/setup/${encodeURIComponent(route.setupToken)}`;
+  }
+}

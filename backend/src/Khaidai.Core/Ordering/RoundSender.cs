@@ -6,33 +6,25 @@ namespace Khaidai.Core.Ordering;
 
 public sealed record LineToSend(Guid MenuItemId, int Quantity);
 
-public abstract record SendRoundResult
-{
-    public sealed record Sent(Round Round, bool IsNew) : SendRoundResult;
-
-    public sealed record TableNotFound : SendRoundResult;
-
-    public sealed record Rejected(string Reason) : SendRoundResult;
-}
+/// <summary>A Round the Kitchen has; <paramref name="IsNew"/> is false when a retry finds it sent already.</summary>
+public sealed record SentRound(Round Round, bool IsNew);
 
 /// <summary>Receives a Round from a Guest phone at a Table.</summary>
-public sealed class RoundSender(KhaidaiDb db, TimeProvider clock)
+public sealed class RoundSender(KhaidaiDb db, OrderableMenu orderable, TimeProvider clock)
 {
     private const int MaxSaveAttempts = 5;
 
     private const string RoundIdConstraint = "PK_Rounds";
 
-    public async Task<SendRoundResult> Send(
+    private const string UsedRoundId = "That Round id was already used.";
+
+    /// <summary>Sends a Round from the Table with this key; the unit of work is scoped to its Restaurant already.</summary>
+    public async Task<Outcome<SentRound>> Send(
         string tableKey,
         Guid roundId,
         string deviceToken,
         IReadOnlyList<LineToSend> lines)
     {
-        if (!await db.ScopeToRestaurantOfTable(tableKey))
-        {
-            return new SendRoundResult.TableNotFound();
-        }
-
         var table = await db.Tables.SingleAsync(t => t.Key == tableKey);
 
         var existing = await FindRound(roundId);
@@ -43,22 +35,20 @@ public sealed class RoundSender(KhaidaiDb db, TimeProvider clock)
 
         if (lines.Count == 0)
         {
-            return new SendRoundResult.Rejected("A Round needs at least one line.");
+            return Refusal.Invalid("A Round needs at least one line.");
         }
 
         if (lines.Any(l => l.Quantity < 1))
         {
-            return new SendRoundResult.Rejected("Every line needs a quantity of at least 1.");
+            return Refusal.Invalid("Every line needs a quantity of at least 1.");
         }
 
         var ids = lines.Select(l => l.MenuItemId).Distinct().ToList();
-        var items = await db.MenuItems
-            .Where(m => ids.Contains(m.Id) && !m.Hidden)
-            .ToDictionaryAsync(m => m.Id);
+        var items = await orderable.Find(ids);
 
         if (items.Count != ids.Count)
         {
-            return new SendRoundResult.Rejected("A line is not on this Restaurant's Menu.");
+            return Refusal.Invalid("A line is not on this Restaurant's Menu.");
         }
 
         var now = clock.GetUtcNow();
@@ -83,7 +73,7 @@ public sealed class RoundSender(KhaidaiDb db, TimeProvider clock)
             {
                 await db.SaveChangesAsync();
 
-                return new SendRoundResult.Sent(round, IsNew: true);
+                return new SentRound(round, IsNew: true);
             }
             catch (DbUpdateException e) when (e.UniqueViolation() is { } unique && attempt < MaxSaveAttempts)
             {
@@ -98,7 +88,7 @@ public sealed class RoundSender(KhaidaiDb db, TimeProvider clock)
                 // The id is taken, yet no Round of this Restaurant has it: another Restaurant's Round does.
                 if (unique.ConstraintName == RoundIdConstraint)
                 {
-                    return new SendRoundResult.Rejected("That Round id was already used.");
+                    return Refusal.Invalid(UsedRoundId);
                 }
             }
         }
@@ -143,8 +133,8 @@ public sealed class RoundSender(KhaidaiDb db, TimeProvider clock)
             .AsNoTracking()
             .SingleOrDefaultAsync(r => r.Id == roundId);
 
-    private SendRoundResult AlreadySent(Round existing, Guid tableId) =>
+    private Outcome<SentRound> AlreadySent(Round existing, Guid tableId) =>
         db.Orders.Any(o => o.Id == existing.OrderId && o.TableId == tableId)
-            ? new SendRoundResult.Sent(existing, IsNew: false)
-            : new SendRoundResult.Rejected("That Round id was already used.");
+            ? new SentRound(existing, IsNew: false)
+            : Refusal.Invalid(UsedRoundId);
 }

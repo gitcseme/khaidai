@@ -1,79 +1,45 @@
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { useState, type FormEvent } from "react";
 import {
   addStaff,
-  ApiError,
   changeRoles,
   clearPin,
   deactivate,
   getTeam,
   reactivate,
+  type Outcome,
   type StaffMe,
   type StaffRole,
   type TeamMember,
 } from "@khaidai/api-client";
 import { Field, Problem, useSubmit } from "./forms";
-
-const ALL_ROLES: StaffRole[] = ["Kitchen", "Waiter", "Cashier", "Manager", "Owner"];
-const STAFF_ROLES: StaffRole[] = ["Kitchen", "Waiter", "Cashier"];
-
-const isManagerOrOwner = (roles: StaffRole[]) => roles.includes("Manager") || roles.includes("Owner");
+import { Loaded, useScreenData } from "./outcomes";
 
 const time = (iso: string) => new Date(iso).toLocaleString([], { dateStyle: "medium", timeStyle: "short" });
 
 /**
- * The Team screen at /team, for Managers and Owners (the Role table): Managers manage Kitchen, Waiter and
- * Cashier Staff; only Owners manage Managers and Owners. The server checks every action again.
+ * The Team screen at /team. Which Roles this Staff member may give, and whom they may manage, is the server's to
+ * say (`me.manageableRoles`, `member.canManage`); the server checks every action again.
  */
-export function Team({ me, onSignedOut }: { me: StaffMe; onSignedOut: () => void }) {
-  // undefined: still loading; null: this Staff member may not see the team.
-  const [members, setMembers] = useState<TeamMember[] | null | undefined>(undefined);
-  const isOwner = me.roles.includes("Owner");
-  const assignable = isOwner ? ALL_ROLES : STAFF_ROLES;
-
-  const load = useCallback(async () => {
-    try {
-      setMembers(await getTeam());
-    } catch (e) {
-      if (e instanceof ApiError && e.status === 401) {
-        onSignedOut();
-      } else if (e instanceof ApiError && e.status === 403) {
-        setMembers(null);
-      } else {
-        throw e;
-      }
-    }
-  }, [onSignedOut]);
-
-  useEffect(() => {
-    void load();
-  }, [load]);
-
-  if (members === undefined) {
-    return <p className="empty">Loading the team…</p>;
-  }
-
-  if (members === null) {
-    return <p className="empty">Only Managers and Owners manage the team.</p>;
-  }
+export function Team({ me }: { me: StaffMe }) {
+  const { state, reload } = useScreenData(getTeam);
+  const assignable = me.manageableRoles;
 
   return (
-    <main className="team">
-      <h1>Team</h1>
+    <Loaded state={state} loading="Loading the team…">
+      {(members) => (
+        <main className="team">
+          <h1>Team</h1>
 
-      <AddStaff assignable={assignable} onAdded={load} />
+          <AddStaff assignable={assignable} onAdded={reload} />
 
-      <ul className="members">
-        {members.map((member) => (
-          <Member
-            key={member.id}
-            member={member}
-            canManage={isOwner || !isManagerOrOwner(member.roles)}
-            assignable={assignable}
-            onChanged={load}
-          />
-        ))}
-      </ul>
-    </main>
+          <ul className="members">
+            {members.map((member) => (
+              <Member key={member.id} member={member} assignable={assignable} onChanged={reload} />
+            ))}
+          </ul>
+        </main>
+      )}
+    </Loaded>
   );
 }
 
@@ -82,23 +48,26 @@ function AddStaff({ assignable, onAdded }: { assignable: StaffRole[]; onAdded: (
   const [phone, setPhone] = useState("");
   const [roles, setRoles] = useState<StaffRole[]>([]);
   const [added, setAdded] = useState<string | null>(null);
-  const { error, busy, run } = useSubmit();
+  const { error, busy, submit } = useSubmit();
 
-  const submit = (e: FormEvent) =>
-    run(e, async () => {
-      const member = await addStaff(name, phone, roles);
-      setAdded(`${member.name} can choose a PIN in the Staff app within 24 hours, with phone number ${member.phone}.`);
-      setName("");
-      setPhone("");
-      setRoles([]);
-      await onAdded();
-    });
+  const add = (e: FormEvent) =>
+    submit(
+      e,
+      () => addStaff(name, phone, roles),
+      async (member) => {
+        setAdded(`${member.name} can choose a PIN in the Staff app within 24 hours, with phone number ${member.phone}.`);
+        setName("");
+        setPhone("");
+        setRoles([]);
+        await onAdded();
+      },
+    );
 
   return (
     <section className="panel">
       <h2>Add Staff</h2>
 
-      <form onSubmit={submit}>
+      <form onSubmit={add}>
         <Field label="Name">
           <input required value={name} onChange={(e) => setName(e.target.value)} />
         </Field>
@@ -127,22 +96,19 @@ function AddStaff({ assignable, onAdded }: { assignable: StaffRole[]; onAdded: (
 
 function Member({
   member,
-  canManage,
   assignable,
   onChanged,
 }: {
   member: TeamMember;
-  canManage: boolean;
   assignable: StaffRole[];
   onChanged: () => Promise<void>;
 }) {
   const [editing, setEditing] = useState(false);
   const [roles, setRoles] = useState<StaffRole[]>(member.roles);
-  const { error, busy, run } = useSubmit();
+  const { error, busy, submit } = useSubmit();
 
-  const act = (action: () => Promise<unknown>) => (e: FormEvent) =>
-    run(e, async () => {
-      await action();
+  const act = (action: () => Promise<Outcome<TeamMember>>) => (e: FormEvent) =>
+    submit(e, action, async () => {
       setEditing(false);
       await onChanged();
     });
@@ -156,7 +122,7 @@ function Member({
       <div>{member.roles.join(", ")}</div>
       <Status member={member} />
 
-      {canManage && (
+      {member.canManage && (
         <form className="actions" onSubmit={act(() => changeRoles(member.id, roles))}>
           {editing ? (
             <>
@@ -243,7 +209,7 @@ function RolePicker({
   onChange: (roles: StaffRole[]) => void;
 }) {
   const toggle = (role: StaffRole) =>
-    onChange(roles.includes(role) ? roles.filter((r) => r !== role) : ALL_ROLES.filter((r) => r === role || roles.includes(r)));
+    onChange(roles.includes(role) ? roles.filter((r) => r !== role) : [...roles, role]);
 
   return (
     <fieldset className="roles">

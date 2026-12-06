@@ -14,7 +14,13 @@ import {
 
 type Cart = Record<string, number>;
 
-type SendState = { kind: "idle" } | { kind: "sending" } | { kind: "sent" } | { kind: "failed" };
+// rejected: the API refused the Round (its reason, in English, may be shown); unreachable: it may not have arrived.
+type SendState =
+  | { kind: "idle" }
+  | { kind: "sending" }
+  | { kind: "sent" }
+  | { kind: "rejected"; reason: string | null }
+  | { kind: "unreachable" };
 
 type TableOrderingProps = {
   tableKey: string;
@@ -36,7 +42,8 @@ const WORDS = {
     sending: "Sending…",
     retry: "Retry",
     sent: "Round sent · Waiting for kitchen",
-    failed: "Not sent. Check your connection and retry.",
+    unreachable: "Not sent. Check your connection and retry.",
+    rejected: "Not sent: the kitchen can't take something in your Cart. Change your Cart and send again.",
   },
   bn: {
     table: "টেবিল",
@@ -49,7 +56,8 @@ const WORDS = {
     sending: "পাঠানো হচ্ছে…",
     retry: "আবার চেষ্টা করুন",
     sent: "পাঠানো হয়েছে · রান্নাঘরের অপেক্ষায়",
-    failed: "পাঠানো যায়নি। সংযোগ দেখে আবার চেষ্টা করুন।",
+    unreachable: "পাঠানো যায়নি। সংযোগ দেখে আবার চেষ্টা করুন।",
+    rejected: "পাঠানো যায়নি: কার্টের কিছু রান্নাঘর এখন নিতে পারছে না। কার্ট বদলে আবার পাঠান।",
   },
 } satisfies Record<Language, Record<string, string>>;
 
@@ -69,7 +77,7 @@ export function TableOrdering({ tableKey, menu }: TableOrderingProps) {
 
   // Gives this phone its device token (httpOnly cookie) and mirrors it in local storage.
   useEffect(() => {
-    mirrorDeviceToken().catch(() => {});
+    void mirrorDeviceToken();
   }, []);
 
   // After the first render, so the server's HTML (in the Restaurant's default language) matches.
@@ -129,21 +137,29 @@ export function TableOrdering({ tableKey, menu }: TableOrderingProps) {
 
     const lines = Object.entries(cart).map(([menuItemId, quantity]) => ({ menuItemId, quantity }));
 
-    try {
-      await sendRound(tableKey, roundId, lines);
+    const outcome = await sendRound(tableKey, roundId, lines);
 
-      setCart({});
-      setPendingRoundId(null);
-      setState({ kind: "sent" });
-    } catch {
-      setState({ kind: "failed" });
+    switch (outcome.kind) {
+      case "ok":
+        setCart({});
+        setPendingRoundId(null);
+        setState({ kind: "sent" });
+        break;
+      case "unreachable":
+        // It may have arrived: Retry sends the same id, so the kitchen gets it once.
+        setState({ kind: "unreachable" });
+        break;
+      default:
+        // Refused: sending the same Cart again won't help, and a changed Cart is a new Round.
+        setPendingRoundId(null);
+        setState({ kind: "rejected", reason: "message" in outcome ? outcome.message : null });
     }
   };
 
   const sendLabel =
     state.kind === "sending"
       ? words.sending
-      : state.kind === "failed"
+      : state.kind === "unreachable"
         ? words.retry
         : `${words.send} · ${count} · ${formatTaka(total)}`;
 
@@ -225,7 +241,13 @@ export function TableOrdering({ tableKey, menu }: TableOrderingProps) {
       <div className="cartbar">
         <div className="inner">
           {state.kind === "sent" && <div className="status sent">{words.sent}</div>}
-          {state.kind === "failed" && <div className="status failed">{words.failed}</div>}
+          {state.kind === "unreachable" && <div className="status failed">{words.unreachable}</div>}
+          {state.kind === "rejected" && (
+            <div className="status failed" role="alert">
+              {words.rejected}
+              {state.reason && <small lang="en">{state.reason}</small>}
+            </div>
+          )}
 
           <button className="send" disabled={count === 0 || state.kind === "sending"} onClick={send}>
             {sendLabel}

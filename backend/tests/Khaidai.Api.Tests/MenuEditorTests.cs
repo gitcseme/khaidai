@@ -1,4 +1,6 @@
 using System.Net;
+using System.Net.Http.Json;
+using System.Text.Json;
 using Khaidai.Api.Tests.Harness;
 using static Khaidai.Api.Tests.Harness.MenuEditor;
 
@@ -21,7 +23,7 @@ public sealed class MenuEditorTests(KhaidaiApp app)
             new Bilingual("Thick and peppery", "ঘন ও ঝাল"),
             new Bilingual("Slow-cooked chicken stock with sweet corn and egg.", null),
             new Bilingual("Chicken, corn, egg, pepper", "মুরগি, ভুট্টা, ডিম, গোলমরিচ"),
-            PriceTaka: 180,
+            PricePoisha: 18_000,
             ServesMin: 2,
             ServesMax: 3,
             Hidden: false));
@@ -45,9 +47,9 @@ public sealed class MenuEditorTests(KhaidaiApp app)
         var editor = (await app.SignedInStaff(star, StaffRole.Manager)).MenuEditor();
         var mains = await editor.AddedCategory("Mains");
         var drafts = await editor.AddedCategory("Drafts");
-        await editor.AddedItem(Item(mains.Id, "Kacchi Biryani", 420));
-        var secret = await editor.AddedItem(Item(mains.Id, "Chef's Experiment", 999) with { Hidden = true });
-        await editor.AddedItem(Item(drafts.Id, "Next Week's Special", 500) with { Hidden = true });
+        await editor.AddedItem(Item(mains.Id, "Kacchi Biryani", 42_000));
+        var secret = await editor.AddedItem(Item(mains.Id, "Chef's Experiment", 99_900) with { Hidden = true });
+        await editor.AddedItem(Item(drafts.Id, "Next Week's Special", 50_000) with { Hidden = true });
         var phone = app.NewGuestPhone();
 
         var menu = await phone.Menu(star.TableKey);
@@ -66,8 +68,8 @@ public sealed class MenuEditorTests(KhaidaiApp app)
         var editor = (await app.SignedInStaff(star, StaffRole.Manager)).MenuEditor();
         var mains = await editor.AddedCategory("Mains");
 
-        var nameless = await editor.AddItem(Item(mains.Id, "x", 100) with { Name = new Bilingual("  ", "") });
-        var banglaOnly = await editor.AddItem(Item(mains.Id, "x", 100) with { Name = new Bilingual(null, " ফুচকা ") });
+        var nameless = await editor.AddItem(Item(mains.Id, "x", 10_000) with { Name = new Bilingual("  ", "") });
+        var banglaOnly = await editor.AddItem(Item(mains.Id, "x", 10_000) with { Name = new Bilingual(null, " ফুচকা ") });
 
         Assert.Equal(HttpStatusCode.UnprocessableEntity, nameless.StatusCode);
         Assert.Equal(HttpStatusCode.OK, banglaOnly.StatusCode);
@@ -77,7 +79,8 @@ public sealed class MenuEditorTests(KhaidaiApp app)
 
     public static TheoryData<string, Func<MenuItemRequest, MenuItemRequest>> NonsenseItems => new()
     {
-        { "a negative price", i => i with { PriceTaka = -1 } },
+        { "a negative price", i => i with { PricePoisha = -100 } },
+        { "a price over a million taka", i => i with { PricePoisha = 100_000_100 } },
         { "serves nobody", i => i with { ServesMin = 0, ServesMax = 0 } },
         { "serves a range the wrong way round", i => i with { ServesMin = 4, ServesMax = 2 } },
         { "serves up to a number, from none", i => i with { ServesMin = null, ServesMax = 3 } },
@@ -93,10 +96,49 @@ public sealed class MenuEditorTests(KhaidaiApp app)
         var editor = (await app.SignedInStaff(star, StaffRole.Manager)).MenuEditor();
         var mains = await editor.AddedCategory("Mains");
 
-        var response = await editor.AddItem(nonsense(Item(mains.Id, "Kacchi Biryani", 420)));
+        var response = await editor.AddItem(nonsense(Item(mains.Id, "Kacchi Biryani", 42_000)));
 
         Assert.Equal(HttpStatusCode.UnprocessableEntity, response.StatusCode);
         Assert.Empty((await editor.Menu()).Categories[0].Items);
+    }
+
+    [Fact]
+    public async Task A_price_is_in_whole_taka()
+    {
+        var star = await app.Arrange.Restaurant();
+        var editor = (await app.SignedInStaff(star, StaffRole.Manager)).MenuEditor();
+        var mains = await editor.AddedCategory("Mains");
+        var kacchi = await editor.AddedItem(Item(mains.Id, "Kacchi Biryani", 42_000));
+
+        var added = await editor.AddItem(Item(mains.Id, "Tehari", 25_050));
+        var changed = await editor.UpdateItem(kacchi.Id, Item(mains.Id, "Kacchi Biryani", 42_001));
+
+        Assert.Equal(
+            [HttpStatusCode.UnprocessableEntity, HttpStatusCode.UnprocessableEntity],
+            [added.StatusCode, changed.StatusCode]);
+        Assert.Equal(
+            "A price is a whole number of taka, from 0 to 1,000,000.",
+            await added.ProblemDetail());
+        Assert.Equal([42_000L], (await editor.Menu()).Categories[0].Items.Select(i => i.PricePoisha));
+    }
+
+    [Fact]
+    public async Task A_price_set_in_the_editor_is_what_Guests_see_and_the_Kitchen_charges()
+    {
+        var star = await app.Arrange.Restaurant();
+        var editor = (await app.SignedInStaff(star, StaffRole.Manager)).MenuEditor();
+        var mains = await editor.AddedCategory("Mains");
+        var kacchi = await editor.AddedItem(Item(mains.Id, "Kacchi Biryani", 42_000));
+        var phone = app.NewGuestPhone();
+
+        var onTheMenu = Assert.Single((await phone.Menu(star.TableKey)).Items).PricePoisha;
+        await phone.SendRound(star.TableKey, Guid.NewGuid(), new LineRequest(kacchi.Id, 1));
+
+        await using var kitchen = await app.OpenKitchenScreen(star);
+        var line = Assert.Single(Assert.Single(await kitchen.Rounds()).Lines);
+        Assert.Equal(
+            (42_000L, 42_000L, 42_000L),
+            (kacchi.PricePoisha, onTheMenu, line.UnitPricePoisha));
     }
 
     [Fact]
@@ -105,7 +147,7 @@ public sealed class MenuEditorTests(KhaidaiApp app)
         var star = await app.Arrange.Restaurant();
         var editor = (await app.SignedInStaff(star, StaffRole.Manager)).MenuEditor();
         var snacks = await editor.AddedCategory(null, "নাস্তা");
-        var fuchka = await editor.AddedItem(Item(snacks.Id, "x", 60) with { Name = new Bilingual(null, "ফুচকা") });
+        var fuchka = await editor.AddedItem(Item(snacks.Id, "x", 6_000) with { Name = new Bilingual(null, "ফুচকা") });
 
         await app.NewGuestPhone().SendRound(star.TableKey, Guid.NewGuid(), new LineRequest(fuchka.Id, 2));
 
@@ -121,9 +163,9 @@ public sealed class MenuEditorTests(KhaidaiApp app)
         var editor = (await app.SignedInStaff(star, StaffRole.Manager)).MenuEditor();
         var mains = await editor.AddedCategory("Mains");
 
-        await editor.AddedItem(Item(mains.Id, "Platter", 1200) with { ServesMin = 4 });
-        await editor.AddedItem(Item(mains.Id, "Kacchi Biryani", 420) with { ServesMin = 2, ServesMax = 3 });
-        await editor.AddedItem(Item(mains.Id, "Borhani", 80));
+        await editor.AddedItem(Item(mains.Id, "Platter", 120_000) with { ServesMin = 4 });
+        await editor.AddedItem(Item(mains.Id, "Kacchi Biryani", 42_000) with { ServesMin = 2, ServesMax = 3 });
+        await editor.AddedItem(Item(mains.Id, "Borhani", 8_000));
 
         Assert.Equal(
             [(4, 4), (2, 3), ((int?)null, (int?)null)],
@@ -151,10 +193,10 @@ public sealed class MenuEditorTests(KhaidaiApp app)
         var editor = (await app.SignedInStaff(star, StaffRole.Manager)).MenuEditor();
         var mains = await editor.AddedCategory("Mains");
         var drinks = await editor.AddedCategory("Drinks");
-        var kacchi = await editor.AddedItem(Item(mains.Id, "Kacchi Biryani", 420));
-        var tehari = await editor.AddedItem(Item(mains.Id, "Tehari", 250));
-        var morog = await editor.AddedItem(Item(mains.Id, "Morog Polao", 380));
-        await editor.AddedItem(Item(drinks.Id, "Borhani", 80));
+        var kacchi = await editor.AddedItem(Item(mains.Id, "Kacchi Biryani", 42_000));
+        var tehari = await editor.AddedItem(Item(mains.Id, "Tehari", 25_000));
+        var morog = await editor.AddedItem(Item(mains.Id, "Morog Polao", 38_000));
+        await editor.AddedItem(Item(drinks.Id, "Borhani", 8_000));
 
         Assert.Equal(HttpStatusCode.NoContent, (await editor.OrderCategories(drinks.Id, mains.Id)).StatusCode);
         Assert.Equal(HttpStatusCode.NoContent, (await editor.OrderItems(mains.Id, morog.Id, kacchi.Id, tehari.Id)).StatusCode);
@@ -171,9 +213,9 @@ public sealed class MenuEditorTests(KhaidaiApp app)
         var editor = (await app.SignedInStaff(star, StaffRole.Manager)).MenuEditor();
         var mains = await editor.AddedCategory("Mains");
         var drinks = await editor.AddedCategory("Drinks");
-        var kacchi = await editor.AddedItem(Item(mains.Id, "Kacchi Biryani", 420));
-        var tehari = await editor.AddedItem(Item(mains.Id, "Tehari", 250));
-        var borhani = await editor.AddedItem(Item(drinks.Id, "Borhani", 80));
+        var kacchi = await editor.AddedItem(Item(mains.Id, "Kacchi Biryani", 42_000));
+        var tehari = await editor.AddedItem(Item(mains.Id, "Tehari", 25_000));
+        var borhani = await editor.AddedItem(Item(drinks.Id, "Borhani", 8_000));
 
         var missing = await editor.OrderCategories(drinks.Id);
         var repeated = await editor.OrderCategories(drinks.Id, mains.Id, drinks.Id);
@@ -193,9 +235,9 @@ public sealed class MenuEditorTests(KhaidaiApp app)
         var star = await app.Arrange.Restaurant();
         var editor = (await app.SignedInStaff(star, StaffRole.Manager)).MenuEditor();
         var mains = await editor.AddedCategory("Mains");
-        var kacchi = await editor.AddedItem(Item(mains.Id, "Kacchi Biryani", 420));
+        var kacchi = await editor.AddedItem(Item(mains.Id, "Kacchi Biryani", 42_000));
 
-        var changed = await editor.UpdateItem(kacchi.Id, Item(mains.Id, "Kacchi Biryani (Full)", 450) with
+        var changed = await editor.UpdateItem(kacchi.Id, Item(mains.Id, "Kacchi Biryani (Full)", 45_000) with
         {
             Name = new Bilingual("Kacchi Biryani (Full)", "কাচ্চি বিরিয়ানি (ফুল)"),
             ServesMin = 2,
@@ -215,10 +257,10 @@ public sealed class MenuEditorTests(KhaidaiApp app)
         var editor = (await app.SignedInStaff(star, StaffRole.Manager)).MenuEditor();
         var mains = await editor.AddedCategory("Mains");
         var drinks = await editor.AddedCategory("Drinks");
-        var borhani = await editor.AddedItem(Item(mains.Id, "Borhani", 80));
-        await editor.AddedItem(Item(drinks.Id, "Lassi", 120));
+        var borhani = await editor.AddedItem(Item(mains.Id, "Borhani", 8_000));
+        await editor.AddedItem(Item(drinks.Id, "Lassi", 12_000));
 
-        (await editor.UpdateItem(borhani.Id, Item(drinks.Id, "Borhani", 80))).EnsureSuccessStatusCode();
+        (await editor.UpdateItem(borhani.Id, Item(drinks.Id, "Borhani", 8_000))).EnsureSuccessStatusCode();
 
         var menu = await editor.Menu();
         Assert.Empty(menu.Categories[0].Items);
@@ -243,7 +285,7 @@ public sealed class MenuEditorTests(KhaidaiApp app)
     [Fact]
     public async Task Guests_see_the_Menu_first_in_the_language_the_Restaurant_chooses_English_until_it_does()
     {
-        var star = await app.Arrange.Restaurant(("Kacchi Biryani", 420));
+        var star = await app.Arrange.Restaurant(("Kacchi Biryani", 42_000));
         var editor = (await app.SignedInStaff(star, StaffRole.Manager)).MenuEditor();
         var phone = app.NewGuestPhone();
         var before = (await phone.Menu(star.TableKey)).DefaultLanguage;
@@ -264,13 +306,14 @@ public sealed class MenuEditorTests(KhaidaiApp app)
         var star = await app.Arrange.Restaurant();
         var editor = (await app.SignedInStaff(star, StaffRole.Manager)).MenuEditor();
         var mains = await editor.AddedCategory("Mains");
-        var kacchi = await editor.AddedItem(Item(mains.Id, "Kacchi Biryani", 420));
+        var kacchi = await editor.AddedItem(Item(mains.Id, "Kacchi Biryani", 42_000));
 
-        Assert.Equal(HttpStatusCode.NotFound, (await editor.UpdateItem(Guid.NewGuid(), Item(mains.Id, "x", 1))).StatusCode);
-        Assert.Equal(HttpStatusCode.NotFound, (await editor.UpdateItem(kacchi.Id, Item(Guid.NewGuid(), "x", 1))).StatusCode);
-        Assert.Equal(HttpStatusCode.NotFound, (await editor.AddItem(Item(Guid.NewGuid(), "x", 1))).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await editor.UpdateItem(Guid.NewGuid(), Item(mains.Id, "x", 100))).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await editor.UpdateItem(kacchi.Id, Item(Guid.NewGuid(), "x", 100))).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await editor.AddItem(Item(Guid.NewGuid(), "x", 100))).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await editor.RenameCategory(Guid.NewGuid(), new Bilingual("x", null))).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await editor.OrderItems(Guid.NewGuid())).StatusCode);
+        Assert.Empty(await (await editor.OrderItems(Guid.NewGuid())).Content.ReadAsByteArrayAsync());
     }
     [Theory]
     [InlineData(StaffRole.Manager)]

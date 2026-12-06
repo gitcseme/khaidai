@@ -14,43 +14,25 @@ public sealed class AdminAuthentication(
     IOptionsMonitor<AuthenticationSchemeOptions> options,
     ILoggerFactory logger,
     UrlEncoder encoder,
+    TimeProvider clock,
     AdminSessions sessions)
-    : AuthenticationHandler<AuthenticationSchemeOptions>(options, logger, encoder)
+    : SessionAuthentication(Cookie, options, logger, encoder, clock)
 {
-    public const string Scheme = "AdminSession";
+    public const string SchemeName = "AdminSession";
     public const string Policy = "KhaidaiAdmin";
-    public const string CookieName = "kd_admin";
 
-    private const string CookiePath = "/api/admin";
+    /// <summary>Sent only to the back-office API.</summary>
+    public static readonly SessionCookie Cookie = new("kd_admin", "/api/admin");
+
     private const string SessionIdClaim = "khaidai.admin-session";
-
-    public static void SetCookie(HttpContext http, string token, TimeSpan maxAge) =>
-        http.Response.Cookies.Append(CookieName, token, new CookieOptions
-        {
-            HttpOnly = true,
-            Secure = http.Request.IsHttps,
-            SameSite = SameSiteMode.Strict,
-            MaxAge = maxAge,
-            Path = CookiePath,
-        });
-
-    public static void DeleteCookie(HttpContext http) =>
-        http.Response.Cookies.Delete(CookieName, new CookieOptions { Path = CookiePath });
 
     public static Guid SessionId(ClaimsPrincipal user) => Guid.Parse(user.FindFirstValue(SessionIdClaim)!);
 
-    protected override async Task<AuthenticateResult> HandleAuthenticateAsync()
+    protected override async Task<ResumedClaims?> Resume(string token)
     {
-        var token = Request.Cookies[CookieName];
-        if (string.IsNullOrEmpty(token))
+        if (await sessions.Resume(token) is not { } admin)
         {
-            return AuthenticateResult.NoResult();
-        }
-
-        var admin = await sessions.Resume(token);
-        if (admin is null)
-        {
-            return AuthenticateResult.NoResult();
+            return null;
         }
 
         Claim[] claims =
@@ -59,8 +41,7 @@ public sealed class AdminAuthentication(
             new(ClaimTypes.Email, admin.Email),
             new(SessionIdClaim, admin.SessionId.ToString()),
         ];
-        var principal = new ClaimsPrincipal(new ClaimsIdentity(claims, Scheme));
 
-        return AuthenticateResult.Success(new AuthenticationTicket(principal, Scheme));
+        return new ResumedClaims(claims);
     }
 }

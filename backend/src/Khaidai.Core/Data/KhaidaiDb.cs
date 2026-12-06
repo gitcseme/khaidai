@@ -3,6 +3,7 @@ using System.Linq.Expressions;
 using Khaidai.Core.Admin;
 using Khaidai.Core.Menu;
 using Khaidai.Core.Ordering;
+using Khaidai.Core.Sessions;
 using Khaidai.Core.Staff;
 using Khaidai.Core.Tenancy;
 using Microsoft.EntityFrameworkCore;
@@ -15,11 +16,17 @@ namespace Khaidai.Core.Data;
 /// it is scoped to (<see cref="ScopeTo"/>); scoped to none, it sees no Restaurant's rows at all. An EF Core
 /// filter on every <see cref="IRestaurantOwned"/> entity scopes each query, and Postgres row-level security
 /// (see <see cref="RestaurantScopeInterceptor"/>) blocks whatever a query might still reach.
+/// A unit of work is scoped once: in a request, by the Api's route-group seam (<c>RestaurantScope</c>), and
+/// Core services only read <see cref="RestaurantId"/>.
 /// </remarks>
 public sealed class KhaidaiDb(DbContextOptions<KhaidaiDb> options) : DbContext(options)
 {
     /// <summary>The Restaurant this unit of work is for; null until it is scoped to one.</summary>
-    public Guid? RestaurantId { get; private set; }
+    public Guid? ScopedRestaurantId { get; private set; }
+
+    /// <summary>The Restaurant this unit of work is for; throws while it isn't scoped to one.</summary>
+    public Guid RestaurantId =>
+        ScopedRestaurantId ?? throw new InvalidOperationException("This unit of work isn't scoped to a Restaurant.");
 
     public DbSet<Restaurant> Restaurants => Set<Restaurant>();
 
@@ -43,10 +50,23 @@ public sealed class KhaidaiDb(DbContextOptions<KhaidaiDb> options) : DbContext(o
 
     public DbSet<AdminSession> AdminSessions => Set<AdminSession>();
 
-    /// <summary>Works for <paramref name="restaurantId"/> from now on, in EF queries and the database alike.</summary>
+    /// <summary>
+    /// Works for <paramref name="restaurantId"/> from now on, in EF queries and the database alike. Scoping again
+    /// to the same Restaurant changes nothing; to another one, it throws: a unit of work never changes Restaurant.
+    /// </summary>
     public async Task ScopeTo(Guid restaurantId)
     {
-        RestaurantId = restaurantId;
+        if (ScopedRestaurantId == restaurantId)
+        {
+            return;
+        }
+
+        if (ScopedRestaurantId is not null)
+        {
+            throw new InvalidOperationException("This unit of work is scoped to another Restaurant already.");
+        }
+
+        ScopedRestaurantId = restaurantId;
 
         if (Database.GetDbConnection().State == ConnectionState.Open)
         {
@@ -65,6 +85,21 @@ public sealed class KhaidaiDb(DbContextOptions<KhaidaiDb> options) : DbContext(o
     /// <summary>Scopes to the Restaurant of the Staff session with this token hash; false if there is none.</summary>
     public Task<bool> ScopeToRestaurantOfStaffSession(string tokenHash) =>
         ScopeToRestaurantFrom($"SELECT khaidai_restaurant_of_staff_session({tokenHash}) AS \"Value\"");
+
+    /// <summary>Scopes to the Restaurant with this slug; false if there is none.</summary>
+    public async Task<bool> ScopeToRestaurantWithSlug(string slug)
+    {
+        // Restaurants aren't Restaurant-owned rows, so any unit of work can find one by its slug.
+        var restaurantId = await Restaurants.Where(r => r.Slug == slug).Select(r => (Guid?)r.Id).SingleOrDefaultAsync();
+        if (restaurantId is null)
+        {
+            return false;
+        }
+
+        await ScopeTo(restaurantId.Value);
+
+        return true;
+    }
 
     /// <summary>
     /// Some requests only say which Restaurant they are for through a key, a phone number or a token. These
@@ -143,6 +178,7 @@ public sealed class KhaidaiDb(DbContextOptions<KhaidaiDb> options) : DbContext(o
         model.Entity<StaffMember>(e =>
         {
             e.HasIndex(s => s.Phone).IsUnique();
+            LockoutColumns(e, s => s.Lockout, wrongTries: "WrongPins");
         });
 
         model.Entity<StaffSession>(e =>
@@ -154,6 +190,7 @@ public sealed class KhaidaiDb(DbContextOptions<KhaidaiDb> options) : DbContext(o
         model.Entity<KhaidaiAdmin>(e =>
         {
             e.HasIndex(a => a.Email).IsUnique();
+            LockoutColumns(e, a => a.Lockout, wrongTries: "WrongAttempts");
         });
 
         model.Entity<AdminSession>(e =>
@@ -168,13 +205,25 @@ public sealed class KhaidaiDb(DbContextOptions<KhaidaiDb> options) : DbContext(o
     /// <summary>A Menu text in two columns, such as NameEn and NameBn.</summary>
     private static void BilingualColumns<T>(
         EntityTypeBuilder<T> entity,
-        Expression<Func<T, Bilingual>> text,
+        Expression<Func<T, Bilingual?>> text,
         string prefix)
         where T : class =>
         entity.ComplexProperty(text, t =>
         {
             t.Property(b => b.En).HasColumnName($"{prefix}En");
             t.Property(b => b.Bn).HasColumnName($"{prefix}Bn");
+        });
+
+    /// <summary>A sign-in's lockout in the account's own columns: its wrong tries, and LockedUntil.</summary>
+    private static void LockoutColumns<T>(
+        EntityTypeBuilder<T> entity,
+        Expression<Func<T, Lockout?>> lockout,
+        string wrongTries)
+        where T : class =>
+        entity.ComplexProperty(lockout, l =>
+        {
+            l.Property(x => x.WrongTries).HasColumnName(wrongTries);
+            l.Property(x => x.LockedUntil).HasColumnName(nameof(Lockout.LockedUntil));
         });
 
     /// <summary>Every query on Restaurant-owned rows sees those of the unit of work's Restaurant only.</summary>
@@ -191,11 +240,12 @@ public sealed class KhaidaiDb(DbContextOptions<KhaidaiDb> options) : DbContext(o
                 .WithMany()
                 .HasForeignKey(nameof(IRestaurantOwned.RestaurantId));
 
-            // row => (Guid?)row.RestaurantId == this.RestaurantId
+            // row => (Guid?)row.RestaurantId == this.ScopedRestaurantId: a property of the context, so EF reads
+            // it again for every unit of work, and an unscoped one matches no row instead of throwing.
             var row = Expression.Parameter(type.ClrType, "row");
             var scoped = Expression.Equal(
                 Expression.Convert(Expression.Property(row, nameof(IRestaurantOwned.RestaurantId)), typeof(Guid?)),
-                Expression.Property(Expression.Constant(this), nameof(RestaurantId)));
+                Expression.Property(Expression.Constant(this), nameof(ScopedRestaurantId)));
 
             model.Entity(type.ClrType).HasQueryFilter(Expression.Lambda(scoped, row));
         }

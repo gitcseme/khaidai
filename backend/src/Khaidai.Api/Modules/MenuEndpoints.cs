@@ -27,20 +27,14 @@ public static class MenuEndpoints
 
     public static void MapMenu(this IEndpointRouteBuilder app)
     {
-        app.MapGet("/api/tables/{tableKey}/menu", async (string tableKey, GuestMenu guestMenu) =>
-            await guestMenu.AtTable(tableKey) is { } menu ? Results.Ok(ToDto(menu)) : Results.NotFound());
+        app.MapTableGroup().MapGet("/menu", async (string tableKey, GuestMenu guestMenu) =>
+            ToDto(await guestMenu.AtTable(tableKey)));
     }
-
-    /// <summary>How the API spells a language: "en" or "bn".</summary>
-    public static string Code(Language language) => language.ToString().ToLowerInvariant();
-
-    public static Language? ParseLanguage(string? code) =>
-        Enum.GetValues<Language>().Select(l => (Language?)l).FirstOrDefault(l => Code(l!.Value) == code);
 
     private static MenuDto ToDto(GuestMenuView menu) => new(
         new Bilingual(menu.Restaurant.NameEn, menu.Restaurant.NameBn),
         menu.Table.Label,
-        Code(menu.Restaurant.DefaultLanguage),
+        menu.Restaurant.DefaultLanguage.Code(),
         menu.Categories
             .Select(c => new MenuCategoryDto(c.Category.Id, c.Category.Name, c.Items.Select(ToDto).ToList()))
             .ToList());

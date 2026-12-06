@@ -6,18 +6,6 @@ namespace Khaidai.Core.Tenancy;
 
 public sealed record NewRestaurant(string NameEn, string NameBn, string Slug, string OwnerName, string OwnerPhone);
 
-public abstract record CreateRestaurantResult
-{
-    public sealed record Created(Restaurant Restaurant) : CreateRestaurantResult;
-
-    public sealed record Invalid(string Reason) : CreateRestaurantResult;
-
-    public sealed record SlugTaken : CreateRestaurantResult;
-
-    /// <summary>The Owner's phone number already signs in a Staff member, here or at another Restaurant.</summary>
-    public sealed record PhoneTaken : CreateRestaurantResult;
-}
-
 /// <summary>
 /// Khaidai Admin creates a Restaurant together with its first Owner, who claims the account by choosing a PIN.
 /// </summary>
@@ -26,11 +14,11 @@ public sealed class RestaurantOnboarding(KhaidaiDb db, TimeProvider clock)
     /// <summary>Every Restaurant on Khaidai, by English name, for Khaidai Admin to pick one.</summary>
     public async Task<IReadOnlyList<Restaurant>> All() => await db.Restaurants.OrderBy(r => r.NameEn).ToListAsync();
 
-    public async Task<CreateRestaurantResult> Create(NewRestaurant request)
+    public async Task<Outcome<Restaurant>> Create(NewRestaurant request)
     {
         if (WhyInvalid(request) is { } reason)
         {
-            return new CreateRestaurantResult.Invalid(reason);
+            return Refusal.Invalid(reason);
         }
 
         var restaurant = new Restaurant
@@ -60,11 +48,11 @@ public sealed class RestaurantOnboarding(KhaidaiDb db, TimeProvider clock)
             db.ChangeTracker.Clear();
 
             return unique.TableName == "Restaurants"
-                ? new CreateRestaurantResult.SlugTaken()
-                : new CreateRestaurantResult.PhoneTaken();
+                ? Refusal.Conflict("Another Restaurant has that slug.")
+                : Refusal.Conflict(PhoneNumber.Taken);
         }
 
-        return new CreateRestaurantResult.Created(restaurant);
+        return restaurant;
     }
 
     private static string? WhyInvalid(NewRestaurant request)
@@ -86,7 +74,7 @@ public sealed class RestaurantOnboarding(KhaidaiDb db, TimeProvider clock)
 
         if (!PhoneNumber.IsMobile(request.OwnerPhone))
         {
-            return "The Owner needs a Bangladeshi mobile number, like 01712345678.";
+            return PhoneNumber.MobileNeeded("The Owner");
         }
 
         return null;

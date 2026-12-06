@@ -1,5 +1,5 @@
 import { notFound } from "next/navigation";
-import { tableMenuPath, type TableMenu } from "@khaidai/api-client";
+import { getTableMenu } from "@khaidai/api-client";
 import { TableOrdering } from "./TableOrdering";
 
 const api = process.env.KHAIDAI_API_URL ?? "http://localhost:5080";
@@ -12,16 +12,14 @@ type TablePageProps = {
 export default async function TablePage({ params }: TablePageProps) {
   const { tableKey } = await params;
 
-  const response = await fetch(`${api}${tableMenuPath(tableKey)}`, { cache: "no-store" });
-  if (response.status === 404) {
+  const menu = await getTableMenu(tableKey, { baseUrl: api });
+  if (menu.kind === "notFound") {
     notFound();
   }
 
-  if (!response.ok) {
-    throw new Error(`The Menu for Table ${tableKey} failed to load (${response.status}).`);
+  if (menu.kind !== "ok") {
+    throw new Error(`The Menu for Table ${tableKey} failed to load (${menu.kind}).`);
   }
 
-  const menu = (await response.json()) as TableMenu;
-
-  return <TableOrdering tableKey={tableKey} menu={menu} />;
+  return <TableOrdering tableKey={tableKey} menu={menu.value} />;
 }

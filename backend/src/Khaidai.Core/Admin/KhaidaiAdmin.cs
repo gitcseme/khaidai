@@ -1,3 +1,5 @@
+using Khaidai.Core.Sessions;
+
 namespace Khaidai.Core.Admin;
 
 public abstract record AdminCheck
@@ -17,9 +19,8 @@ public sealed class KhaidaiAdmin : Entity
 {
     public const int MinimumPasswordLength = 12;
 
-    public const int WrongAttemptsPerLockout = 5;
-
-    public static readonly TimeSpan LockoutTime = TimeSpan.FromMinutes(15);
+    /// <summary>5 wrong attempts lock the account for 15 minutes, every time: no escalation, unlike a Staff PIN.</summary>
+    public static readonly LockoutRule Lockouts = new(WrongTriesPerLockout: 5, LockoutTime: TimeSpan.FromMinutes(15));
 
     /// <summary>How long a setup link works.</summary>
     public static readonly TimeSpan SetupTime = TimeSpan.FromHours(24);
@@ -41,10 +42,8 @@ public sealed class KhaidaiAdmin : Entity
     /// <summary>The time step of the last code used, so no code works twice.</summary>
     public long? LastTotpStep { get; set; }
 
-    /// <summary>Wrong attempts since the last right one or the last lockout.</summary>
-    public int WrongAttempts { get; set; }
-
-    public DateTimeOffset? LockedUntil { get; set; }
+    /// <summary>Wrong attempts since the last right one or the last lockout, and any timed lock.</summary>
+    public Lockout Lockout { get; private set; } = new();
 
     /// <summary>The hash of the one-time setup link's token, while the new Khaidai Admin hasn't used it.</summary>
     public string? SetupTokenHash { get; set; }
@@ -97,33 +96,27 @@ public sealed class KhaidaiAdmin : Entity
     /// </summary>
     public AdminCheck Check(string password, string code, DateTimeOffset now)
     {
-        if (now < LockedUntil)
+        if (Lockout.LockedAt(now) is { } lockedUntil)
         {
-            return new AdminCheck.LockedOut(LockedUntil.Value);
+            return new AdminCheck.LockedOut(lockedUntil);
         }
 
         // Both are checked every time, so the answer's timing doesn't tell which one was wrong.
         var passwordRight = SecretHash.Matches(password, PasswordHash, Decoy);
         var step = UnusedStepOf(code, now);
+        var right = passwordRight && step is not null;
 
-        if (passwordRight && step is not null)
+        if (right)
         {
             LastTotpStep = step;
-            WrongAttempts = 0;
-            LockedUntil = null;
-
-            return new AdminCheck.Right();
         }
 
-        if (++WrongAttempts >= WrongAttemptsPerLockout)
+        return Lockout.Count(right, now, Lockouts) switch
         {
-            WrongAttempts = 0;
-            LockedUntil = now + LockoutTime;
-
-            return new AdminCheck.LockedOut(LockedUntil.Value);
-        }
-
-        return new AdminCheck.Wrong();
+            LockoutCount.Right => new AdminCheck.Right(),
+            LockoutCount.JustLocked locked => new AdminCheck.LockedOut(locked.Until),
+            _ => new AdminCheck.Wrong(),
+        };
     }
 
     public bool IsWaitingForSetup(DateTimeOffset now) => SetupTokenHash is not null && now <= SetupUntil;

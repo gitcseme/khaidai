@@ -1,4 +1,5 @@
 using Khaidai.Core.Data;
+using Khaidai.Core.Sessions;
 using Microsoft.EntityFrameworkCore;
 
 namespace Khaidai.Core.Admin;
@@ -6,17 +7,16 @@ namespace Khaidai.Core.Admin;
 public sealed record SignedInAdmin(Guid SessionId, Guid KhaidaiAdminId, string Email);
 
 /// <summary>Finds the Khaidai Admin session behind a device's token.</summary>
-public sealed class AdminSessions(KhaidaiDb db, TimeProvider clock)
+public sealed class AdminSessions(KhaidaiDb db, IDbContextFactory<KhaidaiDb> units, TimeProvider clock)
 {
-    public Task<SignedInAdmin?> Resume(string token)
+    /// <summary>Who is signed in with this token; null if nobody is. It works in a unit of work of its own.</summary>
+    public async Task<SignedInAdmin?> Resume(string token)
     {
-        var tokenHash = SessionToken.HashOf(token);
-        var now = clock.GetUtcNow();
+        await using var unit = await units.CreateDbContextAsync();
 
-        return (
-                from session in db.AdminSessions
-                join admin in db.KhaidaiAdmins on session.KhaidaiAdminId equals admin.Id
-                where session.TokenHash == tokenHash && session.ExpiresAt > now
+        return await (
+                from session in unit.AdminSessions.Live(token, clock.GetUtcNow())
+                join admin in unit.KhaidaiAdmins on session.KhaidaiAdminId equals admin.Id
                 select new SignedInAdmin(session.Id, admin.Id, admin.Email))
             .SingleOrDefaultAsync();
     }

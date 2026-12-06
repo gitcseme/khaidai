@@ -21,7 +21,9 @@ public static class CoreServiceCollectionExtensions
     {
         var connectionString = ConnectionString(configuration);
 
-        services.AddDbContext<KhaidaiDb>(options => options
+        // A request's unit of work is the scoped KhaidaiDb, which the factory registers too; the factory makes
+        // short-lived ones of their own, such as the one resuming a session before the request is scoped.
+        services.AddDbContextFactory<KhaidaiDb>(options => options
             .UseNpgsql(connectionString)
             .AddInterceptors(new RestaurantScopeInterceptor()));
 
@@ -61,6 +63,7 @@ public static class CoreServiceCollectionExtensions
         services.AddScoped<AdminAccounts>();
         services.AddScoped<RestaurantOnboarding>();
         services.AddScoped<MenuEditor>();
+        services.AddScoped<OrderableMenu>();
         services.AddScoped<GuestMenu>();
 
         return services;

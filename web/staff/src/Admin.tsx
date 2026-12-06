@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
+import { useMemo, useState, type FormEvent } from "react";
 import {
   addAdmin,
   adminMenuEditor,
@@ -7,62 +7,58 @@ import {
   createRestaurant,
   getAdminMe,
   getAdminRestaurants,
-  type AdminMe,
-  type AdminRestaurant,
 } from "@khaidai/api-client";
 import { Field, Problem, useSubmit } from "./forms";
 import { MenuEditor } from "./MenuEditor";
+import { Loaded, Session, useOutcome, useScreenData } from "./outcomes";
+import { pathOf, type Route } from "./routes";
 
-const RETRY_MS = 3000;
+/**
+ * The back office at /admin, for Khaidai Admin only: signed in with email, password and an authenticator code. It
+ * opens on the back office itself or on one Restaurant's Menu.
+ */
+export function AdminApp({ route }: { route: Extract<Route, { name: "backOffice" | "adminMenu" }> }) {
+  const { state: me, reload } = useOutcome(getAdminMe);
+  const session = useMemo(() => ({ signedOut: () => void reload() }), [reload]);
 
-/** The back office at /admin, for Khaidai Admin only: signed in with email, password and an authenticator code. */
-export function AdminApp() {
-  // undefined: still finding out; null: no Khaidai Admin signed in on this device.
-  const [me, setMe] = useState<AdminMe | null | undefined>(undefined);
-
-  const load = useCallback(function loadMe() {
-    getAdminMe()
-      .then(setMe)
-      .catch(() => setTimeout(loadMe, RETRY_MS));
-  }, []);
-
-  useEffect(load, [load]);
-
-  if (me === undefined) {
-    return <p className="empty">Loading…</p>;
+  if (me.kind === "signedOut") {
+    return (
+      <Session.Provider value={session}>
+        <AdminSignIn onSignedIn={() => void reload()} />
+      </Session.Provider>
+    );
   }
-
-  if (me === null) {
-    return <AdminSignIn onSignedIn={load} />;
-  }
-
-  // The back office's Menu editor for one Restaurant, at /admin/restaurants/<slug>/menu.
-  const menuOf = location.pathname.match(/^\/admin\/restaurants\/([^/]+)\/menu$/)?.[1];
 
   return (
-    <>
-      <header className="who">
-        <span>Khaidai Admin · {me.email}</span>
-        <nav>
-          <a href="/admin" aria-current={menuOf ? undefined : "page"}>
-            Back office
-          </a>
-        </nav>
-        <button type="button" className="link" onClick={() => void adminSignOut().finally(load)}>
-          Sign out
-        </button>
-      </header>
+    <Session.Provider value={session}>
+      <Loaded state={me} loading="Loading…">
+        {(me) => (
+          <>
+            <header className="who">
+              <span>Khaidai Admin · {me.email}</span>
+              <nav>
+                <a href={pathOf({ name: "backOffice" })} aria-current={route.name === "backOffice" ? "page" : undefined}>
+                  Back office
+                </a>
+              </nav>
+              <button type="button" className="link" onClick={() => void adminSignOut().then(reload)}>
+                Sign out
+              </button>
+            </header>
 
-      {menuOf ? (
-        <AdminMenu slug={decodeURIComponent(menuOf)} onSignedOut={load} />
-      ) : (
-        <main className="back-office">
-          <Restaurants />
-          <CreateRestaurant />
-          <AddAdmin />
-        </main>
-      )}
-    </>
+            {route.name === "adminMenu" ? (
+              <AdminMenu slug={route.slug} />
+            ) : (
+              <main className="back-office">
+                <Restaurants />
+                <CreateRestaurant />
+                <AddAdmin />
+              </main>
+            )}
+          </>
+        )}
+      </Loaded>
+    </Session.Provider>
   );
 }
 
@@ -70,23 +66,18 @@ function AdminSignIn({ onSignedIn }: { onSignedIn: () => void }) {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [code, setCode] = useState("");
-  const { error, busy, run } = useSubmit();
+  const { error, busy, submit } = useSubmit();
 
-  const submit = (e: FormEvent) =>
-    run(e, async () => {
-      try {
-        await adminSignIn(email, password, code);
-        onSignedIn();
-      } finally {
-        setCode("");
-      }
-    });
+  const signIn = async (e: FormEvent) => {
+    await submit(e, () => adminSignIn(email, password, code), onSignedIn);
+    setCode("");
+  };
 
   return (
     <main className="sign-in">
       <h1>Khaidai Admin</h1>
 
-      <form onSubmit={submit}>
+      <form onSubmit={signIn}>
         <Field label="Email">
           <input type="email" autoComplete="username" required value={email} onChange={(e) => setEmail(e.target.value)} />
         </Field>
@@ -116,44 +107,42 @@ function AdminSignIn({ onSignedIn }: { onSignedIn: () => void }) {
 }
 
 /** Khaidai Admin editing one Restaurant's Menu on its behalf, with the Staff app's Menu editor. */
-function AdminMenu({ slug, onSignedOut }: { slug: string; onSignedOut: () => void }) {
+function AdminMenu({ slug }: { slug: string }) {
   const api = useMemo(() => adminMenuEditor(slug), [slug]);
 
   return (
     <>
       <p className="on-behalf">Editing the Menu of {slug} on its behalf. Every change is recorded against you.</p>
-      <MenuEditor api={api} onSignedOut={onSignedOut} />
+      <MenuEditor api={api} />
     </>
   );
 }
 
 /** Every Restaurant, each with a link to edit its Menu on its behalf. */
 function Restaurants() {
-  const [restaurants, setRestaurants] = useState<AdminRestaurant[] | null>(null);
-
-  useEffect(() => {
-    getAdminRestaurants().then(setRestaurants, () => setRestaurants([]));
-  }, []);
+  const { state } = useScreenData(getAdminRestaurants);
 
   return (
     <section className="panel">
       <h1>Restaurants</h1>
-      {restaurants === null ? (
-        <p className="empty">Loading…</p>
-      ) : restaurants.length === 0 ? (
-        <p className="empty">No Restaurants yet.</p>
-      ) : (
-        <ul className="restaurants">
-          {restaurants.map((r) => (
-            <li key={r.slug}>
-              <span>
-                {r.name.en} <span lang="bn">{r.name.bn}</span>
-              </span>
-              <a href={`/admin/restaurants/${encodeURIComponent(r.slug)}/menu`}>Edit Menu</a>
-            </li>
-          ))}
-        </ul>
-      )}
+      <Loaded state={state} loading="Loading…">
+        {(restaurants) =>
+          restaurants.length === 0 ? (
+            <p className="empty">No Restaurants yet.</p>
+          ) : (
+            <ul className="restaurants">
+              {restaurants.map((r) => (
+                <li key={r.slug}>
+                  <span>
+                    {r.name.en} <span lang="bn">{r.name.bn}</span>
+                  </span>
+                  <a href={pathOf({ name: "adminMenu", slug: r.slug })}>Edit Menu</a>
+                </li>
+              ))}
+            </ul>
+          )
+        }
+      </Loaded>
     </section>
   );
 }
@@ -166,24 +155,27 @@ function CreateRestaurant() {
   const [ownerName, setOwnerName] = useState("");
   const [ownerPhone, setOwnerPhone] = useState("");
   const [created, setCreated] = useState<{ slug: string; ownerPhone: string } | null>(null);
-  const { error, busy, run } = useSubmit();
+  const { error, busy, submit } = useSubmit();
 
-  const submit = (e: FormEvent) =>
-    run(e, async () => {
-      const result = await createRestaurant({ nameEn, nameBn, slug, owner: { name: ownerName, phone: ownerPhone } });
-      setCreated({ slug: result.slug, ownerPhone });
-      setNameEn("");
-      setNameBn("");
-      setSlug("");
-      setOwnerName("");
-      setOwnerPhone("");
-    });
+  const create = (e: FormEvent) =>
+    submit(
+      e,
+      () => createRestaurant({ nameEn, nameBn, slug, owner: { name: ownerName, phone: ownerPhone } }),
+      (result) => {
+        setCreated({ slug: result.slug, ownerPhone });
+        setNameEn("");
+        setNameBn("");
+        setSlug("");
+        setOwnerName("");
+        setOwnerPhone("");
+      },
+    );
 
   return (
     <section className="panel">
       <h1>Create a Restaurant</h1>
 
-      <form onSubmit={submit}>
+      <form onSubmit={create}>
         <Field label="Name in English">
           <input required value={nameEn} onChange={(e) => setNameEn(e.target.value)} />
         </Field>
@@ -233,20 +225,23 @@ function CreateRestaurant() {
 function AddAdmin() {
   const [email, setEmail] = useState("");
   const [link, setLink] = useState<string | null>(null);
-  const { error, busy, run } = useSubmit();
+  const { error, busy, submit } = useSubmit();
 
-  const submit = (e: FormEvent) =>
-    run(e, async () => {
-      const { setupToken } = await addAdmin(email);
-      setLink(`${location.origin}/admin/setup/${setupToken}`);
-      setEmail("");
-    });
+  const add = (e: FormEvent) =>
+    submit(
+      e,
+      () => addAdmin(email),
+      ({ setupToken }) => {
+        setLink(location.origin + pathOf({ name: "adminSetup", setupToken }));
+        setEmail("");
+      },
+    );
 
   return (
     <section className="panel">
       <h1>Add a Khaidai Admin</h1>
 
-      <form onSubmit={submit}>
+      <form onSubmit={add}>
         <Field label="Their email">
           <input type="email" required value={email} onChange={(e) => setEmail(e.target.value)} />
         </Field>

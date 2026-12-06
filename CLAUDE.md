@@ -27,14 +27,15 @@ dotnet ef migrations add <Name> --project backend/src/Khaidai.Core # migrations 
 ## Architecture
 
 - **Backend (`backend/`)** is an ASP.NET Core modular monolith.
-  - `Khaidai.Core` holds the domain and the data layer, one folder per module (`Tenancy`, `Staff`, `Admin`, `Menu`, `Ordering`) plus the EF Core `Data` folder. Both the API and the worker host it through `AddKhaidaiCore`.
+  - `Khaidai.Core` holds the domain and the data layer, one folder per module (`Tenancy`, `Staff`, `Admin`, `Menu`, `Ordering`) plus the EF Core `Data` folder and `Sessions`: the session token, server-session and lockout-counter plumbing that Staff and Khaidai Admin sign-in share, each keeping its own limits and rules (ADR 0004). Both the API and the worker host it through `AddKhaidaiCore`.
   - `Khaidai.Api/Modules/*Endpoints.cs` are minimal-API endpoint groups. They keep their request/response records next to them and call into the Core services. Keep constants and enums inside their module; there is no shared kernel.
+  - A Core service that can say no returns `Outcome<T>`: done, or a `Refusal` of some kind with its message, which lives next to its rule in the module (`Core/Outcome.cs` is plumbing only). Endpoints answer with `.Answer(...)`; `Api/Modules/Answers.cs` is the one place that maps a refusal's kind to an HTTP status and ProblemDetails.
   - `Khaidai.Worker` is the future home of scheduled jobs and media processing.
 - **Tenant isolation (ADR 0002)** has two layers:
   - Rows that implement `IRestaurantOwned` get an EF Core query filter.
   - Postgres row-level security also applies. `RestaurantScopeInterceptor` runs `SET ROLE khaidai_app` and sets `khaidai.restaurant_id` on every connection.
-  - A unit of work must be scoped first (`KhaidaiDb.ScopeTo…`), or it sees no rows at all.
-  - Migrations run as the table owner and create the role and the policies. A new Restaurant-owned table needs an RLS policy in its migration.
+  - A unit of work is scoped once, or it sees no rows at all. In a request, the route groups in `Api/Modules/RestaurantScope.cs` decide the Restaurant (Table key, Staff session, or the back office URL's slug); put every endpoint on Restaurant-owned rows in one of them. Core services only read `db.RestaurantId`, which throws while unscoped; scoping again to another Restaurant throws too. Auth handlers resume sessions in a unit of work of their own (`IDbContextFactory<KhaidaiDb>`).
+  - Migrations run as the table owner and create the role and the policies. A new Restaurant-owned table calls `migrationBuilder.IsolateRestaurantRows("Table")` (`Core/Data/RestaurantIsolation.cs`) in its migration; `RestaurantOwnedTablesTests` fails until it does.
 - **Auth.** Staff and Khaidai Admin use separate authentication schemes.
   - Staff sign in with phone + PIN from any device (ADR 0004).
   - There is one authorization policy per `StaffPermission`, mapped to Roles in `StaffPermissions`, plus a step-up policy for sensitive actions.
@@ -47,7 +48,7 @@ dotnet ef migrations add <Name> --project backend/src/Khaidai.Core # migrations 
   - The e2e tests run on a 360 px "budget-android" viewport.
 - **Tests.** API tests host the whole backend in-process with `WebApplicationFactory` against a real Postgres container, using a `FakeTimeProvider` clock (`Harness/KhaidaiApp.cs`).
   - Tests act only through the public HTTP API and the hub, using actor helpers (`GuestPhone`, `StaffDevice`, `SignedInStaff`, `Arrange`).
-  - Don't query the database to assert.
+  - Don't query the database to assert. The one sanctioned database read is `app.Schema` (`Harness/Schema.cs`), which checks the schema's tenant isolation, never a test's data.
 
 ## Agent skills
 

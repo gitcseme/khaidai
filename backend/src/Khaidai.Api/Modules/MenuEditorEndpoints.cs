@@ -1,8 +1,8 @@
 using System.Security.Claims;
-using Khaidai.Core.Data;
+using Khaidai.Core;
 using Khaidai.Core.Menu;
 using Khaidai.Core.Staff;
-using Microsoft.EntityFrameworkCore;
+using Khaidai.Core.Tenancy;
 
 namespace Khaidai.Api.Modules;
 
@@ -20,13 +20,14 @@ public static class MenuEditorEndpoints
     /// <summary>A new order, as dragged: every Category, or every Menu Item of one Category, once each.</summary>
     public sealed record OrderRequest(IReadOnlyList<Guid> Ids);
 
+    /// <param name="PricePoisha">Like all money, in poisha; a Menu Item is priced in whole taka, so ৳420 is 42000.</param>
     public sealed record MenuItemRequest(
         Guid CategoryId,
         Bilingual Name,
         Bilingual ShortDescription,
         Bilingual LongDescription,
         Bilingual Ingredients,
-        long PriceTaka,
+        long PricePoisha,
         int? ServesMin,
         int? ServesMax,
         bool Hidden);
@@ -47,19 +48,18 @@ public static class MenuEditorEndpoints
         Bilingual ShortDescription,
         Bilingual LongDescription,
         Bilingual Ingredients,
-        long PriceTaka,
+        long PricePoisha,
         int? ServesMin,
         int? ServesMax,
         bool Hidden);
 
     public static void MapMenuEditor(this IEndpointRouteBuilder app)
     {
-        var staff = app.MapGroup("/api/staff/menu").RequirePermission(StaffPermission.RunTheRestaurant);
+        var staff = app.MapStaffGroup("/api/staff/menu").RequirePermission(StaffPermission.RunTheRestaurant);
         MapEditor(staff, StaffEditor);
 
-        var admin = app.MapGroup("/api/admin/restaurants/{slug}/menu")
-            .RequireAuthorization(AdminAuthentication.Policy)
-            .AddEndpointFilter(ScopeToRestaurantOfSlug);
+        // Khaidai Admin's editor works for the Restaurant in the URL.
+        var admin = app.MapAdminRestaurantGroup().MapGroup("/menu");
         MapEditor(admin, AdminEditor);
     }
 
@@ -71,56 +71,36 @@ public static class MenuEditorEndpoints
             .Select(e => new MenuEditDto(e.At, e.EditorKind.ToString(), e.EditorName, e.What)));
 
         menu.MapPost("/categories", async (CategoryRequest request, ClaimsPrincipal user, MenuEditor editor) =>
-            Answer(await editor.AddCategory(editorOf(user), request.Name ?? Bilingual.None)));
+            await editor.AddCategory(editorOf(user), request.Name ?? Bilingual.None).Answer(CategoryAnswer));
 
         menu.MapPut(
             "/categories/{id:guid}",
             async (Guid id, CategoryRequest request, ClaimsPrincipal user, MenuEditor editor) =>
-                Answer(await editor.RenameCategory(editorOf(user), id, request.Name ?? Bilingual.None)));
+                await editor.RenameCategory(editorOf(user), id, request.Name ?? Bilingual.None)
+                    .Answer(CategoryAnswer));
 
         menu.MapPut(
             "/items/{id:guid}",
             async (Guid id, MenuItemRequest request, ClaimsPrincipal user, MenuEditor editor) =>
-                Answer(await editor.UpdateItem(editorOf(user), id, Draft(request))));
+                await editor.UpdateItem(editorOf(user), id, Draft(request)).Answer(ItemAnswer));
 
         menu.MapPut(
             "/default-language",
             async (DefaultLanguageRequest request, ClaimsPrincipal user, MenuEditor editor) =>
-                MenuEndpoints.ParseLanguage(request.Language) is { } language
-                    ? Answer(await editor.SetDefaultLanguage(editorOf(user), language))
-                    : Results.Problem(
-                        "The default language is \"bn\" (Bangla) or \"en\" (English).",
-                        statusCode: StatusCodes.Status422UnprocessableEntity));
+                Languages.Parse(request.Language) is { } language
+                    ? await editor.SetDefaultLanguage(editorOf(user), language).Answer(SavedAnswer)
+                    : Answers.Problem(Refusal.Invalid(Languages.Expected)));
 
         menu.MapPut("/category-order", async (OrderRequest request, ClaimsPrincipal user, MenuEditor editor) =>
-            Answer(await editor.OrderCategories(editorOf(user), request.Ids ?? [])));
+            await editor.OrderCategories(editorOf(user), request.Ids ?? []).Answer(SavedAnswer));
 
         menu.MapPost("/items", async (MenuItemRequest request, ClaimsPrincipal user, MenuEditor editor) =>
-            Answer(await editor.AddItem(editorOf(user), Draft(request))));
+            await editor.AddItem(editorOf(user), Draft(request)).Answer(ItemAnswer));
 
         menu.MapPut(
             "/categories/{id:guid}/item-order",
             async (Guid id, OrderRequest request, ClaimsPrincipal user, MenuEditor editor) =>
-                Answer(await editor.OrderItems(editorOf(user), id, request.Ids ?? [])));
-    }
-
-    /// <summary>Khaidai Admin's editor works for the Restaurant in the URL; there is none to work for otherwise.</summary>
-    private static async ValueTask<object?> ScopeToRestaurantOfSlug(
-        EndpointFilterInvocationContext context,
-        EndpointFilterDelegate next)
-    {
-        var slug = context.HttpContext.GetRouteValue("slug") as string;
-        var db = context.HttpContext.RequestServices.GetRequiredService<KhaidaiDb>();
-
-        var restaurantId = await db.Restaurants.Where(r => r.Slug == slug).Select(r => (Guid?)r.Id).SingleOrDefaultAsync();
-        if (restaurantId is null)
-        {
-            return Results.NotFound();
-        }
-
-        await db.ScopeTo(restaurantId.Value);
-
-        return await next(context);
+                await editor.OrderItems(editorOf(user), id, request.Ids ?? []).Answer(SavedAnswer));
     }
 
     private static Editor StaffEditor(ClaimsPrincipal user) => new(
@@ -139,24 +119,20 @@ public static class MenuEditorEndpoints
         r.ShortDescription ?? Bilingual.None,
         r.LongDescription ?? Bilingual.None,
         r.Ingredients ?? Bilingual.None,
-        r.PriceTaka,
+        r.PricePoisha,
         r.ServesMin,
         r.ServesMax,
         r.Hidden);
 
-    private static IResult Answer(MenuEditResult result) => result switch
-    {
-        MenuEditResult.Done<Category> c => Results.Ok(ToDto(c.Value, [])),
-        MenuEditResult.Done<MenuItem> m => Results.Ok(ToDto(m.Value)),
-        MenuEditResult.Saved => Results.NoContent(),
-        MenuEditResult.NotFound => Results.NotFound(),
-        MenuEditResult.Invalid invalid =>
-            Results.Problem(invalid.Reason, statusCode: StatusCodes.Status422UnprocessableEntity),
-        _ => throw new InvalidOperationException($"Unhandled result {result}."),
-    };
+    /// <summary>A Category added or renamed, as the editor shows it; its Menu Items aren't sent again.</summary>
+    private static IResult CategoryAnswer(Category category) => Results.Ok(ToDto(category, []));
+
+    private static IResult ItemAnswer(MenuItem item) => Results.Ok(ToDto(item));
+
+    private static IResult SavedAnswer(Saved _) => Results.NoContent();
 
     private static EditorMenuDto ToDto(EditorMenu menu) => new(
-        MenuEndpoints.Code(menu.DefaultLanguage),
+        menu.DefaultLanguage.Code(),
         menu.Categories.Select(c => ToDto(c.Category, c.Items)).ToList());
 
     private static EditorCategoryDto ToDto(Category c, IEnumerable<MenuItem> items) =>
@@ -169,7 +145,7 @@ public static class MenuEditorEndpoints
         m.ShortDescription,
         m.LongDescription,
         m.Ingredients,
-        m.PricePoisha / 100,
+        m.PricePoisha,
         m.ServesMin,
         m.ServesMax,
         m.Hidden);

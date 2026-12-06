@@ -26,35 +26,25 @@ public enum PinState
     Expired,
 }
 
-public abstract record TeamResult
-{
-    public sealed record Done(TeamMember Member) : TeamResult;
-
-    public sealed record NotFound : TeamResult;
-
-    /// <summary>The signed-in Staff member's Roles don't allow this (the Role table).</summary>
-    public sealed record NotAllowed : TeamResult;
-
-    public sealed record Invalid(string Reason) : TeamResult;
-
-    /// <summary>The phone number already signs in a Staff member, here or at another Restaurant.</summary>
-    public sealed record PhoneTaken : TeamResult;
-
-    /// <summary>The Restaurant would be left without an active Owner.</summary>
-    public sealed record LastOwner : TeamResult;
-
-    /// <summary>Deactivated: reactivate them first.</summary>
-    public sealed record Deactivated : TeamResult;
-}
-
 /// <summary>
 /// Managers and Owners run their Restaurant's Staff (the Role table): Managers manage Kitchen, Waiter and
 /// Cashier Staff; only Owners manage anyone who is, or would become, a Manager or Owner.
 /// </summary>
 public sealed class StaffTeam(KhaidaiDb db, TimeProvider clock)
 {
+    private const string NeedsARole = "A Staff member needs at least one Role.";
+
+    /// <summary>The signed-in Staff member's Roles don't allow this (the Role table).</summary>
+    private static readonly Refusal NotAllowed = Refusal.NotAllowed("Only an Owner manages Managers and Owners.");
+
+    /// <summary>The Restaurant would be left without an active Owner.</summary>
+    private static readonly Refusal LastOwner =
+        Refusal.Conflict("The Restaurant needs an active Owner. Add another Owner first.");
+
+    private static readonly Refusal Deactivated = Refusal.Conflict("They are deactivated. Reactivate them first.");
+
     /// <summary>What a change returns when nothing stands in its way.</summary>
-    private static readonly Task<TeamResult?> NoObjection = Task.FromResult<TeamResult?>(null);
+    private static readonly Task<Refusal?> NoObjection = Task.FromResult<Refusal?>(null);
 
     public async Task<IReadOnlyList<TeamMember>> List()
     {
@@ -64,20 +54,20 @@ public sealed class StaffTeam(KhaidaiDb db, TimeProvider clock)
         return members.Select(m => ToTeamMember(m, now)).ToList();
     }
 
-    public async Task<TeamResult> Add(StaffRoles actor, string name, string phone, StaffRoles roles)
+    public async Task<Outcome<TeamMember>> Add(StaffRoles actor, string name, string phone, StaffRoles roles)
     {
         if (WhyInvalid(name, phone, roles) is { } reason)
         {
-            return new TeamResult.Invalid(reason);
+            return Refusal.Invalid(reason);
         }
 
         if (!CanManage(actor, roles))
         {
-            return new TeamResult.NotAllowed();
+            return NotAllowed;
         }
 
         var now = clock.GetUtcNow();
-        var member = StaffMember.Add(db.RestaurantId!.Value, name.Trim(), phone, roles, now);
+        var member = StaffMember.Add(db.RestaurantId, name.Trim(), phone, roles, now);
         db.StaffMembers.Add(member);
 
         try
@@ -86,22 +76,22 @@ public sealed class StaffTeam(KhaidaiDb db, TimeProvider clock)
         }
         catch (DbUpdateException e) when (e.UniqueViolation() is not null)
         {
-            return new TeamResult.PhoneTaken();
+            return Refusal.Conflict(PhoneNumber.Taken);
         }
 
-        return new TeamResult.Done(ToTeamMember(member, now));
+        return ToTeamMember(member, now);
     }
 
     /// <summary>
     /// For a forgotten PIN or a locked account: forgets the PIN and any lockout, and signs them out everywhere.
     /// They choose a new PIN within 24 hours.
     /// </summary>
-    public Task<TeamResult> ClearPin(StaffRoles actor, Guid id) =>
+    public Task<Outcome<TeamMember>> ClearPin(StaffRoles actor, Guid id) =>
         Change(actor, id, signOut: true, (member, now) =>
         {
             if (!member.IsActive)
             {
-                return Task.FromResult<TeamResult?>(new TeamResult.Deactivated());
+                return Task.FromResult<Refusal?>(Deactivated);
             }
 
             member.ClearPin(now);
@@ -113,12 +103,12 @@ public sealed class StaffTeam(KhaidaiDb db, TimeProvider clock)
     /// Removes a Staff member from the team: they are signed out and can't sign in, but the account, its
     /// history and its phone number stay. The last active Owner can't be removed.
     /// </summary>
-    public Task<TeamResult> Deactivate(StaffRoles actor, Guid id) =>
+    public Task<Outcome<TeamMember>> Deactivate(StaffRoles actor, Guid id) =>
         Change(actor, id, signOut: true, async (member, now) =>
         {
             if (member.IsActive && member.Roles.HasFlag(StaffRoles.Owner) && !await HasAnotherActiveOwner(id))
             {
-                return new TeamResult.LastOwner();
+                return LastOwner;
             }
 
             member.Deactivate(now);
@@ -130,29 +120,29 @@ public sealed class StaffTeam(KhaidaiDb db, TimeProvider clock)
     /// Gives a Staff member other Roles, which count from their next request. Only an Owner gives or takes away
     /// the Manager or Owner Role, and the last active Owner keeps the Owner Role.
     /// </summary>
-    public Task<TeamResult> ChangeRoles(StaffRoles actor, Guid id, StaffRoles roles)
+    public Task<Outcome<TeamMember>> ChangeRoles(StaffRoles actor, Guid id, StaffRoles roles)
     {
         if (roles == StaffRoles.None)
         {
-            return Task.FromResult<TeamResult>(new TeamResult.Invalid("A Staff member needs at least one Role."));
+            return Task.FromResult<Outcome<TeamMember>>(Refusal.Invalid(NeedsARole));
         }
 
         if (!CanManage(actor, roles))
         {
-            return Task.FromResult<TeamResult>(new TeamResult.NotAllowed());
+            return Task.FromResult<Outcome<TeamMember>>(NotAllowed);
         }
 
         return Change(actor, id, signOut: false, async (member, _) =>
         {
             if (!member.IsActive)
             {
-                return new TeamResult.Deactivated();
+                return Deactivated;
             }
 
             var losesOwner = member.Roles.HasFlag(StaffRoles.Owner) && !roles.HasFlag(StaffRoles.Owner);
             if (losesOwner && member.IsActive && !await HasAnotherActiveOwner(id))
             {
-                return new TeamResult.LastOwner();
+                return LastOwner;
             }
 
             member.Roles = roles;
@@ -162,7 +152,7 @@ public sealed class StaffTeam(KhaidaiDb db, TimeProvider clock)
     }
 
     /// <summary>Brings a deactivated Staff member back; they choose a new PIN within 24 hours.</summary>
-    public Task<TeamResult> Reactivate(StaffRoles actor, Guid id) =>
+    public Task<Outcome<TeamMember>> Reactivate(StaffRoles actor, Guid id) =>
         Change(actor, id, signOut: false, (member, now) =>
         {
             member.Reactivate(now);
@@ -176,25 +166,24 @@ public sealed class StaffTeam(KhaidaiDb db, TimeProvider clock)
     /// Changes to one Restaurant's team happen one at a time, so two Owners removing each other at once can't
     /// leave the Restaurant without an Owner.
     /// </summary>
-    private async Task<TeamResult> Change(
+    private async Task<Outcome<TeamMember>> Change(
         StaffRoles actor,
         Guid id,
         bool signOut,
-        Func<StaffMember, DateTimeOffset, Task<TeamResult?>> change)
+        Func<StaffMember, DateTimeOffset, Task<Refusal?>> change)
     {
         await using var transaction = await db.Database.BeginTransactionAsync();
-        await db.Database.ExecuteSqlAsync(
-            $"""SELECT 1 FROM "Restaurants" WHERE "Id" = {db.RestaurantId} FOR UPDATE""");
+        await db.Restaurants.LockSingleOrDefault(r => r.Id, db.RestaurantId);
 
         var member = await db.StaffMembers.SingleOrDefaultAsync(m => m.Id == id);
         if (member is null)
         {
-            return new TeamResult.NotFound();
+            return Refusal.NotFound();
         }
 
         if (!CanManage(actor, member.Roles))
         {
-            return new TeamResult.NotAllowed();
+            return NotAllowed;
         }
 
         var now = clock.GetUtcNow();
@@ -212,15 +201,21 @@ public sealed class StaffTeam(KhaidaiDb db, TimeProvider clock)
 
         await transaction.CommitAsync();
 
-        return new TeamResult.Done(ToTeamMember(member, now));
+        return ToTeamMember(member, now);
     }
 
     private Task<bool> HasAnotherActiveOwner(Guid id) =>
         db.StaffMembers.AnyAsync(m =>
             m.Id != id && m.DeactivatedAt == null && (m.Roles & StaffRoles.Owner) == StaffRoles.Owner);
 
+    /// <summary>The Roles <paramref name="actor"/> may give, and so whose holders they may manage.</summary>
+    public static StaffRoles ManageableBy(StaffRoles actor) =>
+        Enum.GetValues<StaffRoles>()
+            .Where(role => role != StaffRoles.None && CanManage(actor, role))
+            .Aggregate(StaffRoles.None, (roles, role) => roles | role);
+
     /// <summary>Managers manage Kitchen, Waiter and Cashier Staff; Managers and Owners need an Owner.</summary>
-    private static bool CanManage(StaffRoles actor, StaffRoles target)
+    public static bool CanManage(StaffRoles actor, StaffRoles target)
     {
         const StaffRoles ManagersAndOwners = StaffRoles.Manager | StaffRoles.Owner;
         var needed = (target & ManagersAndOwners) != 0
@@ -239,10 +234,10 @@ public sealed class StaffTeam(KhaidaiDb db, TimeProvider clock)
 
         if (!PhoneNumber.IsMobile(phone))
         {
-            return "A Staff member needs a Bangladeshi mobile number, like 01712345678.";
+            return PhoneNumber.MobileNeeded("A Staff member");
         }
 
-        return roles == StaffRoles.None ? "A Staff member needs at least one Role." : null;
+        return roles == StaffRoles.None ? NeedsARole : null;
     }
 
     private static TeamMember ToTeamMember(StaffMember m, DateTimeOffset now) => new(
@@ -253,6 +248,6 @@ public sealed class StaffTeam(KhaidaiDb db, TimeProvider clock)
         m.IsActive,
         m.PinHash is not null ? PinState.Chosen : m.CanChoosePin(now) ? PinState.Waiting : PinState.Expired,
         m.PinHash is null ? m.ClaimableUntil : null,
-        now < m.LockedUntil ? m.LockedUntil : null,
+        m.Lockout.LockedAt(now),
         m.LockedUntilPinCleared);
 }

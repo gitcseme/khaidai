@@ -33,6 +33,8 @@ public sealed class KhaidaiApp : WebApplicationFactory<Program>, IAsyncLifetime
 
     public Arrange Arrange => new(Services);
 
+    public Schema Schema => new(Services, _postgres.GetConnectionString());
+
     public async Task InitializeAsync()
     {
         await _postgres.StartAsync();

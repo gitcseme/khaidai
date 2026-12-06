@@ -1,3 +1,4 @@
+using Khaidai.Core.Menu;
 using Khaidai.Core.Tenancy;
 
 namespace Khaidai.Core.Ordering;
@@ -31,6 +32,9 @@ public sealed class RoundLine : Entity, IRestaurantOwned
     public string? NameEn { get; set; }
 
     public string? NameBn { get; set; }
+
+    /// <summary>The frozen name in both languages, read like any other Menu text.</summary>
+    public Bilingual Name => new(NameEn, NameBn);
 
     public long UnitPricePoisha { get; set; }
 

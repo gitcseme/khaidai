@@ -1,0 +1,19 @@
+using System.Text.Json;
+
+namespace Khaidai.Api.Tests.Harness;
+
+/// <summary>What a refused request tells the apps, in its ProblemDetails body.</summary>
+public static class Problems
+{
+    /// <summary>The "detail" the apps show the person: why the request was refused.</summary>
+    public static async Task<string?> ProblemDetail(this HttpResponseMessage response) =>
+        (await Body(response)).TryGetProperty("detail", out var detail) ? detail.GetString() : null;
+
+    /// <summary>Until when a locked-out account stays locked, if the refusal says.</summary>
+    public static async Task<DateTimeOffset?> LockedUntil(this HttpResponseMessage response) =>
+        (await Body(response)).TryGetProperty("lockedUntil", out var until) ? until.GetDateTimeOffset() : null;
+
+    /// <summary>The body as JSON; read as a string, so a test can ask about it more than once.</summary>
+    private static async Task<JsonElement> Body(HttpResponseMessage response) =>
+        JsonDocument.Parse(await response.Content.ReadAsStringAsync()).RootElement;
+}

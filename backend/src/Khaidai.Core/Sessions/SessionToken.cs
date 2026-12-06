@@ -2,7 +2,7 @@ using System.Buffers.Text;
 using System.Security.Cryptography;
 using System.Text;
 
-namespace Khaidai.Core;
+namespace Khaidai.Core.Sessions;
 
 /// <summary>
 /// The random token a device keeps in an httpOnly cookie for a server-side session (or holds in a

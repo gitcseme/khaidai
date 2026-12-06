@@ -10,7 +10,7 @@ public sealed class OrderingAtTheTableTests(KhaidaiApp app)
     [Fact]
     public async Task A_Guest_who_opens_a_Tables_URL_sees_that_Restaurants_Menu()
     {
-        var star = await app.Arrange.Restaurant(("Kacchi Biryani", 420), ("Borhani", 80));
+        var star = await app.Arrange.Restaurant(("Kacchi Biryani", 42_000), ("Borhani", 8_000));
         var phone = app.NewGuestPhone();
 
         var menu = await phone.Menu(star.TableKey);
@@ -25,7 +25,7 @@ public sealed class OrderingAtTheTableTests(KhaidaiApp app)
     [Fact]
     public async Task A_Round_sent_from_a_Table_opens_its_Order_and_reaches_the_Kitchen()
     {
-        var star = await app.Arrange.Restaurant(("Kacchi Biryani", 420), ("Borhani", 80));
+        var star = await app.Arrange.Restaurant(("Kacchi Biryani", 42_000), ("Borhani", 8_000));
         var phone = app.NewGuestPhone();
         var roundId = Guid.NewGuid();
 
@@ -36,6 +36,7 @@ public sealed class OrderingAtTheTableTests(KhaidaiApp app)
             new LineRequest(star.Items["Borhani"], 1));
 
         Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+        Assert.Equal($"/api/rounds/{roundId}", response.Headers.Location?.ToString());
         var sent = (await response.Content.ReadFromJsonAsync<RoundSent>())!;
         Assert.Equal(roundId, sent.RoundId);
 
@@ -51,7 +52,7 @@ public sealed class OrderingAtTheTableTests(KhaidaiApp app)
     [Fact]
     public async Task Every_phone_at_a_Table_sends_its_Rounds_into_the_same_open_Order()
     {
-        var star = await app.Arrange.Restaurant(("Kacchi Biryani", 420), ("Borhani", 80));
+        var star = await app.Arrange.Restaurant(("Kacchi Biryani", 42_000), ("Borhani", 8_000));
         var asha = app.NewGuestPhone();
         var rafi = app.NewGuestPhone();
 
@@ -66,7 +67,7 @@ public sealed class OrderingAtTheTableTests(KhaidaiApp app)
     [Fact]
     public async Task Resending_a_Round_after_a_dropped_connection_never_creates_a_second_Round()
     {
-        var star = await app.Arrange.Restaurant(("Kacchi Biryani", 420));
+        var star = await app.Arrange.Restaurant(("Kacchi Biryani", 42_000));
         var phone = app.NewGuestPhone();
         var roundId = Guid.NewGuid();
         var line = new LineRequest(star.Items["Kacchi Biryani"], 1);
@@ -85,7 +86,7 @@ public sealed class OrderingAtTheTableTests(KhaidaiApp app)
     [Fact]
     public async Task Retries_racing_each_other_still_leave_exactly_one_Round()
     {
-        var star = await app.Arrange.Restaurant(("Kacchi Biryani", 420));
+        var star = await app.Arrange.Restaurant(("Kacchi Biryani", 42_000));
         var phone = app.NewGuestPhone();
         var roundId = Guid.NewGuid();
         var line = new LineRequest(star.Items["Kacchi Biryani"], 1);
@@ -102,11 +103,11 @@ public sealed class OrderingAtTheTableTests(KhaidaiApp app)
     [Fact]
     public async Task A_sent_line_keeps_the_price_it_had_when_the_Round_arrived()
     {
-        var star = await app.Arrange.Restaurant(("Kacchi Biryani", 420));
+        var star = await app.Arrange.Restaurant(("Kacchi Biryani", 42_000));
         var phone = app.NewGuestPhone();
         await phone.SendRound(star.TableKey, Guid.NewGuid(), new LineRequest(star.Items["Kacchi Biryani"], 1));
 
-        await app.Arrange.MenuPrice(star, "Kacchi Biryani", 450);
+        await app.Arrange.MenuPrice(star, "Kacchi Biryani", 45_000);
 
         await using var kitchen = await app.OpenKitchenScreen(star);
         var line = Assert.Single(Assert.Single(await kitchen.Rounds()).Lines);
@@ -119,7 +120,7 @@ public sealed class OrderingAtTheTableTests(KhaidaiApp app)
     [Fact]
     public async Task The_Kitchen_screen_is_told_live_when_a_Round_arrives_and_reloads_to_see_it()
     {
-        var star = await app.Arrange.Restaurant(("Kacchi Biryani", 420));
+        var star = await app.Arrange.Restaurant(("Kacchi Biryani", 42_000));
         await using var kitchen = await app.OpenKitchenScreen(star);
         Assert.Empty(await kitchen.Rounds());
 
@@ -134,8 +135,8 @@ public sealed class OrderingAtTheTableTests(KhaidaiApp app)
     [Fact]
     public async Task Another_Restaurants_Kitchen_hears_nothing()
     {
-        var star = await app.Arrange.Restaurant(("Kacchi Biryani", 420));
-        var other = await app.Arrange.Restaurant(("Dal", 90));
+        var star = await app.Arrange.Restaurant(("Kacchi Biryani", 42_000));
+        var other = await app.Arrange.Restaurant(("Dal", 9_000));
         await using var otherKitchen = await app.OpenKitchenScreen(other);
 
         await app.NewGuestPhone()
@@ -148,13 +149,14 @@ public sealed class OrderingAtTheTableTests(KhaidaiApp app)
     [Fact]
     public async Task A_Round_with_a_dish_from_another_Restaurants_Menu_is_refused()
     {
-        var star = await app.Arrange.Restaurant(("Kacchi Biryani", 420));
-        var other = await app.Arrange.Restaurant(("Dal", 90));
+        var star = await app.Arrange.Restaurant(("Kacchi Biryani", 42_000));
+        var other = await app.Arrange.Restaurant(("Dal", 9_000));
 
         var response = await app.NewGuestPhone()
             .SendRound(star.TableKey, Guid.NewGuid(), new LineRequest(other.Items["Dal"], 1));
 
         Assert.Equal(HttpStatusCode.UnprocessableEntity, response.StatusCode);
+        Assert.Equal("A line is not on this Restaurant's Menu.", await response.ProblemDetail());
 
         await using var kitchen = await app.OpenKitchenScreen(star);
         Assert.Empty(await kitchen.Rounds());

@@ -1,91 +1,104 @@
-import { StrictMode, useCallback, useEffect, useState } from "react";
+import { StrictMode, useMemo } from "react";
 import { createRoot } from "react-dom/client";
-import { getStaffMe, signOut, staffMenuEditor, type StaffMe, type StaffRole } from "@khaidai/api-client";
+import { getStaffMe, signOut, staffMenuEditor, type StaffPermission } from "@khaidai/api-client";
 import { AdminApp } from "./Admin";
 import { AdminSetup } from "./AdminSetup";
 import { Kitchen } from "./Kitchen";
 import { MenuEditor } from "./MenuEditor";
+import { Loaded, NOT_ALLOWED, Session, useOutcome } from "./outcomes";
+import { pathOf, routeOf, type Route } from "./routes";
 import { SignIn } from "./SignIn";
 import { Team } from "./Team";
 import "./styles.css";
 
-const RETRY_MS = 3000;
-
-/** The Staff app's screens, and the Roles that open each (the Role table); the server checks again. */
-const SCREENS: { name: string; path: string; roles: StaffRole[] }[] = [
-  { name: "Kitchen", path: "/kitchen", roles: ["Kitchen", "Manager", "Owner"] },
-  { name: "Menu", path: "/menu", roles: ["Manager", "Owner"] },
-  { name: "Team", path: "/team", roles: ["Manager", "Owner"] },
+/**
+ * The Staff app's screens, each with the permission its API asks for. Which Roles hold it is the server's to say
+ * (`me.permissions`), and the server checks again.
+ */
+const SCREENS: { name: string; route: Route; needs: StaffPermission }[] = [
+  { name: "Kitchen", route: { name: "kitchen" }, needs: "Kitchen" },
+  { name: "Menu", route: { name: "menu" }, needs: "RunTheRestaurant" },
+  { name: "Team", route: { name: "team" }, needs: "ManageStaff" },
 ];
 
 /**
  * Everything in the Staff app is behind Staff sign-in: the Kitchen screen and, for Managers and Owners, the Menu
  * editor and the Team.
  */
-function StaffApp() {
-  // undefined: still finding out; null: nobody signed in on this device.
-  const [me, setMe] = useState<StaffMe | null | undefined>(undefined);
+function StaffApp({ route }: { route: Route }) {
+  const { state: me, reload } = useOutcome(getStaffMe);
+  const session = useMemo(() => ({ signedOut: () => void reload() }), [reload]);
 
-  const load = useCallback(function loadMe() {
-    getStaffMe()
-      .then(setMe)
-      .catch(() => setTimeout(loadMe, RETRY_MS));
-  }, []);
-
-  useEffect(load, [load]);
-
-  if (me === undefined) {
-    return <p className="empty">Loading…</p>;
+  if (me.kind === "signedOut") {
+    return (
+      <Session.Provider value={session}>
+        <SignIn onSignedIn={() => void reload()} />
+      </Session.Provider>
+    );
   }
-
-  if (me === null) {
-    return <SignIn onSignedIn={load} />;
-  }
-
-  const path = location.pathname;
-  const screens = SCREENS.filter((screen) => me.roles.some((role) => screen.roles.includes(role)));
 
   return (
-    <>
-      <header className="who">
-        <span>
-          {me.name} · {me.roles.join(", ")}
-        </span>
-        <nav>
-          {screens.map((screen) => (
-            <a key={screen.path} href={screen.path} aria-current={path.startsWith(screen.path) ? "page" : undefined}>
-              {screen.name}
-            </a>
-          ))}
-        </nav>
-        <button type="button" className="link" onClick={() => void signOut().finally(load)}>
-          Sign out
-        </button>
-      </header>
+    <Session.Provider value={session}>
+      <Loaded state={me} loading="Loading…">
+        {(me) => {
+          const screens = SCREENS.filter((screen) => me.permissions.includes(screen.needs));
+          const opened = SCREENS.find((screen) => screen.route.name === route.name);
+          const allowed = opened === undefined || screens.includes(opened);
 
-      {path.startsWith("/kitchen") ? (
-        <Kitchen onSignedOut={load} />
-      ) : path.startsWith("/menu") ? (
-        <MenuEditor api={staffMenuEditor} onSignedOut={load} />
-      ) : path.startsWith("/team") ? (
-        <Team me={me} onSignedOut={load} />
-      ) : (
-        <p className="empty">{screens.length ? "Choose a screen above." : "There's nothing for your Roles here yet."}</p>
-      )}
-    </>
+          return (
+            <>
+              <header className="who">
+                <span>
+                  {me.name} · {me.roles.join(", ")}
+                </span>
+                <nav>
+                  {screens.map((screen) => (
+                    <a key={screen.name} href={pathOf(screen.route)} aria-current={screen === opened ? "page" : undefined}>
+                      {screen.name}
+                    </a>
+                  ))}
+                </nav>
+                <button type="button" className="link" onClick={() => void signOut().then(reload)}>
+                  Sign out
+                </button>
+              </header>
+
+              {!allowed ? (
+                <p className="empty">{NOT_ALLOWED}</p>
+              ) : route.name === "kitchen" ? (
+                <Kitchen />
+              ) : route.name === "menu" ? (
+                <MenuEditor api={staffMenuEditor} />
+              ) : route.name === "team" ? (
+                <Team me={me} />
+              ) : (
+                <p className="empty">
+                  {screens.length ? "Choose a screen above." : "There's nothing for your Roles here yet."}
+                </p>
+              )}
+            </>
+          );
+        }}
+      </Loaded>
+    </Session.Provider>
   );
 }
 
 /** The Staff areas, the back office at /admin, and the setup links new Khaidai Admins open. */
 function Root() {
-  const path = location.pathname;
-  const setupToken = path.match(/^\/admin\/setup\/([^/]+)$/)?.[1];
+  const route = routeOf(location.pathname);
 
-  if (setupToken) {
-    return <AdminSetup setupToken={setupToken} onSignedIn={() => location.assign("/admin")} />;
+  switch (route.name) {
+    case "adminSetup":
+      return (
+        <AdminSetup setupToken={route.setupToken} onSignedIn={() => location.assign(pathOf({ name: "backOffice" }))} />
+      );
+    case "backOffice":
+    case "adminMenu":
+      return <AdminApp route={route} />;
+    default:
+      return <StaffApp route={route} />;
   }
-
-  return path === "/admin" || path.startsWith("/admin/") ? <AdminApp /> : <StaffApp />;
 }
 
 createRoot(document.getElementById("root")!).render(

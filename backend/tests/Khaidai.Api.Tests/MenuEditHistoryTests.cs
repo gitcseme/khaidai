@@ -19,9 +19,9 @@ public sealed class MenuEditHistoryTests(KhaidaiApp app)
 
         var mains = await rina.AddedCategory("Mains");
         app.Clock.Advance(TimeSpan.FromMinutes(1));
-        var kacchi = await rina.AddedItem(Item(mains.Id, "Kacchi Biryani", 420));
+        var kacchi = await rina.AddedItem(Item(mains.Id, "Kacchi Biryani", 42_000));
         app.Clock.Advance(TimeSpan.FromMinutes(1));
-        await rina.UpdateItem(kacchi.Id, Item(mains.Id, "Kacchi Biryani", 450));
+        await rina.UpdateItem(kacchi.Id, Item(mains.Id, "Kacchi Biryani", 45_000));
         app.Clock.Advance(TimeSpan.FromMinutes(1));
         await rina.SetDefaultLanguage("bn");
 
@@ -47,7 +47,7 @@ public sealed class MenuEditHistoryTests(KhaidaiApp app)
         var editor = admin.MenuEditor(star.Slug);
 
         var drinks = await editor.AddedCategory("Drinks", "পানীয়");
-        await editor.AddedItem(Item(drinks.Id, "Borhani", 80));
+        await editor.AddedItem(Item(drinks.Id, "Borhani", 8_000));
 
         Assert.Equal(["Borhani"], (await app.NewGuestPhone().Menu(star.TableKey)).Items.Select(i => i.Name.En));
         var manager = (await app.SignedInStaff(star, StaffRole.Manager)).MenuEditor();
