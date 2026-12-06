@@ -37,7 +37,7 @@ public sealed class StaffSignIn(KhaidaiDb db, TimeProvider clock)
         await using var transaction = await db.Database.BeginTransactionAsync();
         var member = await LockAccount(phone);
 
-        if (member is null)
+        if (member is not { IsActive: true })
         {
             Pin.Matches(pin, null); // takes as long as a real check, so timing doesn't reveal phone numbers
 

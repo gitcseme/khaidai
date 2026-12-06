@@ -28,3 +28,20 @@ h1 { font-size: 20px; margin: 0 0 12px; }
 .qr { display: grid; gap: 8px; justify-items: start; font-size: 14px; color: #adb5bd; }
 .qr img { background: #fff; border-radius: 8px; }
 .qr code { word-break: break-all; color: #f1f3f5; }
+.who nav { display: flex; gap: 16px; }
+.who nav a { color: #adb5bd; text-decoration: none; }
+.who nav a[aria-current="page"] { color: #f1f3f5; font-weight: 700; }
+.team { display: grid; gap: 16px; max-width: 720px; }
+.team h2 { font-size: 17px; margin: 0 0 12px; }
+.members { list-style: none; padding: 0; margin: 0; display: grid; gap: 8px; }
+.member { background: #1d2330; border-radius: 12px; padding: 12px; display: grid; gap: 4px; }
+.member.inactive { opacity: 0.6; }
+.member .head { display: flex; justify-content: space-between; gap: 8px; }
+.member .status { font-size: 14px; color: #adb5bd; }
+.member .status.alert { color: #ffa94d; }
+.member .actions { display: flex; flex-wrap: wrap; gap: 16px; align-items: center; }
+.member .actions button[type="submit"] { font: inherit; font-weight: 700; padding: 8px 12px; border: 0; border-radius: 8px; background: #2f9e44; color: #fff; cursor: pointer; }
+.link.danger { color: #ff8787; }
+.roles { border: 0; padding: 0; margin: 0; display: flex; flex-wrap: wrap; gap: 12px; font-size: 14px; color: #adb5bd; }
+.roles legend { padding: 0; margin-bottom: 4px; }
+.roles label { display: flex; gap: 4px; align-items: center; color: #f1f3f5; }

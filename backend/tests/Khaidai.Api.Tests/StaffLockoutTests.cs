@@ -59,7 +59,7 @@ public sealed class StaffLockoutTests(KhaidaiApp app)
         app.Clock.Advance(TimeSpan.FromDays(7));
         Assert.Equal(HttpStatusCode.Locked, (await device.SignIn(rina.Phone, RightPin)).StatusCode);
 
-        await app.Arrange.ClearPin(rina);
+        await app.ClearPin(rina);
         Assert.Equal(HttpStatusCode.OK, (await device.ChoosePin(rina.Phone, "7391")).StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await app.NewStaffDevice().SignIn(rina.Phone, "7391")).StatusCode);
     }
@@ -98,7 +98,7 @@ public sealed class StaffLockoutTests(KhaidaiApp app)
     {
         var star = await app.Arrange.Restaurant();
 
-        return await app.Arrange.Staff(star, "Rina", RightPin, StaffRole.Kitchen);
+        return await app.Staff(star, "Rina", RightPin, StaffRole.Kitchen);
     }
 
     private static async Task GuessWrong(StaffDevice device, SeededStaff staff, int times)

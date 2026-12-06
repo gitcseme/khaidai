@@ -54,6 +54,7 @@ public static class CoreServiceCollectionExtensions
         services.AddScoped<KitchenQueue>();
         services.AddScoped<StaffSignIn>();
         services.AddScoped<StaffSessions>();
+        services.AddScoped<StaffTeam>();
         services.AddScoped<AdminSignIn>();
         services.AddScoped<AdminSessions>();
         services.AddScoped<AdminAccounts>();

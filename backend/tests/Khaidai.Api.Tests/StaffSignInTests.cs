@@ -10,7 +10,7 @@ public sealed class StaffSignInTests(KhaidaiApp app)
     public async Task Staff_sign_in_with_their_phone_number_and_PIN_from_any_device()
     {
         var star = await app.Arrange.Restaurant();
-        var rina = await app.Arrange.Staff(star, "Rina", pin: "4821", StaffRole.Kitchen, StaffRole.Waiter);
+        var rina = await app.Staff(star, "Rina", pin: "4821", StaffRole.Kitchen, StaffRole.Waiter);
         var device = app.NewStaffDevice();
 
         var response = await device.SignIn(rina.Phone, "4821");
@@ -29,7 +29,7 @@ public sealed class StaffSignInTests(KhaidaiApp app)
     public async Task A_phone_number_can_be_typed_with_the_country_code_spaces_or_dashes(string format)
     {
         var star = await app.Arrange.Restaurant();
-        var rina = await app.Arrange.Staff(star, "Rina", pin: "4821", StaffRole.Kitchen);
+        var rina = await app.Staff(star, "Rina", pin: "4821", StaffRole.Kitchen);
         var typed = string.Format(format, rina.Phone[1..5], rina.Phone[5..]); // 01712345678 → +880 1712-345678
 
         var response = await app.NewStaffDevice().SignIn(typed, "4821");
@@ -41,7 +41,7 @@ public sealed class StaffSignInTests(KhaidaiApp app)
     public async Task New_Staff_choose_their_own_PIN_within_24_hours_and_are_signed_in()
     {
         var star = await app.Arrange.Restaurant();
-        var rina = await app.Arrange.NewStaff(star, "Rina", StaffRole.Kitchen);
+        var rina = await app.NewStaff(star, "Rina", StaffRole.Kitchen);
         var device = app.NewStaffDevice();
 
         app.Clock.Advance(TimeSpan.FromHours(23));
@@ -56,7 +56,7 @@ public sealed class StaffSignInTests(KhaidaiApp app)
     public async Task A_PIN_once_chosen_cant_be_chosen_again()
     {
         var star = await app.Arrange.Restaurant();
-        var rina = await app.Arrange.NewStaff(star, "Rina", StaffRole.Kitchen);
+        var rina = await app.NewStaff(star, "Rina", StaffRole.Kitchen);
         await app.NewStaffDevice().ChoosePin(rina.Phone, "4821");
 
         var stranger = app.NewStaffDevice();
@@ -71,7 +71,7 @@ public sealed class StaffSignInTests(KhaidaiApp app)
     public async Task An_account_not_claimed_within_24_hours_cant_choose_a_PIN_any_more()
     {
         var star = await app.Arrange.Restaurant();
-        var rina = await app.Arrange.NewStaff(star, "Rina", StaffRole.Kitchen);
+        var rina = await app.NewStaff(star, "Rina", StaffRole.Kitchen);
 
         app.Clock.Advance(TimeSpan.FromHours(24) + TimeSpan.FromSeconds(1));
         var response = await app.NewStaffDevice().ChoosePin(rina.Phone, "4821");
@@ -87,7 +87,7 @@ public sealed class StaffSignInTests(KhaidaiApp app)
     public async Task A_PIN_is_exactly_4_digits(string pin)
     {
         var star = await app.Arrange.Restaurant();
-        var rina = await app.Arrange.NewStaff(star, "Rina", StaffRole.Kitchen);
+        var rina = await app.NewStaff(star, "Rina", StaffRole.Kitchen);
 
         var response = await app.NewStaffDevice().ChoosePin(rina.Phone, pin);
 
@@ -98,7 +98,7 @@ public sealed class StaffSignInTests(KhaidaiApp app)
     public async Task Nobody_signs_in_to_an_account_whose_PIN_isnt_chosen_yet()
     {
         var star = await app.Arrange.Restaurant();
-        var rina = await app.Arrange.NewStaff(star, "Rina", StaffRole.Kitchen);
+        var rina = await app.NewStaff(star, "Rina", StaffRole.Kitchen);
 
         var response = await app.NewStaffDevice().SignIn(rina.Phone, "0000");
 
@@ -109,7 +109,7 @@ public sealed class StaffSignInTests(KhaidaiApp app)
     public async Task The_session_lives_on_the_server_and_the_device_keeps_only_an_httpOnly_cookie()
     {
         var star = await app.Arrange.Restaurant();
-        var rina = await app.Arrange.Staff(star, "Rina", pin: "4821", StaffRole.Kitchen);
+        var rina = await app.Staff(star, "Rina", pin: "4821", StaffRole.Kitchen);
 
         var response = await app.NewStaffDevice().SignIn(rina.Phone, "4821");
 
@@ -148,7 +148,7 @@ public sealed class StaffSignInTests(KhaidaiApp app)
     public async Task Signing_out_ends_the_session_on_that_device_only()
     {
         var star = await app.Arrange.Restaurant();
-        var rina = await app.Arrange.Staff(star, "Rina", pin: "4821", StaffRole.Kitchen);
+        var rina = await app.Staff(star, "Rina", pin: "4821", StaffRole.Kitchen);
         var tablet = app.NewStaffDevice();
         var phone = app.NewStaffDevice();
         await tablet.SignIn(rina.Phone, "4821");
@@ -164,7 +164,7 @@ public sealed class StaffSignInTests(KhaidaiApp app)
     public async Task A_wrong_PIN_or_an_unknown_phone_number_signs_nobody_in()
     {
         var star = await app.Arrange.Restaurant();
-        var rina = await app.Arrange.Staff(star, "Rina", pin: "4821", StaffRole.Kitchen);
+        var rina = await app.Staff(star, "Rina", pin: "4821", StaffRole.Kitchen);
         var device = app.NewStaffDevice();
 
         Assert.Equal(HttpStatusCode.Unauthorized, (await device.SignIn(rina.Phone, "1111")).StatusCode);

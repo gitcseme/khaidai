@@ -53,13 +53,51 @@ public sealed class KhaidaiApp : WebApplicationFactory<Program>, IAsyncLifetime
     /// <summary>A Restaurant device running the Staff app, nobody signed in yet.</summary>
     public StaffDevice NewStaffDevice() => new(this);
 
-    /// <summary>A device with a Staff member of the Restaurant signed in, holding <paramref name="roles"/>.</summary>
+    /// <summary>
+    /// A device with a Staff member of the Restaurant signed in, holding <paramref name="roles"/>. Asked for an
+    /// Owner alone, it is the Restaurant's first Owner, so the Restaurant still has just the one.
+    /// </summary>
     public async Task<StaffDevice> SignedInStaff(SeededRestaurant restaurant, params StaffRole[] roles)
     {
-        var staff = await Arrange.Staff(restaurant, "Rina", StaffPin, roles);
+        if (roles is [StaffRole.Owner])
+        {
+            return await SignedInOwner(restaurant);
+        }
+
+        var staff = await Staff(restaurant, "Rina", StaffPin, roles);
         var device = NewStaffDevice();
 
         (await device.SignIn(staff.Phone, StaffPin)).EnsureSuccessStatusCode();
+
+        return device;
+    }
+
+    /// <summary>A Staff member added on the Team screen, who has chosen <paramref name="pin"/>.</summary>
+    public async Task<SeededStaff> Staff(SeededRestaurant restaurant, string name, string pin, params StaffRole[] roles)
+    {
+        var staff = await NewStaff(restaurant, name, roles);
+        (await NewStaffDevice().ChoosePin(staff.Phone, pin)).EnsureSuccessStatusCode();
+
+        return staff;
+    }
+
+    /// <summary>A Staff member just added on the Team screen, who hasn't chosen a PIN yet.</summary>
+    public async Task<SeededStaff> NewStaff(SeededRestaurant restaurant, string name, params StaffRole[] roles)
+    {
+        var phone = Phones.New();
+        var member = await (await SignedInOwner(restaurant)).AddedStaff(name, phone, roles);
+
+        return new SeededStaff(member.Id, member.Phone, restaurant);
+    }
+
+    /// <summary>The Restaurant's first Owner clears a Staff member's PIN on the Team screen.</summary>
+    public async Task ClearPin(SeededStaff staff) =>
+        (await (await SignedInOwner(staff.Restaurant)).ClearPin(staff.Id)).EnsureSuccessStatusCode();
+
+    private async Task<StaffDevice> SignedInOwner(SeededRestaurant restaurant)
+    {
+        var device = NewStaffDevice();
+        (await device.SignIn(restaurant.OwnerPhone, StaffPin)).EnsureSuccessStatusCode();
 
         return device;
     }

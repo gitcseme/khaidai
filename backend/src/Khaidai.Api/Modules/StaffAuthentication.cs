@@ -142,4 +142,27 @@ public static class StaffClaims
 
     public static IReadOnlyList<string> StaffRoleNames(this ClaimsPrincipal user) =>
         user.FindAll(ClaimTypes.Role).Select(c => c.Value).ToList();
+
+    public static StaffRoles HeldStaffRoles(this ClaimsPrincipal user) =>
+        ParseRoles(user.StaffRoleNames()) ?? throw new InvalidOperationException("Not a Role in a Role claim.");
+
+    /// <summary>The Roles named, spelled as <see cref="RoleNames"/> spells them; null if any name isn't one.</summary>
+    public static StaffRoles? ParseRoles(IEnumerable<string> names)
+    {
+        var roles = StaffRoles.None;
+
+        foreach (var name in names)
+        {
+            var role = Enum.GetValues<StaffRoles>()
+                .FirstOrDefault(r => r != StaffRoles.None && r.ToString() == name);
+            if (role == StaffRoles.None)
+            {
+                return null;
+            }
+
+            roles |= role;
+        }
+
+        return roles;
+    }
 }

@@ -219,13 +219,22 @@ public sealed class Arrange(IServiceProvider services)
 
         await using var scope = services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<KhaidaiDb>();
+        var now = scope.ServiceProvider.GetRequiredService<TimeProvider>().GetUtcNow();
 
-        db.AddRange(restaurant, table);
+        // The first Owner, as Khaidai Admin creates them, who has chosen their PIN.
+        var owner = StaffMember.Add(restaurant.Id, "Karim", Phones.New(), StaffRoles.Owner, now);
+        owner.ChoosePin(KhaidaiApp.StaffPin, now);
+
+        db.AddRange(restaurant, table, owner);
         db.AddRange(menu);
         await db.ScopeTo(restaurant.Id);
         await db.SaveChangesAsync();
 
-        return new SeededRestaurant(restaurant.Slug, table.Key, menu.ToDictionary(m => m.NameEn, m => m.Id));
+        return new SeededRestaurant(
+            restaurant.Slug,
+            table.Key,
+            menu.ToDictionary(m => m.NameEn, m => m.Id),
+            owner.Phone);
     }
 
     public async Task MenuPrice(SeededRestaurant restaurant, string item, long priceTaka)
@@ -238,53 +247,6 @@ public sealed class Arrange(IServiceProvider services)
             .ExecuteUpdateAsync(s => s.SetProperty(m => m.PricePoisha, priceTaka * 100));
     }
 
-    /// <summary>A Staff member with a PIN already chosen, until Managers can add Staff (ticket #4).</summary>
-    public Task<SeededStaff> Staff(SeededRestaurant restaurant, string name, string pin, params StaffRole[] roles) =>
-        AddStaff(restaurant, name, pin, roles);
-
-    /// <summary>A Staff member just added, who hasn't chosen a PIN yet, until Managers add Staff (ticket #4).</summary>
-    public Task<SeededStaff> NewStaff(SeededRestaurant restaurant, string name, params StaffRole[] roles) =>
-        AddStaff(restaurant, name, pin: null, roles);
-
-    /// <summary>A Manager clearing a Staff member's PIN, until the Staff screens exist (ticket #4).</summary>
-    public async Task ClearPin(SeededStaff staff)
-    {
-        await using var scope = services.CreateAsyncScope();
-        var db = scope.ServiceProvider.GetRequiredService<KhaidaiDb>();
-        var now = scope.ServiceProvider.GetRequiredService<TimeProvider>().GetUtcNow();
-
-        await db.ScopeToRestaurantOfStaff(staff.Phone);
-        var member = await db.StaffMembers.SingleAsync(s => s.Phone == staff.Phone);
-        member.ClearPin(now);
-        await db.SaveChangesAsync();
-    }
-
-    private async Task<SeededStaff> AddStaff(SeededRestaurant restaurant, string name, string? pin, StaffRole[] roles)
-    {
-        await using var scope = services.CreateAsyncScope();
-        var db = await ScopedTo(scope, restaurant);
-        var now = scope.ServiceProvider.GetRequiredService<TimeProvider>().GetUtcNow();
-
-        var member = StaffMember.Add(
-            db.RestaurantId!.Value,
-            name,
-            NewPhone(),
-            roles.Aggregate(StaffRoles.None, (all, role) => all | Enum.Parse<StaffRoles>(role.ToString())),
-            now);
-
-        if (pin is not null)
-        {
-            member.ChoosePin(pin, now);
-        }
-
-        db.Add(member);
-        await db.SaveChangesAsync();
-
-        return new SeededStaff(member.Phone);
-    }
-
-    private static string NewPhone() => $"017{Random.Shared.Next(0, 100_000_000):D8}";
-
     /// <summary>The app's database, working for <paramref name="restaurant"/> as a request of its own would.</summary>
     private static async Task<KhaidaiDb> ScopedTo(AsyncServiceScope scope, SeededRestaurant restaurant)
     {
@@ -295,6 +257,12 @@ public sealed class Arrange(IServiceProvider services)
     }
 }
 
-public sealed record SeededStaff(string Phone);
+/// <summary>A Staff member added through the Team screen by their Restaurant's first Owner.</summary>
+public sealed record SeededStaff(Guid Id, string Phone, SeededRestaurant Restaurant);
 
-public sealed record SeededRestaurant(string Slug, string TableKey, IReadOnlyDictionary<string, Guid> Items);
+/// <param name="OwnerPhone">The first Owner, who signs in with <see cref="KhaidaiApp.StaffPin"/>.</param>
+public sealed record SeededRestaurant(
+    string Slug,
+    string TableKey,
+    IReadOnlyDictionary<string, Guid> Items,
+    string OwnerPhone);
