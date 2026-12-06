@@ -48,7 +48,7 @@ public sealed class MenuEditor(KhaidaiDb db, TimeProvider clock)
     /// <summary>The whole Menu, Hidden Menu Items included, Categories and Menu Items in order.</summary>
     public async Task<EditorMenu> Load()
     {
-        var restaurant = await db.Restaurants.SingleAsync(r => r.Id == db.RestaurantId);
+        var restaurant = await ScopedRestaurant();
         var categories = await db.Categories.OrderBy(c => c.Position).ToListAsync();
         var items = await db.MenuItems.OrderBy(m => m.Position).ToListAsync();
 
@@ -68,7 +68,7 @@ public sealed class MenuEditor(KhaidaiDb db, TimeProvider clock)
         var category = new Category
         {
             Id = Guid.CreateVersion7(),
-            RestaurantId = db.RestaurantId!.Value,
+            RestaurantId = db.RestaurantId,
             Name = name,
             Position = await NextPosition(db.Categories.Select(c => c.Position)),
         };
@@ -95,7 +95,7 @@ public sealed class MenuEditor(KhaidaiDb db, TimeProvider clock)
         var item = new MenuItem
         {
             Id = Guid.CreateVersion7(),
-            RestaurantId = db.RestaurantId!.Value,
+            RestaurantId = db.RestaurantId,
             Name = draft.Name,
             Position = await NextItemPosition(draft.CategoryId),
         };
@@ -156,7 +156,7 @@ public sealed class MenuEditor(KhaidaiDb db, TimeProvider clock)
     /// <summary>The language Guests first see the Menu in.</summary>
     public async Task<MenuEditResult> SetDefaultLanguage(Editor editor, Language language)
     {
-        var restaurant = await db.Restaurants.SingleAsync(r => r.Id == db.RestaurantId);
+        var restaurant = await ScopedRestaurant();
         restaurant.DefaultLanguage = language;
         await Save(editor, $"Set the default language to {(language == Language.Bn ? "Bangla" : "English")}");
 
@@ -217,7 +217,7 @@ public sealed class MenuEditor(KhaidaiDb db, TimeProvider clock)
         db.MenuEdits.Add(new MenuEdit
         {
             Id = Guid.CreateVersion7(),
-            RestaurantId = db.RestaurantId!.Value,
+            RestaurantId = db.RestaurantId,
             At = clock.GetUtcNow(),
             EditorKind = editor.Kind,
             EditorId = editor.Id,
@@ -226,6 +226,14 @@ public sealed class MenuEditor(KhaidaiDb db, TimeProvider clock)
         });
 
         await db.SaveChangesAsync();
+    }
+
+    /// <summary>The Restaurant whose Menu this is.</summary>
+    private Task<Restaurant> ScopedRestaurant()
+    {
+        var restaurantId = db.RestaurantId;
+
+        return db.Restaurants.SingleAsync(r => r.Id == restaurantId);
     }
 
     private Task<int> NextItemPosition(Guid categoryId) =>

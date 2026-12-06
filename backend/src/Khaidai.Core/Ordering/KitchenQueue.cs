@@ -12,16 +12,19 @@ public sealed record KitchenRoundDto(
 
 public sealed record KitchenLineDto(string Name, int Quantity, long UnitPricePoisha);
 
-/// <summary>What the Kitchen screen shows: every Round of the Restaurant's open Orders, oldest first.</summary>
+/// <summary>
+/// What the Kitchen screen shows: every Round of the Restaurant's open Orders, oldest first. The unit of work is
+/// scoped to that Restaurant already.
+/// </summary>
 public sealed class KitchenQueue(KhaidaiDb db)
 {
-    public async Task<IReadOnlyList<KitchenRoundDto>> RoundsFor(Guid restaurantId)
+    public async Task<IReadOnlyList<KitchenRoundDto>> Rounds()
     {
         var rows = await (
                 from round in db.Rounds.Include(r => r.Lines)
                 join order in db.Orders on round.OrderId equals order.Id
                 join table in db.Tables on order.TableId equals table.Id
-                where round.RestaurantId == restaurantId && order.ClosedAt == null
+                where order.ClosedAt == null
                 orderby round.SentAt
                 select new { Round = round, TableLabel = table.Label })
             .ToListAsync();

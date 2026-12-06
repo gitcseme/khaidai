@@ -27,8 +27,8 @@ public static class MenuEndpoints
 
     public static void MapMenu(this IEndpointRouteBuilder app)
     {
-        app.MapGet("/api/tables/{tableKey}/menu", async (string tableKey, GuestMenu guestMenu) =>
-            await guestMenu.AtTable(tableKey) is { } menu ? Results.Ok(ToDto(menu)) : Results.NotFound());
+        app.MapTableGroup().MapGet("/menu", async (string tableKey, GuestMenu guestMenu) =>
+            ToDto(await guestMenu.AtTable(tableKey)));
     }
 
     /// <summary>How the API spells a language: "en" or "bn".</summary>

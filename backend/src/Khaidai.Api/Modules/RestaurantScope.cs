@@ -1,0 +1,47 @@
+using Khaidai.Core.Data;
+
+namespace Khaidai.Api.Modules;
+
+/// <summary>
+/// The one seam that decides which Restaurant a request works for (ADR 0002). Every endpoint on Restaurant-owned
+/// rows sits in one of these route groups, whose filter scopes the request's unit of work once, before the
+/// endpoint runs; Core services only read <see cref="KhaidaiDb.RestaurantId"/>. Endpoint filters run after
+/// authorization, so a request that may not pass is refused before any lookup.
+/// </summary>
+public static class RestaurantScope
+{
+    /// <summary>"/api/tables/{tableKey}": the Restaurant whose Table has this key; 404 if there is no such Table.</summary>
+    public static RouteGroupBuilder MapTableGroup(this IEndpointRouteBuilder app) =>
+        app.MapGroup("/api/tables/{tableKey}").AddEndpointFilter(async (context, next) =>
+            context.HttpContext.GetRouteValue("tableKey") is string tableKey
+            && await Db(context).ScopeToRestaurantOfTable(tableKey)
+                ? await next(context)
+                : Results.NotFound());
+
+    /// <summary>
+    /// Signed-in Staff under <paramref name="prefix"/>: the Restaurant of the signed-in Staff member, from their
+    /// session, never from the URL.
+    /// </summary>
+    public static RouteGroupBuilder MapStaffGroup(this IEndpointRouteBuilder app, string prefix) =>
+        app.MapGroup(prefix).RequireAuthorization().AddEndpointFilter(async (context, next) =>
+        {
+            await Db(context).ScopeTo(context.HttpContext.User.StaffRestaurantId());
+
+            return await next(context);
+        });
+
+    /// <summary>
+    /// "/api/admin/restaurants/{slug}", for Khaidai Admin only: the Restaurant with this slug; 404 if there is none.
+    /// </summary>
+    public static RouteGroupBuilder MapAdminRestaurantGroup(this IEndpointRouteBuilder app) =>
+        app.MapGroup("/api/admin/restaurants/{slug}")
+            .RequireAuthorization(AdminAuthentication.Policy)
+            .AddEndpointFilter(async (context, next) =>
+                context.HttpContext.GetRouteValue("slug") is string slug
+                && await Db(context).ScopeToRestaurantWithSlug(slug)
+                    ? await next(context)
+                    : Results.NotFound());
+
+    private static KhaidaiDb Db(EndpointFilterInvocationContext context) =>
+        context.HttpContext.RequestServices.GetRequiredService<KhaidaiDb>();
+}

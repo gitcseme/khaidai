@@ -95,14 +95,15 @@ public abstract class Device(KhaidaiApp app)
     /// <summary>A handler that sends and keeps this device's cookies, for HTTP and the live hub alike.</summary>
     internal HttpMessageHandler Handler() =>
         new CookieContainerHandler(_cookies) { InnerHandler = app.Server.CreateHandler() };
+
+    /// <summary>Signs a Staff member in on this device, whatever else it is used for.</summary>
+    public Task<HttpResponseMessage> SignIn(string phone, string pin) =>
+        Http.PostAsJsonAsync("/api/staff/sign-in", new PhonePinRequest(phone, pin));
 }
 
 /// <summary>A device in the Restaurant (tablet, phone or PC) running the Staff app.</summary>
 public sealed class StaffDevice(KhaidaiApp app) : Device(app)
 {
-    public Task<HttpResponseMessage> SignIn(string phone, string pin) =>
-        Http.PostAsJsonAsync("/api/staff/sign-in", new PhonePinRequest(phone, pin));
-
     public Task<HttpResponseMessage> ChoosePin(string phone, string pin) =>
         Http.PostAsJsonAsync("/api/staff/choose-pin", new PhonePinRequest(phone, pin));
 

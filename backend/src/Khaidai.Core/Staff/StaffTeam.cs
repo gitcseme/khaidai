@@ -77,7 +77,7 @@ public sealed class StaffTeam(KhaidaiDb db, TimeProvider clock)
         }
 
         var now = clock.GetUtcNow();
-        var member = StaffMember.Add(db.RestaurantId!.Value, name.Trim(), phone, roles, now);
+        var member = StaffMember.Add(db.RestaurantId, name.Trim(), phone, roles, now);
         db.StaffMembers.Add(member);
 
         try

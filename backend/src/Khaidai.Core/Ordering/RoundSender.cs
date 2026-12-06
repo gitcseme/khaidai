@@ -10,8 +10,6 @@ public abstract record SendRoundResult
 {
     public sealed record Sent(Round Round, bool IsNew) : SendRoundResult;
 
-    public sealed record TableNotFound : SendRoundResult;
-
     public sealed record Rejected(string Reason) : SendRoundResult;
 }
 
@@ -22,17 +20,13 @@ public sealed class RoundSender(KhaidaiDb db, TimeProvider clock)
 
     private const string RoundIdConstraint = "PK_Rounds";
 
+    /// <summary>Sends a Round from the Table with this key; the unit of work is scoped to its Restaurant already.</summary>
     public async Task<SendRoundResult> Send(
         string tableKey,
         Guid roundId,
         string deviceToken,
         IReadOnlyList<LineToSend> lines)
     {
-        if (!await db.ScopeToRestaurantOfTable(tableKey))
-        {
-            return new SendRoundResult.TableNotFound();
-        }
-
         var table = await db.Tables.SingleAsync(t => t.Key == tableKey);
 
         var existing = await FindRound(roundId);

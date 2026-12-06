@@ -26,7 +26,7 @@ public static class TeamEndpoints
 
     public static void MapTeam(this IEndpointRouteBuilder app)
     {
-        var team = app.MapGroup("/api/staff/team").RequirePermission(StaffPermission.ManageStaff);
+        var team = app.MapStaffGroup("/api/staff/team").RequirePermission(StaffPermission.ManageStaff);
 
         team.MapGet("", async (StaffTeam staff) => (await staff.List()).Select(ToDto));
         team.MapPost("", Add);

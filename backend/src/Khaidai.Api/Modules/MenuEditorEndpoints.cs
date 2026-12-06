@@ -1,8 +1,6 @@
 using System.Security.Claims;
-using Khaidai.Core.Data;
 using Khaidai.Core.Menu;
 using Khaidai.Core.Staff;
-using Microsoft.EntityFrameworkCore;
 
 namespace Khaidai.Api.Modules;
 
@@ -54,12 +52,11 @@ public static class MenuEditorEndpoints
 
     public static void MapMenuEditor(this IEndpointRouteBuilder app)
     {
-        var staff = app.MapGroup("/api/staff/menu").RequirePermission(StaffPermission.RunTheRestaurant);
+        var staff = app.MapStaffGroup("/api/staff/menu").RequirePermission(StaffPermission.RunTheRestaurant);
         MapEditor(staff, StaffEditor);
 
-        var admin = app.MapGroup("/api/admin/restaurants/{slug}/menu")
-            .RequireAuthorization(AdminAuthentication.Policy)
-            .AddEndpointFilter(ScopeToRestaurantOfSlug);
+        // Khaidai Admin's editor works for the Restaurant in the URL.
+        var admin = app.MapAdminRestaurantGroup().MapGroup("/menu");
         MapEditor(admin, AdminEditor);
     }
 
@@ -102,25 +99,6 @@ public static class MenuEditorEndpoints
             "/categories/{id:guid}/item-order",
             async (Guid id, OrderRequest request, ClaimsPrincipal user, MenuEditor editor) =>
                 Answer(await editor.OrderItems(editorOf(user), id, request.Ids ?? [])));
-    }
-
-    /// <summary>Khaidai Admin's editor works for the Restaurant in the URL; there is none to work for otherwise.</summary>
-    private static async ValueTask<object?> ScopeToRestaurantOfSlug(
-        EndpointFilterInvocationContext context,
-        EndpointFilterDelegate next)
-    {
-        var slug = context.HttpContext.GetRouteValue("slug") as string;
-        var db = context.HttpContext.RequestServices.GetRequiredService<KhaidaiDb>();
-
-        var restaurantId = await db.Restaurants.Where(r => r.Slug == slug).Select(r => (Guid?)r.Id).SingleOrDefaultAsync();
-        if (restaurantId is null)
-        {
-            return Results.NotFound();
-        }
-
-        await db.ScopeTo(restaurantId.Value);
-
-        return await next(context);
     }
 
     private static Editor StaffEditor(ClaimsPrincipal user) => new(

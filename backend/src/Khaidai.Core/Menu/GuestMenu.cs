@@ -14,14 +14,9 @@ public sealed record GuestCategory(Category Category, IReadOnlyList<MenuItem> It
 /// </summary>
 public sealed class GuestMenu(KhaidaiDb db)
 {
-    /// <summary>The Menu of the Restaurant whose Table has this key; null if there is no such Table.</summary>
-    public async Task<GuestMenuView?> AtTable(string tableKey)
+    /// <summary>The Menu at the Table with this key; the unit of work is scoped to its Restaurant already.</summary>
+    public async Task<GuestMenuView> AtTable(string tableKey)
     {
-        if (!await db.ScopeToRestaurantOfTable(tableKey))
-        {
-            return null;
-        }
-
         var table = await db.Tables.SingleAsync(t => t.Key == tableKey);
         var restaurant = await db.Restaurants.SingleAsync(r => r.Id == table.RestaurantId);
         var categories = await db.Categories.OrderBy(c => c.Position).ToListAsync();

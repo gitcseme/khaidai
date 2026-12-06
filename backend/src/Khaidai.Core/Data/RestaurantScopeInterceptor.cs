@@ -50,5 +50,5 @@ public sealed class RestaurantScopeInterceptor : DbConnectionInterceptor
     }
 
     private static Guid? RestaurantOf(ConnectionEndEventData eventData) =>
-        ((KhaidaiDb)eventData.Context!).RestaurantId;
+        ((KhaidaiDb)eventData.Context!).ScopedRestaurantId;
 }

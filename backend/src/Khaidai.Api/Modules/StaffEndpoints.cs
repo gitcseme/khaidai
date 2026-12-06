@@ -16,11 +16,15 @@ public static class StaffEndpoints
     {
         var staff = app.MapGroup("/api/staff");
 
+        // Signing in finds the Restaurant from the phone number.
         staff.MapPost("/sign-in", SignIn);
         staff.MapPost("/choose-pin", ChoosePin);
-        staff.MapPost("/step-up", StepUp).RequireAuthorization();
-        staff.MapPost("/sign-out", SignOut).RequireAuthorization();
-        staff.MapGet("/me", (ClaimsPrincipal user) => Results.Ok(Me(user))).RequireAuthorization();
+
+        var signedIn = app.MapStaffGroup("/api/staff");
+
+        signedIn.MapPost("/step-up", StepUp);
+        signedIn.MapPost("/sign-out", SignOut);
+        signedIn.MapGet("/me", (ClaimsPrincipal user) => Results.Ok(Me(user)));
     }
 
     private static async Task<IResult> SignIn(
