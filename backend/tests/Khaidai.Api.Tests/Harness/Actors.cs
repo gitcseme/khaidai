@@ -208,7 +208,7 @@ public sealed class KitchenScreen : IAsyncDisposable
 /// </summary>
 public sealed class Arrange(IServiceProvider services)
 {
-    public async Task<SeededRestaurant> Restaurant(params (string NameEn, long PriceTaka)[] items)
+    public async Task<SeededRestaurant> Restaurant(params (string NameEn, long PricePoisha)[] items)
     {
         var suffix = Guid.NewGuid().ToString("N")[..8];
 
@@ -242,7 +242,7 @@ public sealed class Arrange(IServiceProvider services)
                 RestaurantId = restaurant.Id,
                 CategoryId = category.Id,
                 Name = new StoredText(item.NameEn, null),
-                PricePoisha = item.PriceTaka * 100,
+                PricePoisha = item.PricePoisha,
                 Position = position,
             })
             .ToList();
@@ -272,14 +272,14 @@ public sealed class Arrange(IServiceProvider services)
             owner.Phone);
     }
 
-    public async Task MenuPrice(SeededRestaurant restaurant, string item, long priceTaka)
+    public async Task MenuPrice(SeededRestaurant restaurant, string item, long pricePoisha)
     {
         await using var scope = services.CreateAsyncScope();
         var db = await ScopedTo(scope, restaurant);
 
         await db.MenuItems
             .Where(m => m.Id == restaurant.Items[item])
-            .ExecuteUpdateAsync(s => s.SetProperty(m => m.PricePoisha, priceTaka * 100));
+            .ExecuteUpdateAsync(s => s.SetProperty(m => m.PricePoisha, pricePoisha));
     }
 
     /// <summary>The app's database, working for <paramref name="restaurant"/> as a request of its own would.</summary>

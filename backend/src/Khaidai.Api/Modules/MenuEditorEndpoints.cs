@@ -1,6 +1,7 @@
 using System.Security.Claims;
 using Khaidai.Core.Menu;
 using Khaidai.Core.Staff;
+using Khaidai.Core.Tenancy;
 
 namespace Khaidai.Api.Modules;
 
@@ -18,13 +19,14 @@ public static class MenuEditorEndpoints
     /// <summary>A new order, as dragged: every Category, or every Menu Item of one Category, once each.</summary>
     public sealed record OrderRequest(IReadOnlyList<Guid> Ids);
 
+    /// <param name="PricePoisha">Like all money, in poisha; a Menu Item is priced in whole taka, so ৳420 is 42000.</param>
     public sealed record MenuItemRequest(
         Guid CategoryId,
         Bilingual Name,
         Bilingual ShortDescription,
         Bilingual LongDescription,
         Bilingual Ingredients,
-        long PriceTaka,
+        long PricePoisha,
         int? ServesMin,
         int? ServesMax,
         bool Hidden);
@@ -45,7 +47,7 @@ public static class MenuEditorEndpoints
         Bilingual ShortDescription,
         Bilingual LongDescription,
         Bilingual Ingredients,
-        long PriceTaka,
+        long PricePoisha,
         int? ServesMin,
         int? ServesMax,
         bool Hidden);
@@ -83,10 +85,10 @@ public static class MenuEditorEndpoints
         menu.MapPut(
             "/default-language",
             async (DefaultLanguageRequest request, ClaimsPrincipal user, MenuEditor editor) =>
-                MenuEndpoints.ParseLanguage(request.Language) is { } language
+                Languages.Parse(request.Language) is { } language
                     ? Answer(await editor.SetDefaultLanguage(editorOf(user), language))
                     : Results.Problem(
-                        "The default language is \"bn\" (Bangla) or \"en\" (English).",
+                        Languages.Expected,
                         statusCode: StatusCodes.Status422UnprocessableEntity));
 
         menu.MapPut("/category-order", async (OrderRequest request, ClaimsPrincipal user, MenuEditor editor) =>
@@ -117,7 +119,7 @@ public static class MenuEditorEndpoints
         r.ShortDescription ?? Bilingual.None,
         r.LongDescription ?? Bilingual.None,
         r.Ingredients ?? Bilingual.None,
-        r.PriceTaka,
+        r.PricePoisha,
         r.ServesMin,
         r.ServesMax,
         r.Hidden);
@@ -134,7 +136,7 @@ public static class MenuEditorEndpoints
     };
 
     private static EditorMenuDto ToDto(EditorMenu menu) => new(
-        MenuEndpoints.Code(menu.DefaultLanguage),
+        menu.DefaultLanguage.Code(),
         menu.Categories.Select(c => ToDto(c.Category, c.Items)).ToList());
 
     private static EditorCategoryDto ToDto(Category c, IEnumerable<MenuItem> items) =>
@@ -147,7 +149,7 @@ public static class MenuEditorEndpoints
         m.ShortDescription,
         m.LongDescription,
         m.Ingredients,
-        m.PricePoisha / 100,
+        m.PricePoisha,
         m.ServesMin,
         m.ServesMax,
         m.Hidden);

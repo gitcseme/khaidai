@@ -63,6 +63,7 @@ public static class CoreServiceCollectionExtensions
         services.AddScoped<AdminAccounts>();
         services.AddScoped<RestaurantOnboarding>();
         services.AddScoped<MenuEditor>();
+        services.AddScoped<OrderableMenu>();
         services.AddScoped<GuestMenu>();
 
         return services;

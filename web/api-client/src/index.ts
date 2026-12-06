@@ -222,7 +222,8 @@ export type EditorItem = {
   shortDescription: Bilingual;
   longDescription: Bilingual;
   ingredients: Bilingual;
-  priceTaka: number;
+  /** Like all money, in poisha; Khaidai prices a Menu Item in whole taka. */
+  pricePoisha: number;
   servesMin: number | null;
   servesMax: number | null;
   hidden: boolean;
@@ -333,3 +334,9 @@ export function formatTaka(poisha: number): string {
 
   return `৳${taka}`;
 }
+
+/** Taka as typed by a person, in poisha as the API counts money. */
+export const poishaFromTaka = (taka: number): number => Math.round(taka * 100);
+
+/** Poisha as the API counts money, in taka for a person to read or type. */
+export const takaFromPoisha = (poisha: number): number => poisha / 100;

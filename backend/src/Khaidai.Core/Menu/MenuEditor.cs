@@ -11,14 +11,12 @@ public sealed record MenuItemDraft(
     Bilingual ShortDescription,
     Bilingual LongDescription,
     Bilingual Ingredients,
-    long PriceTaka,
+    long PricePoisha,
     int? ServesMin,
     int? ServesMax,
     bool Hidden);
 
-public sealed record EditorMenu(Language DefaultLanguage, IReadOnlyList<EditorCategory> Categories);
-
-public sealed record EditorCategory(Category Category, IReadOnlyList<MenuItem> Items);
+public sealed record EditorMenu(Language DefaultLanguage, IReadOnlyList<MenuSection> Categories);
 
 public abstract record MenuEditResult
 {
@@ -42,19 +40,17 @@ public sealed class MenuEditor(KhaidaiDb db, TimeProvider clock)
     public const int MaxShortDescriptionLength = 140;
     public const int MaxLongDescriptionLength = 1000;
     public const int MaxIngredientsLength = 500;
-    public const long MaxPriceTaka = 1_000_000;
+    public const long MaxPricePoisha = 100_000_000; // a million taka
     public const int MaxServes = 50;
+
+    private const long PoishaPerTaka = 100;
 
     /// <summary>The whole Menu, Hidden Menu Items included, Categories and Menu Items in order.</summary>
     public async Task<EditorMenu> Load()
     {
         var restaurant = await ScopedRestaurant();
-        var categories = await db.Categories.OrderBy(c => c.Position).ToListAsync();
-        var items = await db.MenuItems.OrderBy(m => m.Position).ToListAsync();
 
-        return new EditorMenu(
-            restaurant.DefaultLanguage,
-            categories.Select(c => new EditorCategory(c, items.Where(m => m.CategoryId == c.Id).ToList())).ToList());
+        return new EditorMenu(restaurant.DefaultLanguage, await MenuSections.Load(db, db.MenuItems));
     }
 
     public async Task<MenuEditResult> AddCategory(Editor editor, Bilingual name)
@@ -158,7 +154,7 @@ public sealed class MenuEditor(KhaidaiDb db, TimeProvider clock)
     {
         var restaurant = await ScopedRestaurant();
         restaurant.DefaultLanguage = language;
-        await Save(editor, $"Set the default language to {(language == Language.Bn ? "Bangla" : "English")}");
+        await Save(editor, $"Set the default language to {language.Name()}");
 
         return new MenuEditResult.Saved();
     }
@@ -295,9 +291,10 @@ public sealed class MenuEditor(KhaidaiDb db, TimeProvider clock)
             return $"Ingredients have at most {MaxIngredientsLength} characters.";
         }
 
-        if (draft.PriceTaka is < 0 or > MaxPriceTaka)
+        // Money is kept in poisha, but a Menu Item is priced in whole taka.
+        if (draft.PricePoisha is < 0 or > MaxPricePoisha || draft.PricePoisha % PoishaPerTaka != 0)
         {
-            return $"A price is a whole number of taka, from 0 to {MaxPriceTaka:N0}.";
+            return $"A price is a whole number of taka, from 0 to {MaxPricePoisha / PoishaPerTaka:N0}.";
         }
 
         if (draft is { ServesMin: null, ServesMax: null })
@@ -321,7 +318,7 @@ public sealed class MenuEditor(KhaidaiDb db, TimeProvider clock)
         item.ShortDescription = draft.ShortDescription;
         item.LongDescription = draft.LongDescription;
         item.Ingredients = draft.Ingredients;
-        item.PricePoisha = draft.PriceTaka * 100;
+        item.PricePoisha = draft.PricePoisha;
         item.ServesMin = draft.ServesMin;
         item.ServesMax = draft.ServesMax;
         item.Hidden = draft.Hidden;

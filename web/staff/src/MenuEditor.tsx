@@ -3,6 +3,8 @@ import {
   ApiError,
   formatTaka,
   inLanguage,
+  poishaFromTaka,
+  takaFromPoisha,
   type Bilingual,
   type EditorCategory,
   type EditorItem,
@@ -277,7 +279,7 @@ function ItemRow({
         {item.name.en ?? "—"} <span lang="bn">{item.name.bn ?? ""}</span>
         {item.hidden && <em> · Hidden</em>}
       </span>
-      <span>{formatTaka(item.priceTaka * 100)}</span>
+      <span>{formatTaka(item.pricePoisha)}</span>
       <button type="button" className="link" onClick={() => setEditing(true)}>
         Edit
       </button>
@@ -291,7 +293,7 @@ const newItem = (categoryId: string): MenuItemDraft => ({
   shortDescription: EMPTY,
   longDescription: EMPTY,
   ingredients: EMPTY,
-  priceTaka: 0,
+  pricePoisha: 0,
   servesMin: null,
   servesMax: null,
   hidden: false,
@@ -313,7 +315,8 @@ function ItemForm({
   onCancel: () => void;
 }) {
   const [draft, setDraft] = useState<MenuItemDraft>(initial);
-  const [price, setPrice] = useState(initial.priceTaka ? String(initial.priceTaka) : "");
+  // The price is typed in taka; the API counts it in poisha.
+  const [price, setPrice] = useState(initial.pricePoisha ? String(takaFromPoisha(initial.pricePoisha)) : "");
   const [servesFrom, setServesFrom] = useState(initial.servesMin?.toString() ?? "");
   const [servesTo, setServesTo] = useState(
     initial.servesMax !== null && initial.servesMax !== initial.servesMin ? String(initial.servesMax) : "",
@@ -326,7 +329,7 @@ function ItemForm({
     run(e, () =>
       onSave({
         ...draft,
-        priceTaka: Number(price),
+        pricePoisha: poishaFromTaka(Number(price)),
         servesMin: toNumber(servesFrom),
         servesMax: toNumber(servesTo) ?? toNumber(servesFrom),
       }),

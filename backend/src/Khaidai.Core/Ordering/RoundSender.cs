@@ -14,7 +14,7 @@ public abstract record SendRoundResult
 }
 
 /// <summary>Receives a Round from a Guest phone at a Table.</summary>
-public sealed class RoundSender(KhaidaiDb db, TimeProvider clock)
+public sealed class RoundSender(KhaidaiDb db, OrderableMenu orderable, TimeProvider clock)
 {
     private const int MaxSaveAttempts = 5;
 
@@ -46,9 +46,7 @@ public sealed class RoundSender(KhaidaiDb db, TimeProvider clock)
         }
 
         var ids = lines.Select(l => l.MenuItemId).Distinct().ToList();
-        var items = await db.MenuItems
-            .Where(m => ids.Contains(m.Id) && !m.Hidden)
-            .ToDictionaryAsync(m => m.Id);
+        var items = await orderable.Find(ids);
 
         if (items.Count != ids.Count)
         {

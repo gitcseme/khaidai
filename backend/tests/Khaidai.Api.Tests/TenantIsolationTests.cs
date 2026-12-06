@@ -14,8 +14,8 @@ public sealed class TenantIsolationTests(KhaidaiApp app)
     [Fact]
     public async Task Each_Restaurants_Kitchen_sees_only_its_own_Rounds()
     {
-        var star = await app.Arrange.Restaurant(("Kacchi Biryani", 420));
-        var moon = await app.Arrange.Restaurant(("Dal", 90));
+        var star = await app.Arrange.Restaurant(("Kacchi Biryani", 42_000));
+        var moon = await app.Arrange.Restaurant(("Dal", 9_000));
         var starRound = Guid.NewGuid();
         var moonRound = Guid.NewGuid();
         await app.NewGuestPhone().SendRound(star.TableKey, starRound, new LineRequest(star.Items["Kacchi Biryani"], 1));
@@ -31,8 +31,8 @@ public sealed class TenantIsolationTests(KhaidaiApp app)
     [Fact]
     public async Task A_Round_id_already_used_at_another_Restaurant_is_refused_and_changes_nothing_there()
     {
-        var star = await app.Arrange.Restaurant(("Kacchi Biryani", 420));
-        var moon = await app.Arrange.Restaurant(("Dal", 90));
+        var star = await app.Arrange.Restaurant(("Kacchi Biryani", 42_000));
+        var moon = await app.Arrange.Restaurant(("Dal", 9_000));
         var roundId = Guid.NewGuid();
         await app.NewGuestPhone().SendRound(star.TableKey, roundId, new LineRequest(star.Items["Kacchi Biryani"], 1));
 
@@ -49,8 +49,8 @@ public sealed class TenantIsolationTests(KhaidaiApp app)
     [Fact]
     public async Task A_Guest_at_one_Restaurants_Table_sees_only_that_Restaurants_Menu()
     {
-        var star = await app.Arrange.Restaurant(("Kacchi Biryani", 420));
-        await app.Arrange.Restaurant(("Dal", 90));
+        var star = await app.Arrange.Restaurant(("Kacchi Biryani", 42_000));
+        await app.Arrange.Restaurant(("Dal", 9_000));
 
         var menu = await app.NewGuestPhone().Menu(star.TableKey);
 
@@ -66,19 +66,19 @@ public sealed class TenantIsolationTests(KhaidaiApp app)
         var moonMenu = (await app.SignedInStaff(moon, StaffRole.Manager)).MenuEditor();
         var mains = await starMenu.AddedCategory("Mains");
         var dal = await moonMenu.AddedCategory("Dal");
-        var moong = await moonMenu.AddedItem(MenuEditor.Item(dal.Id, "Moong Dal", 90));
+        var moong = await moonMenu.AddedItem(MenuEditor.Item(dal.Id, "Moong Dal", 9_000));
 
         Assert.Equal(["Mains"], (await starMenu.Menu()).Categories.Select(c => c.Name.En));
         Assert.Equal(["Added the Category Mains"], (await starMenu.Edits()).Select(e => e.What));
         Assert.Equal(HttpStatusCode.NotFound, (await starMenu.RenameCategory(dal.Id, new Bilingual("x", null))).StatusCode);
-        Assert.Equal(HttpStatusCode.NotFound, (await starMenu.AddItem(MenuEditor.Item(dal.Id, "x", 1))).StatusCode);
-        Assert.Equal(HttpStatusCode.NotFound, (await starMenu.UpdateItem(moong.Id, MenuEditor.Item(mains.Id, "x", 1))).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await starMenu.AddItem(MenuEditor.Item(dal.Id, "x", 100))).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await starMenu.UpdateItem(moong.Id, MenuEditor.Item(mains.Id, "x", 100))).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await starMenu.OrderItems(dal.Id, moong.Id)).StatusCode);
         Assert.Equal(HttpStatusCode.UnprocessableEntity, (await starMenu.OrderCategories(mains.Id, dal.Id)).StatusCode);
 
         var moonAfter = await moonMenu.Menu();
         Assert.Equal([new Bilingual("Dal", null)], moonAfter.Categories.Select(c => c.Name));
-        Assert.Equal([("Moong Dal", 90L)], moonAfter.Categories[0].Items.Select(i => (i.Name.En, i.PriceTaka)));
+        Assert.Equal([("Moong Dal", 9_000L)], moonAfter.Categories[0].Items.Select(i => (i.Name.En, i.PricePoisha)));
     }
 
     [Fact]
@@ -91,19 +91,19 @@ public sealed class TenantIsolationTests(KhaidaiApp app)
         var moonMenu = admin.MenuEditor(moon.Slug);
         var mains = await starMenu.AddedCategory("Mains");
         var dal = await moonMenu.AddedCategory("Dal");
-        var moong = await moonMenu.AddedItem(MenuEditor.Item(dal.Id, "Moong Dal", 90));
+        var moong = await moonMenu.AddedItem(MenuEditor.Item(dal.Id, "Moong Dal", 9_000));
 
         Assert.Equal(["Mains"], (await starMenu.Menu()).Categories.Select(c => c.Name.En));
         Assert.Equal(["Added the Category Mains"], (await starMenu.Edits()).Select(e => e.What));
         Assert.Equal(HttpStatusCode.NotFound, (await starMenu.RenameCategory(dal.Id, new Bilingual("x", null))).StatusCode);
-        Assert.Equal(HttpStatusCode.NotFound, (await starMenu.AddItem(MenuEditor.Item(dal.Id, "x", 1))).StatusCode);
-        Assert.Equal(HttpStatusCode.NotFound, (await starMenu.UpdateItem(moong.Id, MenuEditor.Item(mains.Id, "x", 1))).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await starMenu.AddItem(MenuEditor.Item(dal.Id, "x", 100))).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await starMenu.UpdateItem(moong.Id, MenuEditor.Item(mains.Id, "x", 100))).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await starMenu.OrderItems(dal.Id, moong.Id)).StatusCode);
         Assert.Equal(HttpStatusCode.UnprocessableEntity, (await starMenu.OrderCategories(mains.Id, dal.Id)).StatusCode);
 
         var moonAfter = await moonMenu.Menu();
         Assert.Equal([new Bilingual("Dal", null)], moonAfter.Categories.Select(c => c.Name));
-        Assert.Equal([("Moong Dal", 90L)], moonAfter.Categories[0].Items.Select(i => (i.Name.En, i.PriceTaka)));
+        Assert.Equal([("Moong Dal", 9_000L)], moonAfter.Categories[0].Items.Select(i => (i.Name.En, i.PricePoisha)));
     }
 
     [Fact]
@@ -124,8 +124,8 @@ public sealed class TenantIsolationTests(KhaidaiApp app)
     [Fact]
     public async Task A_Staff_device_opening_another_Restaurants_Table_sees_and_orders_from_that_Restaurant()
     {
-        var star = await app.Arrange.Restaurant(("Kacchi Biryani", 420));
-        var moon = await app.Arrange.Restaurant(("Dal", 90));
+        var star = await app.Arrange.Restaurant(("Kacchi Biryani", 42_000));
+        var moon = await app.Arrange.Restaurant(("Dal", 9_000));
         var starWaiter = await app.SignedInStaff(star, StaffRole.Waiter);
         var phone = new GuestPhone(starWaiter.Http);
         var roundId = Guid.NewGuid();
@@ -177,7 +177,7 @@ public sealed class TenantIsolationTests(KhaidaiApp app)
     [Fact]
     public async Task A_new_Restaurants_Owner_sees_an_empty_Kitchen_while_others_are_busy()
     {
-        var star = await app.Arrange.Restaurant(("Kacchi Biryani", 420));
+        var star = await app.Arrange.Restaurant(("Kacchi Biryani", 42_000));
         await app.NewGuestPhone()
             .SendRound(star.TableKey, Guid.NewGuid(), new LineRequest(star.Items["Kacchi Biryani"], 1));
         var phone = Phones.New();

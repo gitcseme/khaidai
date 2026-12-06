@@ -12,7 +12,7 @@ public sealed class GuestDeviceTokenTests(KhaidaiApp app)
     [Fact]
     public async Task A_phone_gets_an_anonymous_128_bit_device_token_in_an_httpOnly_cookie_on_its_first_visit()
     {
-        var star = await app.Arrange.Restaurant(("Kacchi Biryani", 420));
+        var star = await app.Arrange.Restaurant(("Kacchi Biryani", 42_000));
         var http = app.CreateClient(new WebApplicationFactoryClientOptions { HandleCookies = false });
 
         var response = await http.GetAsync($"/api/tables/{star.TableKey}/menu");

@@ -38,7 +38,7 @@ public sealed class KitchenQueue(KhaidaiDb db)
     {
         var lines = round.Lines
             .OrderBy(l => l.Position)
-            .Select(l => new KitchenLineDto(l.NameEn ?? l.NameBn ?? "", l.Quantity, l.UnitPricePoisha))
+            .Select(l => new KitchenLineDto(l.Name.Display,l.Quantity, l.UnitPricePoisha))
             .ToList();
 
         return new KitchenRoundDto(round.Id, round.OrderId, tableLabel, round.SentAt, lines);
