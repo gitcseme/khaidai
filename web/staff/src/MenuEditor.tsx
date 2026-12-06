@@ -331,7 +331,8 @@ function ItemForm({
         ...draft,
         pricePoisha: poishaFromTaka(Number(price)),
         servesMin: toNumber(servesFrom),
-        servesMax: toNumber(servesTo) ?? toNumber(servesFrom),
+        // Left empty, the API takes "serves N" as exactly N.
+        servesMax: toNumber(servesTo),
       }),
     );
 

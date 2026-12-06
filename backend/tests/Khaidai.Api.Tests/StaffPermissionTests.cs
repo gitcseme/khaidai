@@ -50,4 +50,40 @@ public sealed class StaffPermissionTests(KhaidaiApp app)
 
         Assert.Equal(HttpStatusCode.OK, (await device.KitchenRoundsResponse()).StatusCode);
     }
+
+    [Theory]
+    [InlineData(
+        StaffRole.Kitchen,
+        new[] { "Kitchen", "VoidItems", "TableCodesAndMessages" },
+        new string[0])]
+    [InlineData(
+        StaffRole.Manager,
+        new[]
+        {
+            "Kitchen", "VoidItems", "TableCodesAndMessages", "WaiterCalls", "SubmitRoundsForGuests",
+            "PaymentsAndPhones", "RunTheRestaurant", "ManageStaff", "OrdersList",
+        },
+        new[] { "Kitchen", "Waiter", "Cashier" })]
+    [InlineData(
+        StaffRole.Owner,
+        new[]
+        {
+            "Kitchen", "VoidItems", "TableCodesAndMessages", "WaiterCalls", "SubmitRoundsForGuests",
+            "PaymentsAndPhones", "RunTheRestaurant", "ManageStaff", "ManageManagersAndOwners", "OrdersList",
+        },
+        new[] { "Kitchen", "Waiter", "Cashier", "Manager", "Owner" })]
+    public async Task Me_tells_the_Staff_app_what_each_Role_may_do_and_whom_it_manages(
+        StaffRole role,
+        string[] permissions,
+        string[] manageableRoles)
+    {
+        var star = await app.Arrange.Restaurant();
+        var device = await app.SignedInStaff(star, role);
+
+        var me = await device.Me();
+
+        Assert.Equal([role.ToString()], me.Roles);
+        Assert.Equal(permissions, me.Permissions);
+        Assert.Equal(manageableRoles, me.ManageableRoles);
+    }
 }

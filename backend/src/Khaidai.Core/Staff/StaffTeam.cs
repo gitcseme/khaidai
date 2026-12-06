@@ -218,8 +218,14 @@ public sealed class StaffTeam(KhaidaiDb db, TimeProvider clock)
         db.StaffMembers.AnyAsync(m =>
             m.Id != id && m.DeactivatedAt == null && (m.Roles & StaffRoles.Owner) == StaffRoles.Owner);
 
+    /// <summary>The Roles <paramref name="actor"/> may give, and so whose holders they may manage.</summary>
+    public static StaffRoles ManageableBy(StaffRoles actor) =>
+        Enum.GetValues<StaffRoles>()
+            .Where(role => role != StaffRoles.None && CanManage(actor, role))
+            .Aggregate(StaffRoles.None, (roles, role) => roles | role);
+
     /// <summary>Managers manage Kitchen, Waiter and Cashier Staff; Managers and Owners need an Owner.</summary>
-    private static bool CanManage(StaffRoles actor, StaffRoles target)
+    public static bool CanManage(StaffRoles actor, StaffRoles target)
     {
         const StaffRoles ManagersAndOwners = StaffRoles.Manager | StaffRoles.Owner;
         var needed = (target & ManagersAndOwners) != 0

@@ -79,11 +79,27 @@ export type KitchenRound = {
 
 export type StaffRole = "Kitchen" | "Waiter" | "Cashier" | "Manager" | "Owner";
 
-/** The Staff member signed in on this device. */
+/** What a Staff member's Roles may allow; the API alone decides which Roles allow which. */
+export type StaffPermission =
+  | "Kitchen"
+  | "VoidItems"
+  | "TableCodesAndMessages"
+  | "WaiterCalls"
+  | "SubmitRoundsForGuests"
+  | "PaymentsAndPhones"
+  | "RunTheRestaurant"
+  | "ManageStaff"
+  | "ManageManagersAndOwners"
+  | "OrdersList";
+
+/** The Staff member signed in on this device, and what their Roles allow. */
 export type StaffMe = {
   name: string;
   restaurantSlug: string;
   roles: StaffRole[];
+  permissions: StaffPermission[];
+  /** The Roles they may give on the Team screen, and whose holders they may manage. */
+  manageableRoles: StaffRole[];
 };
 
 export const LIVE_HUB_PATH = "/hubs/live";
@@ -192,6 +208,8 @@ export type TeamMember = {
   lockedUntil: string | null;
   /** Locked out after 3 lockouts in a row, until someone clears the PIN. */
   lockedUntilPinCleared: boolean;
+  /** Whether the Staff member looking at the Team may manage them. */
+  canManage: boolean;
 };
 
 const TEAM_PATH = "/api/staff/team";

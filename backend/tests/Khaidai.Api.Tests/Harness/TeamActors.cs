@@ -11,6 +11,7 @@ public sealed record RolesRequest(IReadOnlyList<string> Roles);
 /// <param name="Pin">"Chosen", "Waiting" (to be chosen until <paramref name="ClaimableUntil"/>) or "Expired".</param>
 /// <param name="LockedUntil">Locked out after wrong PINs until then, if it hasn't passed.</param>
 /// <param name="LockedUntilPinCleared">Locked out after 3 lockouts in a row, until someone clears the PIN.</param>
+/// <param name="CanManage">Whether whoever is looking at the Team may manage this Staff member.</param>
 public sealed record TeamMemberDto(
     Guid Id,
     string Name,
@@ -20,7 +21,8 @@ public sealed record TeamMemberDto(
     string Pin,
     DateTimeOffset? ClaimableUntil,
     DateTimeOffset? LockedUntil,
-    bool LockedUntilPinCleared);
+    bool LockedUntilPinCleared,
+    bool CanManage);
 
 /// <summary>The Team screen of the Staff app, on a device where a Manager or Owner is signed in.</summary>
 public static class TeamScreen

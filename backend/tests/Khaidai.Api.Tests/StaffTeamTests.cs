@@ -264,12 +264,38 @@ public sealed class StaffTeamTests(KhaidaiApp app)
         var manager = await app.SignedInStaff(star, StaffRole.Manager);
         var (jamal, jamalsPhone) = await SignedInMember(manager, StaffRole.Waiter);
         Assert.Equal(HttpStatusCode.Forbidden, (await jamalsPhone.KitchenRoundsResponse()).StatusCode);
+        Assert.Equal(
+            ["TableCodesAndMessages", "WaiterCalls", "SubmitRoundsForGuests"],
+            (await jamalsPhone.Me()).Permissions);
 
         var response = await manager.ChangeRoles(jamal.Id, StaffRole.Kitchen, StaffRole.Waiter);
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         Assert.Equal(["Kitchen", "Waiter"], (await manager.Member(jamal.Id)).Roles);
         Assert.Equal(HttpStatusCode.OK, (await jamalsPhone.KitchenRoundsResponse()).StatusCode);
+        Assert.Equal(
+            ["Kitchen", "VoidItems", "TableCodesAndMessages", "WaiterCalls", "SubmitRoundsForGuests"],
+            (await jamalsPhone.Me()).Permissions);
+    }
+
+    [Fact]
+    public async Task The_Team_tells_whoever_looks_at_it_whom_they_may_manage()
+    {
+        var star = await app.Arrange.Restaurant();
+        var owner = await app.SignedInStaff(star, StaffRole.Owner);
+        var manager = await app.SignedInStaff(star, StaffRole.Manager);
+        var (jamal, _) = await SignedInMember(owner, StaffRole.Waiter);
+
+        var managerSees = (await manager.Team()).ToDictionary(m => m.Roles[0], m => m.CanManage);
+        var ownerSees = (await owner.Team()).ToDictionary(m => m.Roles[0], m => m.CanManage);
+
+        Assert.Equal(
+            new Dictionary<string, bool> { ["Owner"] = false, ["Manager"] = false, ["Waiter"] = true },
+            managerSees);
+        Assert.Equal(
+            new Dictionary<string, bool> { ["Owner"] = true, ["Manager"] = true, ["Waiter"] = true },
+            ownerSees);
+        Assert.True((await manager.Member(jamal.Id)).CanManage);
     }
 
     [Fact]

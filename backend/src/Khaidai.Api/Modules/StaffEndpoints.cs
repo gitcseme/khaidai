@@ -11,7 +11,16 @@ public static class StaffEndpoints
 
     public sealed record PinRequest(string Pin);
 
-    public sealed record StaffMeDto(string Name, string RestaurantSlug, IReadOnlyList<string> Roles);
+    /// <summary>
+    /// Who is signed in, and what their Roles allow: the Staff app shows screens and actions from this alone and
+    /// keeps no Role table of its own.
+    /// </summary>
+    public sealed record StaffMeDto(
+        string Name,
+        string RestaurantSlug,
+        IReadOnlyList<string> Roles,
+        IReadOnlyList<string> Permissions,
+        IReadOnlyList<string> ManageableRoles);
 
     public static void MapStaff(this IEndpointRouteBuilder app)
     {
@@ -102,6 +111,15 @@ public static class StaffEndpoints
             "Too many wrong PINs. Ask your Manager to clear your PIN.",
             statusCode: StatusCodes.Status423Locked);
 
-    private static StaffMeDto Me(ClaimsPrincipal user) =>
-        new(user.Identity!.Name!, user.StaffRestaurantSlug(), user.StaffRoleNames());
+    private static StaffMeDto Me(ClaimsPrincipal user)
+    {
+        var roles = user.HeldStaffRoles();
+
+        return new StaffMeDto(
+            user.Identity!.Name!,
+            user.StaffRestaurantSlug(),
+            StaffRoleNames.Of(roles),
+            StaffPermissions.Of(roles).Select(p => p.ToString()).ToList(),
+            StaffRoleNames.Of(StaffTeam.ManageableBy(roles)));
+    }
 }

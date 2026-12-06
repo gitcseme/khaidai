@@ -72,7 +72,7 @@ export function Kitchen({ onSignedOut }: { onSignedOut: () => void }) {
     return (
       <main>
         <h1>Kitchen</h1>
-        <p className="empty">The Kitchen screen needs the Kitchen, Manager or Owner Role.</p>
+        <p className="empty">Your Roles don't open this.</p>
       </main>
     );
   }

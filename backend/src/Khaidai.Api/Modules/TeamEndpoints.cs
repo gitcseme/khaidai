@@ -10,6 +10,7 @@ public static class TeamEndpoints
 
     public sealed record RolesRequest(IReadOnlyList<string> Roles);
 
+    /// <param name="CanManage">Whether the signed-in Staff member may manage them (the Role table).</param>
     public sealed record TeamMemberDto(
         Guid Id,
         string Name,
@@ -19,21 +20,27 @@ public static class TeamEndpoints
         string Pin,
         DateTimeOffset? ClaimableUntil,
         DateTimeOffset? LockedUntil,
-        bool LockedUntilPinCleared);
+        bool LockedUntilPinCleared,
+        bool CanManage);
 
     public static void MapTeam(this IEndpointRouteBuilder app)
     {
         var team = app.MapStaffGroup("/api/staff/team").RequirePermission(StaffPermission.ManageStaff);
 
-        team.MapGet("", async (StaffTeam staff) => (await staff.List()).Select(ToDto));
+        team.MapGet("", async (ClaimsPrincipal user, StaffTeam staff) =>
+        {
+            var viewer = user.HeldStaffRoles();
+
+            return (await staff.List()).Select(m => ToDto(m, viewer));
+        });
         team.MapPost("", Add);
         team.MapPost("/{id:guid}/clear-pin", async (Guid id, ClaimsPrincipal user, StaffTeam staff) =>
-            Answer(await staff.ClearPin(user.HeldStaffRoles(), id)));
+            Answer(await staff.ClearPin(user.HeldStaffRoles(), id), user));
         team.MapPut("/{id:guid}/roles", ChangeRoles);
         team.MapPost("/{id:guid}/deactivate", async (Guid id, ClaimsPrincipal user, StaffTeam staff) =>
-            Answer(await staff.Deactivate(user.HeldStaffRoles(), id)));
+            Answer(await staff.Deactivate(user.HeldStaffRoles(), id), user));
         team.MapPost("/{id:guid}/reactivate", async (Guid id, ClaimsPrincipal user, StaffTeam staff) =>
-            Answer(await staff.Reactivate(user.HeldStaffRoles(), id)));
+            Answer(await staff.Reactivate(user.HeldStaffRoles(), id), user));
     }
 
     private static async Task<IResult> Add(AddStaffRequest request, ClaimsPrincipal user, StaffTeam staff)
@@ -46,8 +53,8 @@ public static class TeamEndpoints
         var result = await staff.Add(user.HeldStaffRoles(), request.Name ?? "", request.Phone ?? "", roles);
 
         return result is TeamResult.Done done
-            ? Results.Created($"/api/staff/team/{done.Member.Id}", ToDto(done.Member))
-            : Answer(result);
+            ? Results.Created($"/api/staff/team/{done.Member.Id}", ToDto(done.Member, user.HeldStaffRoles()))
+            : Answer(result, user);
     }
 
     private static async Task<IResult> ChangeRoles(
@@ -56,12 +63,12 @@ public static class TeamEndpoints
         ClaimsPrincipal user,
         StaffTeam staff) =>
         StaffRoleNames.Parse(request.Roles ?? []) is { } roles
-            ? Answer(await staff.ChangeRoles(user.HeldStaffRoles(), id, roles))
+            ? Answer(await staff.ChangeRoles(user.HeldStaffRoles(), id, roles), user)
             : UnknownRole();
 
-    private static IResult Answer(TeamResult result) => result switch
+    private static IResult Answer(TeamResult result, ClaimsPrincipal user) => result switch
     {
-        TeamResult.Done done => Results.Ok(ToDto(done.Member)),
+        TeamResult.Done done => Results.Ok(ToDto(done.Member, user.HeldStaffRoles())),
         TeamResult.NotFound => Results.NotFound(),
         TeamResult.NotAllowed => Results.Problem(
             "Only an Owner manages Managers and Owners.",
@@ -83,7 +90,8 @@ public static class TeamEndpoints
     private static IResult UnknownRole() =>
         Results.Problem(StaffRoleNames.Unknown, statusCode: StatusCodes.Status422UnprocessableEntity);
 
-    private static TeamMemberDto ToDto(TeamMember m) => new(
+    /// <summary>A Staff member as <paramref name="viewer"/>'s Team screen shows them.</summary>
+    private static TeamMemberDto ToDto(TeamMember m, StaffRoles viewer) => new(
         m.Id,
         m.Name,
         m.Phone,
@@ -92,5 +100,6 @@ public static class TeamEndpoints
         m.Pin.ToString(),
         m.ClaimableUntil,
         m.LockedUntil,
-        m.LockedUntilPinCleared);
+        m.LockedUntilPinCleared,
+        StaffTeam.CanManage(viewer, m.Roles));
 }

@@ -58,7 +58,14 @@ public sealed record PhonePinRequest(string Phone, string Pin);
 
 public sealed record PinRequest(string Pin);
 
-public sealed record StaffMeDto(string Name, string RestaurantSlug, IReadOnlyList<string> Roles);
+/// <param name="Permissions">What the Staff member's Roles allow, as the API names its permissions.</param>
+/// <param name="ManageableRoles">The Roles they may give on the Team screen, and whose holders they may manage.</param>
+public sealed record StaffMeDto(
+    string Name,
+    string RestaurantSlug,
+    IReadOnlyList<string> Roles,
+    IReadOnlyList<string> Permissions,
+    IReadOnlyList<string> ManageableRoles);
 
 /// <summary>The Roles of the spec's Role table, as the harness names them.</summary>
 public enum StaffRole

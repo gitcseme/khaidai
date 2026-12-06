@@ -13,22 +13,16 @@ import {
 } from "@khaidai/api-client";
 import { Field, Problem, useSubmit } from "./forms";
 
-const ALL_ROLES: StaffRole[] = ["Kitchen", "Waiter", "Cashier", "Manager", "Owner"];
-const STAFF_ROLES: StaffRole[] = ["Kitchen", "Waiter", "Cashier"];
-
-const isManagerOrOwner = (roles: StaffRole[]) => roles.includes("Manager") || roles.includes("Owner");
-
 const time = (iso: string) => new Date(iso).toLocaleString([], { dateStyle: "medium", timeStyle: "short" });
 
 /**
- * The Team screen at /team, for Managers and Owners (the Role table): Managers manage Kitchen, Waiter and
- * Cashier Staff; only Owners manage Managers and Owners. The server checks every action again.
+ * The Team screen at /team. Which Roles this Staff member may give, and whom they may manage, is the server's to
+ * say (`me.manageableRoles`, `member.canManage`); the server checks every action again.
  */
 export function Team({ me, onSignedOut }: { me: StaffMe; onSignedOut: () => void }) {
   // undefined: still loading; null: this Staff member may not see the team.
   const [members, setMembers] = useState<TeamMember[] | null | undefined>(undefined);
-  const isOwner = me.roles.includes("Owner");
-  const assignable = isOwner ? ALL_ROLES : STAFF_ROLES;
+  const assignable = me.manageableRoles;
 
   const load = useCallback(async () => {
     try {
@@ -53,7 +47,7 @@ export function Team({ me, onSignedOut }: { me: StaffMe; onSignedOut: () => void
   }
 
   if (members === null) {
-    return <p className="empty">Only Managers and Owners manage the team.</p>;
+    return <p className="empty">Your Roles don't open this.</p>;
   }
 
   return (
@@ -64,13 +58,7 @@ export function Team({ me, onSignedOut }: { me: StaffMe; onSignedOut: () => void
 
       <ul className="members">
         {members.map((member) => (
-          <Member
-            key={member.id}
-            member={member}
-            canManage={isOwner || !isManagerOrOwner(member.roles)}
-            assignable={assignable}
-            onChanged={load}
-          />
+          <Member key={member.id} member={member} assignable={assignable} onChanged={load} />
         ))}
       </ul>
     </main>
@@ -127,12 +115,10 @@ function AddStaff({ assignable, onAdded }: { assignable: StaffRole[]; onAdded: (
 
 function Member({
   member,
-  canManage,
   assignable,
   onChanged,
 }: {
   member: TeamMember;
-  canManage: boolean;
   assignable: StaffRole[];
   onChanged: () => Promise<void>;
 }) {
@@ -156,7 +142,7 @@ function Member({
       <div>{member.roles.join(", ")}</div>
       <Status member={member} />
 
-      {canManage && (
+      {member.canManage && (
         <form className="actions" onSubmit={act(() => changeRoles(member.id, roles))}>
           {editing ? (
             <>
@@ -243,7 +229,7 @@ function RolePicker({
   onChange: (roles: StaffRole[]) => void;
 }) {
   const toggle = (role: StaffRole) =>
-    onChange(roles.includes(role) ? roles.filter((r) => r !== role) : ALL_ROLES.filter((r) => r === role || roles.includes(r)));
+    onChange(roles.includes(role) ? roles.filter((r) => r !== role) : [...roles, role]);
 
   return (
     <fieldset className="roles">

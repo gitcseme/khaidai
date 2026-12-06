@@ -16,6 +16,12 @@ test("a Manager adds a Waiter, who claims the account; the Manager clears the PI
   await manager.getByRole("button", { name: "Sign in" }).click();
   await expect(manager.getByRole("heading", { name: "Team" })).toBeVisible();
 
+  // Only an Owner manages a Manager, so the Manager can't change their own Roles or PIN.
+  const self = manager.getByTestId("team-member").filter({ hasText: MANAGER_PHONE });
+  await expect(self).toBeVisible();
+  await expect(self.getByRole("button", { name: "Change Roles" })).toHaveCount(0);
+  await expect(self.getByRole("button", { name: "Clear PIN" })).toHaveCount(0);
+
   await manager.getByLabel("Name").fill("Jamal");
   await manager.getByLabel("Mobile number").fill(waiterPhone);
   await manager.getByRole("checkbox", { name: "Waiter" }).check();

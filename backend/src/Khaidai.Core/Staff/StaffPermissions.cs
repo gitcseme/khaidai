@@ -51,4 +51,8 @@ public static class StaffPermissions
         StaffPermission.OrdersList => Managers,
         _ => throw new ArgumentOutOfRangeException(nameof(permission), permission, null),
     };
+
+    /// <summary>What a Staff member holding <paramref name="roles"/> may do, in the Role table's order.</summary>
+    public static IReadOnlyList<StaffPermission> Of(StaffRoles roles) =>
+        Enum.GetValues<StaffPermission>().Where(p => (roles & AllowedRoles(p)) != 0).ToList();
 }

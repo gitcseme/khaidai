@@ -1,6 +1,6 @@
 import { StrictMode, useCallback, useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
-import { getStaffMe, signOut, staffMenuEditor, type StaffMe, type StaffRole } from "@khaidai/api-client";
+import { getStaffMe, signOut, staffMenuEditor, type StaffMe, type StaffPermission } from "@khaidai/api-client";
 import { AdminApp } from "./Admin";
 import { AdminSetup } from "./AdminSetup";
 import { Kitchen } from "./Kitchen";
@@ -11,12 +11,17 @@ import "./styles.css";
 
 const RETRY_MS = 3000;
 
-/** The Staff app's screens, and the Roles that open each (the Role table); the server checks again. */
-const SCREENS: { name: string; path: string; roles: StaffRole[] }[] = [
-  { name: "Kitchen", path: "/kitchen", roles: ["Kitchen", "Manager", "Owner"] },
-  { name: "Menu", path: "/menu", roles: ["Manager", "Owner"] },
-  { name: "Team", path: "/team", roles: ["Manager", "Owner"] },
+/**
+ * The Staff app's screens, each with the permission its API asks for. Which Roles hold it is the server's to say
+ * (`me.permissions`), and the server checks again.
+ */
+const SCREENS: { name: string; path: string; needs: StaffPermission }[] = [
+  { name: "Kitchen", path: "/kitchen", needs: "Kitchen" },
+  { name: "Menu", path: "/menu", needs: "RunTheRestaurant" },
+  { name: "Team", path: "/team", needs: "ManageStaff" },
 ];
+
+const NOT_ALLOWED = "Your Roles don't open this.";
 
 /**
  * Everything in the Staff app is behind Staff sign-in: the Kitchen screen and, for Managers and Owners, the Menu
@@ -43,7 +48,9 @@ function StaffApp() {
   }
 
   const path = location.pathname;
-  const screens = SCREENS.filter((screen) => me.roles.some((role) => screen.roles.includes(role)));
+  const screens = SCREENS.filter((screen) => me.permissions.includes(screen.needs));
+  const opened = SCREENS.find((screen) => path.startsWith(screen.path));
+  const allowed = opened === undefined || screens.includes(opened);
 
   return (
     <>
@@ -63,7 +70,9 @@ function StaffApp() {
         </button>
       </header>
 
-      {path.startsWith("/kitchen") ? (
+      {!allowed ? (
+        <p className="empty">{NOT_ALLOWED}</p>
+      ) : path.startsWith("/kitchen") ? (
         <Kitchen onSignedOut={load} />
       ) : path.startsWith("/menu") ? (
         <MenuEditor api={staffMenuEditor} onSignedOut={load} />
