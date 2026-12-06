@@ -1,7 +1,8 @@
 import { defineConfig, devices } from "@playwright/test";
 
 // Needs the local Postgres from docker-compose.yml (`docker compose up -d postgres`).
-// The API seeds a demo Restaurant in Development: Guest URL /t/demo-7, Kitchen /kitchen/star-kabab.
+// The API seeds a demo Restaurant in Development: Guest URL /t/demo-7, Kitchen /kitchen
+// (signed in as the demo Kitchen Staff member, phone 01700000007, PIN 1234).
 export default defineConfig({
   testDir: "tests",
   timeout: 60_000,
@@ -31,7 +32,7 @@ export default defineConfig({
     {
       command: "npm run dev -w staff",
       cwd: "..",
-      url: "http://localhost:5173/kitchen/star-kabab",
+      url: "http://localhost:5173/kitchen",
       reuseExistingServer: true,
       timeout: 120_000,
     },

@@ -19,13 +19,15 @@ public static class WebApplicationExtensions
 
         if (app.Environment.IsDevelopment())
         {
-            await DevSeed.Run(db);
+            await DevSeed.Run(db, scope.ServiceProvider.GetRequiredService<TimeProvider>());
         }
     }
 
     public static WebApplication UseKhaidaiMiddleware(this WebApplication app)
     {
         app.UseGuestDevice();
+        app.UseAuthentication();
+        app.UseAuthorization();
 
         return app;
     }
@@ -33,6 +35,7 @@ public static class WebApplicationExtensions
     public static WebApplication MapKhaidaiEndpoints(this WebApplication app)
     {
         app.MapGuestDevice();
+        app.MapStaff();
         app.MapMenu();
         app.MapOrdering();
         app.MapHub<LiveHub>(LiveHubPath);

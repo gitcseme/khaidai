@@ -1,5 +1,6 @@
 using Khaidai.Core.Menu;
 using Khaidai.Core.Ordering;
+using Khaidai.Core.Staff;
 using Khaidai.Core.Tenancy;
 using Microsoft.EntityFrameworkCore;
 
@@ -20,6 +21,10 @@ public sealed class KhaidaiDb(DbContextOptions<KhaidaiDb> options) : DbContext(o
     public DbSet<Order> Orders => Set<Order>();
 
     public DbSet<Round> Rounds => Set<Round>();
+
+    public DbSet<StaffMember> StaffMembers => Set<StaffMember>();
+
+    public DbSet<StaffSession> StaffSessions => Set<StaffSession>();
 
     protected override void OnModelCreating(ModelBuilder model)
     {
@@ -64,6 +69,18 @@ public sealed class KhaidaiDb(DbContextOptions<KhaidaiDb> options) : DbContext(o
                 .WithMany()
                 .HasForeignKey(l => l.MenuItemId)
                 .OnDelete(DeleteBehavior.Restrict);
+        });
+
+        model.Entity<StaffMember>(e =>
+        {
+            e.HasOne<Restaurant>().WithMany().HasForeignKey(s => s.RestaurantId);
+            e.HasIndex(s => s.Phone).IsUnique();
+        });
+
+        model.Entity<StaffSession>(e =>
+        {
+            e.HasOne<StaffMember>().WithMany().HasForeignKey(s => s.StaffMemberId);
+            e.HasIndex(s => s.TokenHash).IsUnique();
         });
     }
 }

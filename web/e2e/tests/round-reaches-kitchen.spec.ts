@@ -4,7 +4,11 @@ test("a Guest's Round appears live on the Kitchen screen", async ({ browser }) =
   const kitchenContext = await browser.newContext({ viewport: { width: 1024, height: 768 } });
   const kitchen = await kitchenContext.newPage();
 
-  await kitchen.goto("http://localhost:5173/kitchen/star-kabab");
+  // Signed in as the demo Kitchen Staff member the API seeds in Development.
+  await kitchen.goto("http://localhost:5173/kitchen");
+  await kitchen.getByLabel("Phone number").fill("01700000007");
+  await kitchen.getByLabel("PIN").fill("1234");
+  await kitchen.getByRole("button", { name: "Sign in" }).click();
   await expect(kitchen.getByRole("heading", { name: "Kitchen" })).toBeVisible();
   await expect(kitchen.getByText("Offline")).toBeHidden();
   await expect(kitchen.getByText("Loading the queue…")).toBeHidden();

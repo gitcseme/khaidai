@@ -8,3 +8,12 @@ h1 { font-size: 20px; margin: 0 0 12px; }
 .round { background: #fff; color: #1d2330; border-radius: 12px; padding: 12px; }
 .round .head { display: flex; justify-content: space-between; margin-bottom: 8px; font-size: 18px; }
 .round .line { font-size: 17px; padding: 2px 0; }
+.who { display: flex; justify-content: space-between; align-items: center; padding: 8px 16px; background: #1d2330; color: #adb5bd; font-size: 14px; }
+.link { background: none; border: 0; color: #74c0fc; font: inherit; cursor: pointer; padding: 8px 0; }
+.sign-in { max-width: 360px; margin: 48px auto; }
+.sign-in form { display: grid; gap: 12px; }
+.sign-in label { display: grid; gap: 4px; font-size: 14px; color: #adb5bd; }
+.sign-in input { font: inherit; font-size: 20px; padding: 10px 12px; border-radius: 8px; border: 1px solid #495057; background: #1d2330; color: #f1f3f5; }
+.sign-in button[type="submit"] { font: inherit; font-weight: 700; padding: 12px; border: 0; border-radius: 8px; background: #2f9e44; color: #fff; cursor: pointer; }
+.sign-in button[disabled] { opacity: 0.6; }
+.error { color: #ff8787; margin: 0; }
