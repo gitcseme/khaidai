@@ -23,6 +23,9 @@ public abstract record CreateRestaurantResult
 /// </summary>
 public sealed class RestaurantOnboarding(KhaidaiDb db, TimeProvider clock)
 {
+    /// <summary>Every Restaurant on Khaidai, by English name, for Khaidai Admin to pick one.</summary>
+    public async Task<IReadOnlyList<Restaurant>> All() => await db.Restaurants.OrderBy(r => r.NameEn).ToListAsync();
+
     public async Task<CreateRestaurantResult> Create(NewRestaurant request)
     {
         if (WhyInvalid(request) is { } reason)

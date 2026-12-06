@@ -1,5 +1,6 @@
 using System.Security.Claims;
 using Khaidai.Core.Admin;
+using Khaidai.Core.Menu;
 using Khaidai.Core.Tenancy;
 
 namespace Khaidai.Api.Modules;
@@ -25,6 +26,8 @@ public static class AdminEndpoints
 
     public sealed record RestaurantCreatedDto(string Slug);
 
+    public sealed record AdminRestaurantDto(string Slug, Bilingual Name);
+
     public static void MapAdmin(this IEndpointRouteBuilder app)
     {
         var admin = app.MapGroup("/api/admin");
@@ -38,6 +41,8 @@ public static class AdminEndpoints
         signedIn.MapPost("/sign-out", SignOut);
         signedIn.MapGet("/me", (ClaimsPrincipal user) => new AdminMeDto(user.FindFirstValue(ClaimTypes.Email)!));
         signedIn.MapPost("/admins", AddAdmin);
+        signedIn.MapGet("/restaurants", async (RestaurantOnboarding onboarding) => (await onboarding.All())
+            .Select(r => new AdminRestaurantDto(r.Slug, new Bilingual(r.NameEn, r.NameBn))));
         signedIn.MapPost("/restaurants", CreateRestaurant);
     }
 

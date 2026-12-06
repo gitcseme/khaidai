@@ -15,11 +15,11 @@ public sealed class OrderingAtTheTableTests(KhaidaiApp app)
 
         var menu = await phone.Menu(star.TableKey);
 
-        Assert.Equal("Star Kabab", menu.Restaurant);
+        Assert.Equal(new Bilingual("Star Kabab", "স্টার কাবাব"), menu.Restaurant);
         Assert.Equal("7", menu.Table);
         Assert.Equal(
             [("Kacchi Biryani", 42_000L), ("Borhani", 8_000L)],
-            menu.Items.Select(i => (i.NameEn, i.PricePoisha)));
+            menu.Items.Select(i => (i.Name.En, i.PricePoisha)));
     }
 
     [Fact]

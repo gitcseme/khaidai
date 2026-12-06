@@ -15,10 +15,10 @@ Needs the .NET 10 SDK, Node 24 and Docker.
 docker compose up -d postgres                                    # local database
 dotnet run --project backend/src/Khaidai.Api --launch-profile http # API on :5080 (migrates and seeds a demo Restaurant)
 cd web && npm install && npm run dev:guest                        # Guest app on :3000 → http://localhost:3000/t/demo-7
-cd web && npm run dev:staff                                       # Staff app on :5173 → http://localhost:5173/kitchen (demo Kitchen: 01700000007, demo Manager for /team: 01700000001, PIN 1234 for both)
+cd web && npm run dev:staff                                       # Staff app on :5173 → http://localhost:5173/kitchen (demo Kitchen: 01700000007, demo Manager for /menu and /team: 01700000001, PIN 1234 for both)
 ```
 
-The back office is at http://localhost:5173/admin. In Development the first Khaidai Admin is `admin@khaidai.local` with password `khaidai demo admin`; add the key `JBSWY3DPEHPK3PXP` to an authenticator app for the codes.
+The back office is at http://localhost:5173/admin, where Khaidai Admin can also edit any Restaurant's Menu. In Development the first Khaidai Admin is `admin@khaidai.local` with password `khaidai demo admin`; add the key `JBSWY3DPEHPK3PXP` to an authenticator app for the codes.
 
 ### The first Khaidai Admin
 

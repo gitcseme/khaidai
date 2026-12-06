@@ -10,14 +10,34 @@ using Microsoft.AspNetCore.Mvc.Testing.Handlers;
 using Microsoft.AspNetCore.SignalR.Client;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using StoredText = Khaidai.Core.Menu.Bilingual;
 
 namespace Khaidai.Api.Tests.Harness;
 
 // ---- API contract as the apps see it ----
 
-public sealed record MenuDto(string Restaurant, string Table, IReadOnlyList<MenuItemDto> Items);
+/// <param name="DefaultLanguage">"en" or "bn": what the Guest sees first.</param>
+public sealed record MenuDto(
+    Bilingual Restaurant,
+    string Table,
+    string DefaultLanguage,
+    IReadOnlyList<MenuCategoryDto> Categories)
+{
+    /// <summary>Every Menu Item, Category after Category.</summary>
+    public IReadOnlyList<MenuItemDto> Items => Categories.SelectMany(c => c.Items).ToList();
+}
 
-public sealed record MenuItemDto(Guid Id, string NameEn, string? NameBn, long PricePoisha);
+public sealed record MenuCategoryDto(Guid Id, Bilingual Name, IReadOnlyList<MenuItemDto> Items);
+
+public sealed record MenuItemDto(
+    Guid Id,
+    Bilingual Name,
+    Bilingual ShortDescription,
+    Bilingual LongDescription,
+    Bilingual Ingredients,
+    long PricePoisha,
+    int? ServesMin,
+    int? ServesMax);
 
 public sealed record LineRequest(Guid MenuItemId, int Quantity);
 
@@ -181,8 +201,9 @@ public sealed class KitchenScreen : IAsyncDisposable
 }
 
 /// <summary>
-/// Sets up Restaurants, Tables and Menus directly until the Admin and Menu editor APIs exist
-/// (tickets 03, 05, 08). Each test makes its own Restaurant, so tests don't see each other's data.
+/// Sets up Restaurants, Tables and Menus directly, quicker than the back office and the Menu editor would; a
+/// Menu given here is one Category, "Mains". Each test makes its own Restaurant, so tests don't see each
+/// other's data.
 /// </summary>
 public sealed class Arrange(IServiceProvider services)
 {
@@ -206,12 +227,20 @@ public sealed class Arrange(IServiceProvider services)
             Key = $"t7{suffix}",
         };
 
+        var category = new Category
+        {
+            Id = Guid.CreateVersion7(),
+            RestaurantId = restaurant.Id,
+            Name = new StoredText("Mains", "মেইন"),
+        };
+
         var menu = items
             .Select((item, position) => new MenuItem
             {
                 Id = Guid.CreateVersion7(),
                 RestaurantId = restaurant.Id,
-                NameEn = item.NameEn,
+                CategoryId = category.Id,
+                Name = new StoredText(item.NameEn, null),
                 PricePoisha = item.PriceTaka * 100,
                 Position = position,
             })
@@ -226,14 +255,19 @@ public sealed class Arrange(IServiceProvider services)
         owner.ChoosePin(KhaidaiApp.StaffPin, now);
 
         db.AddRange(restaurant, table, owner);
-        db.AddRange(menu);
+        if (menu.Count > 0)
+        {
+            db.Add(category);
+            db.AddRange(menu);
+        }
+
         await db.ScopeTo(restaurant.Id);
         await db.SaveChangesAsync();
 
         return new SeededRestaurant(
             restaurant.Slug,
             table.Key,
-            menu.ToDictionary(m => m.NameEn, m => m.Id),
+            menu.ToDictionary(m => m.Name.En!, m => m.Id),
             owner.Phone);
     }
 

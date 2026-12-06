@@ -6,7 +6,7 @@ header { padding: 14px 16px; border-bottom: 1px solid var(--line); }
 header h1 { font-size: 17px; margin: 0; }
 header p { margin: 2px 0 0; color: var(--mute); font-size: 13px; }
 .item { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 12px 16px; border-bottom: 1px solid var(--line); }
-.item .bn { color: var(--mute); font-size: 13px; }
+
 button { font: inherit; cursor: pointer; border: 0; }
 .add { background: var(--brand2); color: var(--brand); border-radius: 8px; padding: 6px 12px; font-weight: 700; }
 .qty { display: inline-flex; align-items: center; gap: 10px; background: var(--brand); color: #fff; border-radius: 8px; padding: 4px 8px; font-weight: 700; }
@@ -18,3 +18,21 @@ button { font: inherit; cursor: pointer; border: 0; }
 .status { text-align: center; font-size: 13px; margin-bottom: 8px; }
 .status.failed { color: #c92a2a; }
 .status.sent { color: #2b8a3e; }
+.top { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+.lang { background: var(--brand2); color: var(--brand); border-radius: 999px; padding: 6px 14px; font-weight: 700; }
+.chips { position: sticky; top: 0; z-index: 2; display: flex; gap: 8px; overflow-x: auto; padding: 10px 16px; background: #fff; border-bottom: 1px solid var(--line); scrollbar-width: none; }
+.chips a { flex: none; padding: 6px 12px; border-radius: 999px; border: 1px solid var(--line); color: var(--ink); text-decoration: none; font-size: 14px; white-space: nowrap; }
+.category { scroll-margin-top: 52px; }
+.category h2 { font-size: 16px; margin: 0; padding: 16px 16px 4px; }
+.open { flex: 1; min-width: 0; display: grid; gap: 2px; text-align: left; background: none; padding: 0; color: inherit; }
+.open .short { color: var(--mute); font-size: 13px; }
+.meta { display: flex; gap: 10px; font-size: 13px; color: var(--mute); }
+.meta .price { color: var(--ink); font-weight: 700; }
+.detail { padding: 12px 16px; display: grid; gap: 8px; }
+.detail h2 { font-size: 20px; margin: 4px 0 0; }
+.detail h3 { font-size: 14px; margin: 8px 0 2px; color: var(--mute); }
+.detail p { margin: 0; }
+.detail .serves, .detail .short { color: var(--mute); }
+.detail .long { white-space: pre-line; }
+.back { justify-self: start; background: none; color: var(--brand); font-weight: 700; padding: 4px 0; }
+.buy { display: flex; justify-content: space-between; align-items: center; margin-top: 12px; font-size: 17px; }

@@ -27,7 +27,8 @@ public sealed class RoundLine : Entity, IRestaurantOwned
 
     public Guid MenuItemId { get; set; }
 
-    public required string NameEn { get; set; }
+    /// <summary>Missing when the Menu Item had no English name.</summary>
+    public string? NameEn { get; set; }
 
     public string? NameBn { get; set; }
 
