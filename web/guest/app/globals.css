@@ -17,6 +17,7 @@ button { font: inherit; cursor: pointer; border: 0; }
 .send:disabled { opacity: .5; }
 .status { text-align: center; font-size: 13px; margin-bottom: 8px; }
 .status.failed { color: #c92a2a; }
+.status small { display: block; margin-top: 2px; }
 .status.sent { color: #2b8a3e; }
 .top { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
 .lang { background: var(--brand2); color: var(--brand); border-radius: 999px; padding: 6px 14px; font-weight: 700; }

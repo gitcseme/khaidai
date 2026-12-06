@@ -1,40 +1,17 @@
-import { useCallback, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import { HubConnectionBuilder, HubConnectionState } from "@microsoft/signalr";
-import { ApiError, getKitchenRounds, LIVE_HUB_PATH, type KitchenRound } from "@khaidai/api-client";
-
-const RELOAD_RETRY_MS = 3000;
+import { getKitchenRounds, LIVE_HUB_PATH } from "@khaidai/api-client";
+import { Loaded, useScreenData } from "./outcomes";
 
 /**
  * The Kitchen screen. Live updates follow "push a hint, reload the state": the hub only says
  * the queue changed, and the screen reloads it over HTTP, also after every (re)connect.
  */
-export function Kitchen({ onSignedOut }: { onSignedOut: () => void }) {
-  const [rounds, setRounds] = useState<KitchenRound[]>([]);
-  const [online, setOnline] = useState(false);
-  const [loaded, setLoaded] = useState(false);
-  const [denied, setDenied] = useState(false);
-
+export function Kitchen() {
   // A failed reload is retried; only the live connection decides the Offline banner.
   // The session decides the Restaurant, so the screen never names one.
-  const reload = useCallback(
-    function load() {
-      getKitchenRounds()
-        .then((r) => {
-          setRounds(r);
-          setLoaded(true);
-        })
-        .catch((e) => {
-          if (e instanceof ApiError && e.status === 401) {
-            onSignedOut();
-          } else if (e instanceof ApiError && e.status === 403) {
-            setDenied(true);
-          } else {
-            setTimeout(load, RELOAD_RETRY_MS);
-          }
-        });
-    },
-    [onSignedOut],
-  );
+  const { state, reload } = useScreenData(getKitchenRounds);
+  const [online, setOnline] = useState(false);
 
   useEffect(() => {
     let disposed = false; // events from a connection this screen already closed are ignored
@@ -50,10 +27,10 @@ export function Kitchen({ onSignedOut }: { onSignedOut: () => void }) {
       }
 
       setOnline(true);
-      reload();
+      void reload();
     };
 
-    hub.on("changed", () => !disposed && reload());
+    hub.on("changed", () => !disposed && void reload());
     hub.onreconnecting(offline);
     hub.onreconnected(() => void watch().catch(offline));
     hub.onclose(offline);
@@ -68,40 +45,38 @@ export function Kitchen({ onSignedOut }: { onSignedOut: () => void }) {
     };
   }, [reload]);
 
-  if (denied) {
-    return (
-      <main>
-        <h1>Kitchen</h1>
-        <p className="empty">Your Roles don't open this.</p>
-      </main>
-    );
-  }
-
   return (
     <main>
-      {!online && <div className="offline">Offline · new Rounds won't arrive until the connection is back</div>}
+      {!online && state.kind !== "forbidden" && (
+        <div className="offline">Offline · new Rounds won't arrive until the connection is back</div>
+      )}
 
       <h1>Kitchen</h1>
 
-      {!loaded && <p className="empty">Loading the queue…</p>}
-      {loaded && rounds.length === 0 && <p className="empty">No Rounds yet.</p>}
+      <Loaded state={state} loading="Loading the queue…">
+        {(rounds) =>
+          rounds.length === 0 ? (
+            <p className="empty">No Rounds yet.</p>
+          ) : (
+            <ul className="rounds">
+              {rounds.map((r) => (
+                <li key={r.id} className="round" data-testid="kitchen-round">
+                  <div className="head">
+                    <b>Table {r.table}</b>
+                    <span>{new Date(r.sentAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</span>
+                  </div>
 
-      <ul className="rounds">
-        {rounds.map((r) => (
-          <li key={r.id} className="round" data-testid="kitchen-round">
-            <div className="head">
-              <b>Table {r.table}</b>
-              <span>{new Date(r.sentAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</span>
-            </div>
-
-            {r.lines.map((l, i) => (
-              <div key={i} className="line">
-                {l.quantity}× {l.name}
-              </div>
-            ))}
-          </li>
-        ))}
-      </ul>
+                  {r.lines.map((l, i) => (
+                    <div key={i} className="line">
+                      {l.quantity}× {l.name}
+                    </div>
+                  ))}
+                </li>
+              ))}
+            </ul>
+          )
+        }
+      </Loaded>
     </main>
   );
 }

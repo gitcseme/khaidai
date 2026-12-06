@@ -1,6 +1,5 @@
-import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from "react";
+import { useCallback, useState, type FormEvent, type ReactNode } from "react";
 import {
-  ApiError,
   formatTaka,
   inLanguage,
   poishaFromTaka,
@@ -13,8 +12,10 @@ import {
   type MenuEdit,
   type MenuEditorApi,
   type MenuItemDraft,
+  type Outcome,
 } from "@khaidai/api-client";
 import { Field, Problem, useSubmit } from "./forms";
+import { Loaded, useScreenData } from "./outcomes";
 import { Sortable } from "./Sortable";
 
 const EMPTY: Bilingual = { en: null, bn: null };
@@ -28,50 +29,44 @@ const time = (iso: string) => new Date(iso).toLocaleString([], { dateStyle: "med
  * it in the Staff app at /menu; Khaidai Admin uses the same editor for any Restaurant from the back office.
  * Every change is recorded against whoever made it, and Guests see it at once.
  */
-export function MenuEditor({ api, onSignedOut }: { api: MenuEditorApi; onSignedOut: () => void }) {
-  // undefined: still loading; null: whoever is signed in may not edit this Menu.
-  const [menu, setMenu] = useState<EditorMenu | null | undefined>(undefined);
-  const [edits, setEdits] = useState<MenuEdit[]>([]);
-  const [problem, setProblem] = useState<string | null>(null);
-
-  const load = useCallback(async () => {
-    try {
-      const [loaded, history] = await Promise.all([api.getMenu(), api.getEdits()]);
-      setMenu(loaded);
-      setEdits(history);
-    } catch (e) {
-      if (e instanceof ApiError && e.status === 401) {
-        onSignedOut();
-      } else if (e instanceof ApiError && (e.status === 403 || e.status === 404)) {
-        setMenu(null);
-      } else {
-        throw e;
-      }
+export function MenuEditor({ api }: { api: MenuEditorApi }) {
+  const load = useCallback(async (): Promise<Outcome<{ menu: EditorMenu; edits: MenuEdit[] }>> => {
+    const [menu, edits] = await Promise.all([api.getMenu(), api.getEdits()]);
+    if (menu.kind !== "ok") {
+      return menu;
     }
-  }, [api, onSignedOut]);
 
-  useEffect(() => {
-    void load();
-  }, [load]);
+    if (edits.kind !== "ok") {
+      return edits;
+    }
+
+    return { kind: "ok", value: { menu: menu.value, edits: edits.value } };
+  }, [api]);
+
+  const { state, reload } = useScreenData(load);
+
+  return (
+    <Loaded state={state} loading="Loading the Menu…" notFound="No Restaurant has this Menu. Check the link.">
+      {({ menu, edits }) => <Editor api={api} menu={menu} edits={edits} onChanged={reload} />}
+    </Loaded>
+  );
+}
+
+function Editor({
+  api,
+  menu,
+  edits,
+  onChanged,
+}: {
+  api: MenuEditorApi;
+  menu: EditorMenu;
+  edits: MenuEdit[];
+  onChanged: () => Promise<void>;
+}) {
+  const { error, run } = useSubmit();
 
   /** Saves a change made straight from the list (a new order, the language), then shows the Menu as saved. */
-  const save = async (change: () => Promise<unknown>) => {
-    setProblem(null);
-    try {
-      await change();
-    } catch (e) {
-      setProblem(e instanceof ApiError ? e.message : "Couldn't reach Khaidai. Check the connection and try again.");
-    }
-    await load();
-  };
-
-  if (menu === undefined) {
-    return <p className="empty">Loading the Menu…</p>;
-  }
-
-  if (menu === null) {
-    return <p className="empty">Only Managers and Owners edit the Menu.</p>;
-  }
+  const save = (change: () => Promise<Outcome<unknown>>) => void run(change).then(onChanged);
 
   return (
     <main className="menu-editor">
@@ -79,17 +74,17 @@ export function MenuEditor({ api, onSignedOut }: { api: MenuEditorApi; onSignedO
 
       <DefaultLanguage
         language={menu.defaultLanguage}
-        onChange={(language) => void save(() => api.setDefaultLanguage(language))}
+        onChange={(language) => save(() => api.setDefaultLanguage(language))}
       />
 
-      <AddCategory api={api} onAdded={load} />
+      <AddCategory api={api} onAdded={onChanged} />
 
-      <Problem error={problem} />
+      <Problem error={error} />
 
       <Sortable
         items={menu.categories}
         label={(c) => display(c.name)}
-        onReorder={(ids) => void save(() => api.orderCategories(ids))}
+        onReorder={(ids) => save(() => api.orderCategories(ids))}
         className="categories"
       >
         {(category, handle) => (
@@ -98,8 +93,8 @@ export function MenuEditor({ api, onSignedOut }: { api: MenuEditorApi; onSignedO
             category={category}
             categories={menu.categories}
             handle={handle}
-            onChanged={load}
-            onReorder={(ids) => void save(() => api.orderItems(category.id, ids))}
+            onChanged={onChanged}
+            onReorder={(ids) => save(() => api.orderItems(category.id, ids))}
           />
         )}
       </Sortable>
@@ -135,19 +130,22 @@ function DefaultLanguage({ language, onChange }: { language: Language; onChange:
 
 function AddCategory({ api, onAdded }: { api: MenuEditorApi; onAdded: () => Promise<void> }) {
   const [name, setName] = useState<Bilingual>(EMPTY);
-  const { error, busy, run } = useSubmit();
+  const { error, busy, submit } = useSubmit();
 
-  const submit = (e: FormEvent) =>
-    run(e, async () => {
-      await api.addCategory(name);
-      setName(EMPTY);
-      await onAdded();
-    });
+  const add = (e: FormEvent) =>
+    submit(
+      e,
+      () => api.addCategory(name),
+      async () => {
+        setName(EMPTY);
+        await onAdded();
+      },
+    );
 
   return (
     <section className="panel">
       <h2>Add a Category</h2>
-      <form onSubmit={submit} className="inline">
+      <form onSubmit={add} className="inline">
         <BilingualInputs label="Category name" value={name} onChange={setName} />
         <Problem error={error} />
         <button type="submit" disabled={busy || (!name.en?.trim() && !name.bn?.trim())}>
@@ -176,14 +174,17 @@ function CategoryPanel({
   const [renaming, setRenaming] = useState(false);
   const [name, setName] = useState(category.name);
   const [adding, setAdding] = useState(false);
-  const { error, busy, run } = useSubmit();
+  const { error, busy, submit } = useSubmit();
 
   const rename = (e: FormEvent) =>
-    run(e, async () => {
-      await api.renameCategory(category.id, name);
-      setRenaming(false);
-      await onChanged();
-    });
+    submit(
+      e,
+      () => api.renameCategory(category.id, name),
+      async () => {
+        setRenaming(false);
+        await onChanged();
+      },
+    );
 
   return (
     <section className="panel category" data-testid="category">
@@ -225,8 +226,8 @@ function CategoryPanel({
           categories={categories}
           initial={newItem(category.id)}
           submitLabel="Add Menu Item"
-          onSave={async (draft) => {
-            await api.addItem(draft);
+          onSave={(draft) => api.addItem(draft)}
+          onSaved={async () => {
             setAdding(false);
             await onChanged();
           }}
@@ -262,8 +263,8 @@ function ItemRow({
         categories={categories}
         initial={item}
         submitLabel="Save"
-        onSave={async (draft) => {
-          await api.updateItem(item.id, draft);
+        onSave={(draft) => api.updateItem(item.id, draft)}
+        onSaved={async () => {
           setEditing(false);
           await onChanged();
         }}
@@ -306,12 +307,14 @@ function ItemForm({
   initial,
   submitLabel,
   onSave,
+  onSaved,
   onCancel,
 }: {
   categories: EditorCategory[];
   initial: MenuItemDraft;
   submitLabel: string;
-  onSave: (draft: MenuItemDraft) => Promise<void>;
+  onSave: (draft: MenuItemDraft) => Promise<Outcome<unknown>>;
+  onSaved: () => Promise<void>;
   onCancel: () => void;
 }) {
   const [draft, setDraft] = useState<MenuItemDraft>(initial);
@@ -321,23 +324,26 @@ function ItemForm({
   const [servesTo, setServesTo] = useState(
     initial.servesMax !== null && initial.servesMax !== initial.servesMin ? String(initial.servesMax) : "",
   );
-  const { error, busy, run } = useSubmit();
+  const { error, busy, submit } = useSubmit();
 
   const change = (patch: Partial<MenuItemDraft>) => setDraft({ ...draft, ...patch });
 
-  const submit = (e: FormEvent) =>
-    run(e, () =>
-      onSave({
-        ...draft,
-        pricePoisha: poishaFromTaka(Number(price)),
-        servesMin: toNumber(servesFrom),
-        // Left empty, the API takes "serves N" as exactly N.
-        servesMax: toNumber(servesTo),
-      }),
+  const save = (e: FormEvent) =>
+    submit(
+      e,
+      () =>
+        onSave({
+          ...draft,
+          pricePoisha: poishaFromTaka(Number(price)),
+          servesMin: toNumber(servesFrom),
+          // Left empty, the API takes "serves N" as exactly N.
+          servesMax: toNumber(servesTo),
+        }),
+      onSaved,
     );
 
   return (
-    <form onSubmit={submit} className="item-form">
+    <form onSubmit={save} className="item-form">
       <Field label="Category">
         <select value={draft.categoryId} onChange={(e) => change({ categoryId: e.target.value })}>
           {categories.map((c) => (

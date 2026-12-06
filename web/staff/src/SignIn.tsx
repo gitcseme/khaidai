@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from "react";
-import { ApiError, choosePin, signIn } from "@khaidai/api-client";
+import { choosePin, signIn } from "@khaidai/api-client";
+import { Problem, useSubmit } from "./forms";
 
 /**
  * Staff sign in with their phone number and 4-digit PIN from any device. New Staff (and Staff whose
@@ -9,22 +10,16 @@ export function SignIn({ onSignedIn }: { onSignedIn: () => void }) {
   const [choosing, setChoosing] = useState(false);
   const [phone, setPhone] = useState("");
   const [pin, setPin] = useState("");
-  const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
+  const { error, busy, submit } = useSubmit();
+  // The error of the other form (sign in, or choose a PIN) isn't shown after switching.
+  const [shown, setShown] = useState(true);
 
-  const submit = async (e: FormEvent) => {
-    e.preventDefault();
-    setBusy(true);
-    setError(null);
+  const signInOrChoose = async (e: FormEvent) => {
+    setShown(true);
+    const outcome = await submit(e, () => (choosing ? choosePin : signIn)(phone, pin), onSignedIn);
 
-    try {
-      await (choosing ? choosePin : signIn)(phone, pin);
-      onSignedIn();
-    } catch (err) {
-      setError(err instanceof ApiError ? err.message : "Couldn't reach Khaidai. Check the connection and try again.");
+    if (outcome.kind !== "ok") {
       setPin("");
-    } finally {
-      setBusy(false);
     }
   };
 
@@ -32,7 +27,7 @@ export function SignIn({ onSignedIn }: { onSignedIn: () => void }) {
     <main className="sign-in">
       <h1>{choosing ? "Choose your PIN" : "Staff sign in"}</h1>
 
-      <form onSubmit={submit}>
+      <form onSubmit={signInOrChoose}>
         <label>
           Phone number
           <input
@@ -58,11 +53,7 @@ export function SignIn({ onSignedIn }: { onSignedIn: () => void }) {
           />
         </label>
 
-        {error && (
-          <p className="error" role="alert">
-            {error}
-          </p>
-        )}
+        <Problem error={shown ? error : null} />
 
         <button type="submit" disabled={busy}>
           {choosing ? "Save PIN and sign in" : "Sign in"}
@@ -74,7 +65,7 @@ export function SignIn({ onSignedIn }: { onSignedIn: () => void }) {
         className="link"
         onClick={() => {
           setChoosing(!choosing);
-          setError(null);
+          setShown(false);
         }}
       >
         {choosing ? "I already have a PIN" : "New here? Choose your PIN"}
