@@ -23,10 +23,18 @@ public enum RefusalKind
 
     /// <summary>Too many wrong tries: the account is locked, until a time if one is known.</summary>
     LockedOut,
+
+    /// <summary>It was here once and has been removed, such as a deleted Table.</summary>
+    Gone,
 }
 
 /// <summary>Why a module said no, in words for people, of a kind the Api maps to one answer.</summary>
-public sealed record Refusal(RefusalKind Kind, string? Message, DateTimeOffset? LockedUntil = null)
+/// <param name="TriesLeft">After a wrong try at a code, how many more are allowed before a lockout.</param>
+public sealed record Refusal(
+    RefusalKind Kind,
+    string? Message,
+    DateTimeOffset? LockedUntil = null,
+    int? TriesLeft = null)
 {
     public static Refusal NotFound(string? message = null) => new(RefusalKind.NotFound, message);
 
@@ -36,9 +44,12 @@ public sealed record Refusal(RefusalKind Kind, string? Message, DateTimeOffset? 
 
     public static Refusal NotAllowed(string message) => new(RefusalKind.NotAllowed, message);
 
-    public static Refusal WrongCredentials(string message) => new(RefusalKind.WrongCredentials, message);
+    public static Refusal WrongCredentials(string message, int? triesLeft = null) =>
+        new(RefusalKind.WrongCredentials, message, TriesLeft: triesLeft);
 
     public static Refusal LockedOut(string message, DateTimeOffset? until) => new(RefusalKind.LockedOut, message, until);
+
+    public static Refusal Gone(string message) => new(RefusalKind.Gone, message);
 }
 
 /// <summary>What a module did with a request: done, with <typeparamref name="T"/>, or refused, with why.</summary>

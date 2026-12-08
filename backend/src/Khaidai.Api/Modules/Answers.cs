@@ -5,8 +5,8 @@ namespace Khaidai.Api.Modules;
 
 /// <summary>
 /// The one module that turns a module's refusal into HTTP: each kind of refusal always gets the same status, its
-/// message goes in the ProblemDetails "detail" the apps show, and a lockout says until when. A not-found with
-/// no message is a bare 404.
+/// message goes in the ProblemDetails "detail" the apps show, a lockout says until when, and a wrong code how many
+/// tries are left. A not-found with no message is a bare 404.
 /// </summary>
 public static class Answers
 {
@@ -44,9 +44,16 @@ public static class Answers
             return Results.NotFound();
         }
 
-        var extensions = refusal.LockedUntil is { } until
-            ? new Dictionary<string, object?> { ["lockedUntil"] = until }
-            : null;
+        var extensions = new Dictionary<string, object?>();
+        if (refusal.LockedUntil is { } until)
+        {
+            extensions["lockedUntil"] = until;
+        }
+
+        if (refusal.TriesLeft is { } triesLeft)
+        {
+            extensions["triesLeft"] = triesLeft;
+        }
 
         return Results.Problem(refusal.Message, statusCode: StatusOf(refusal.Kind), extensions: extensions);
     }
@@ -59,6 +66,7 @@ public static class Answers
         RefusalKind.NotAllowed => StatusCodes.Status403Forbidden,
         RefusalKind.WrongCredentials => StatusCodes.Status401Unauthorized,
         RefusalKind.LockedOut => StatusCodes.Status423Locked,
+        RefusalKind.Gone => StatusCodes.Status410Gone,
         _ => throw new UnreachableException($"No HTTP answer for a refusal of kind {kind}."),
     };
 }

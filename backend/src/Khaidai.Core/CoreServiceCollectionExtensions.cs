@@ -54,6 +54,7 @@ public static class CoreServiceCollectionExtensions
         services.AddKhaidaiData(configuration);
 
         services.AddScoped<RoundSender>();
+        services.AddScoped<TableJoining>();
         services.AddScoped<KitchenQueue>();
         services.AddScoped<StaffSignIn>();
         services.AddScoped<StaffSessions>();
@@ -62,6 +63,7 @@ public static class CoreServiceCollectionExtensions
         services.AddScoped<AdminSessions>();
         services.AddScoped<AdminAccounts>();
         services.AddScoped<RestaurantOnboarding>();
+        services.AddScoped<TableSetup>();
         services.AddScoped<MenuEditor>();
         services.AddScoped<OrderableMenu>();
         services.AddScoped<GuestMenu>();

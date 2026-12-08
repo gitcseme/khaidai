@@ -1,17 +1,20 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type FormEvent } from "react";
 import {
   canOrder,
   picked,
   formatTaka,
+  getJoined,
   inLanguage,
+  joinTable,
   MAX_NOTE_LENGTH,
   mirrorDeviceToken,
   mostPicks,
   sendRound,
   servesLabel,
   spiceLabel,
+  TABLE_CODE_LENGTH,
   tagLabel,
   type Bilingual,
   type Language,
@@ -36,6 +39,9 @@ type SendState =
   | { kind: "sent" }
   | { kind: "rejected"; reason: string | null }
   | { kind: "unreachable" };
+
+// Whether this phone has joined the Table: unknown until the API says (or can't be reached; sending then tells).
+type Seat = "unknown" | "joined" | "needsCode";
 
 type TableOrderingProps = {
   tableKey: string;
@@ -73,6 +79,14 @@ const WORDS = {
     recommended: "Recommended",
     soldOut: "Sold out today",
     availableFrom: "available from",
+    tableCode: "Enter your Table Code",
+    askStaff: "Ask Staff for your Table's 4-digit code.",
+    codeLabel: "Table Code",
+    join: "Join Table",
+    joining: "Checking…",
+    wrongCode: "Wrong code. {n} tries left.",
+    wrongCodeOneLeft: "Wrong code. 1 try left.",
+    lockedOut: "Too many wrong codes. Wait 5 minutes or ask Staff.",
   },
   bn: {
     table: "টেবিল",
@@ -101,6 +115,14 @@ const WORDS = {
     recommended: "প্রস্তাবিত",
     soldOut: "আজ শেষ",
     availableFrom: "পাওয়া যাবে",
+    tableCode: "আপনার টেবিল কোড দিন",
+    askStaff: "টেবিলের ৪ সংখ্যার কোডের জন্য স্টাফকে জিজ্ঞাসা করুন।",
+    codeLabel: "টেবিল কোড",
+    join: "টেবিলে যোগ দিন",
+    joining: "দেখা হচ্ছে…",
+    wrongCode: "ভুল কোড। আর {n} বার চেষ্টা করা যাবে।",
+    wrongCodeOneLeft: "ভুল কোড। আর ১ বার চেষ্টা করা যাবে।",
+    lockedOut: "অনেকবার ভুল কোড দেওয়া হয়েছে। ৫ মিনিট অপেক্ষা করুন বা স্টাফকে জিজ্ঞাসা করুন।",
   },
 } satisfies Record<Language, Record<string, string>>;
 
@@ -167,10 +189,18 @@ export function TableOrdering({ tableKey, menu }: TableOrderingProps) {
   const words = WORDS[language];
   const t = (text: Bilingual) => inLanguage(text, language);
 
-  // Gives this phone its device token (httpOnly cookie) and mirrors it in local storage.
+  const [seat, setSeat] = useState<Seat>("unknown");
+
+  // Gives this phone its device token (httpOnly cookie) and mirrors it in local storage, then asks whether it has
+  // joined the Table already: after a refresh or a dropped connection it stays joined, without the code again.
   useEffect(() => {
-    void mirrorDeviceToken();
-  }, []);
+    void mirrorDeviceToken().then(async () => {
+      const joined = await getJoined(tableKey);
+      if (joined.kind === "ok") {
+        setSeat(joined.value.joined ? "joined" : "needsCode");
+      }
+    });
+  }, [tableKey]);
 
   // After the first render, so the server's HTML (in the Restaurant's default language) matches.
   useEffect(() => {
@@ -253,6 +283,12 @@ export function TableOrdering({ tableKey, menu }: TableOrderingProps) {
       case "unreachable":
         // It may have arrived: Retry sends the same id, so the kitchen gets it once.
         setState({ kind: "unreachable" });
+        break;
+      case "forbidden":
+        // The phone hasn't joined this visit (or the visit moved on): the Cart waits for the Table Code.
+        setPendingRoundId(null);
+        setState({ kind: "idle" });
+        setSeat("needsCode");
         break;
       default:
         // Refused: sending the same Cart again won't help, and a changed Cart is a new Round.
@@ -411,9 +447,13 @@ export function TableOrdering({ tableKey, menu }: TableOrderingProps) {
             </div>
           )}
 
-          <button className="send" disabled={count === 0 || state.kind === "sending"} onClick={send}>
-            {sendLabel}
-          </button>
+          {seat === "needsCode" ? (
+            <TableCodeEntry tableKey={tableKey} language={language} words={words} onJoined={() => setSeat("joined")} />
+          ) : (
+            <button className="send" disabled={count === 0 || state.kind === "sending"} onClick={send}>
+              {sendLabel}
+            </button>
+          )}
         </div>
       </div>
     </main>
@@ -538,6 +578,82 @@ function ItemDetail({
         {words.addToCart} · {formatTaka(withPicks.unitPricePoisha)}
       </button>
     </article>
+  );
+}
+
+/**
+ * Where a phone that hasn't joined the Table enters the Table Code Staff tell the Guests seated there. A wrong code
+ * says how many tries are left; after 5, the phone waits 5 minutes.
+ */
+function TableCodeEntry({
+  tableKey,
+  language,
+  words,
+  onJoined,
+}: {
+  tableKey: string;
+  language: Language;
+  words: Words;
+  onJoined: () => void;
+}) {
+  const [code, setCode] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState<string | null>(null);
+
+  const join = async (e: FormEvent) => {
+    e.preventDefault();
+    setBusy(true);
+    setProblem(null);
+
+    const outcome = await joinTable(tableKey, code);
+    setBusy(false);
+
+    if (outcome.kind === "ok") {
+      onJoined();
+      return;
+    }
+
+    setCode("");
+    if (outcome.kind === "rejected" && outcome.status === 423) {
+      setProblem(words.lockedOut);
+    } else if (outcome.kind === "rejected" && outcome.triesLeft !== null) {
+      setProblem(
+        outcome.triesLeft === 1
+          ? words.wrongCodeOneLeft
+          : words.wrongCode.replace("{n}", language === "bn" ? toBanglaDigits(String(outcome.triesLeft)) : String(outcome.triesLeft)),
+      );
+    } else if (outcome.kind === "unreachable") {
+      setProblem(words.unreachable);
+    } else {
+      setProblem("message" in outcome ? outcome.message : words.unreachable);
+    }
+  };
+
+  return (
+    <form className="table-code" onSubmit={join}>
+      <b>{words.tableCode}</b>
+      <small>{words.askStaff}</small>
+      <div className="row">
+        <input
+          aria-label={words.codeLabel}
+          inputMode="numeric"
+          autoComplete="off"
+          pattern={`[0-9]{${TABLE_CODE_LENGTH}}`}
+          maxLength={TABLE_CODE_LENGTH}
+          required
+          value={code}
+          onChange={(e) => setCode(e.target.value.replace(/\D/g, ""))}
+        />
+        <button className="send" type="submit" disabled={busy || code.length !== TABLE_CODE_LENGTH}>
+          {busy ? words.joining : words.join}
+        </button>
+      </div>
+      {problem && (
+        <p className="status failed" role="alert">
+          {problem}
+        </p>
+      )}
+    </form>
   );
 }
 

@@ -111,7 +111,7 @@ public sealed class OptionGroupTests(KhaidaiApp app)
         var kacchi = await editor.AddedItem(Kacchi(mains.Id));
         var (portion, extras) = (kacchi.Group("Portion"), kacchi.Group("Extras"));
 
-        var sent = await app.NewGuestPhone().SendRound(
+        var sent = await (await app.SeatedGuestPhone(star)).SendRound(
             star.TableKey,
             Guid.NewGuid(),
             new LineRequest(
@@ -166,7 +166,7 @@ public sealed class OptionGroupTests(KhaidaiApp app)
         var kacchi = await editor.AddedItem(Kacchi(mains.Id));
         var options = kacchi.OptionGroups.SelectMany(g => g.Options).ToDictionary(o => o.Name.En!, o => o.Id);
 
-        var response = await app.NewGuestPhone().SendRound(
+        var response = await (await app.SeatedGuestPhone(star)).SendRound(
             star.TableKey,
             Guid.NewGuid(),
             new LineRequest(kacchi.Id, 1, picks.Select(p => options[p]).ToList()));
@@ -186,7 +186,7 @@ public sealed class OptionGroupTests(KhaidaiApp app)
         var kacchi = await editor.AddedItem(Kacchi(mains.Id));
         var tehari = await editor.AddedItem(Item(mains.Id, "Tehari", 25_000));
 
-        var response = await app.NewGuestPhone().SendRound(
+        var response = await (await app.SeatedGuestPhone(star)).SendRound(
             star.TableKey,
             Guid.NewGuid(),
             new LineRequest(tehari.Id, 1, [kacchi.Group("Extras").Option("Extra egg").Id]));
@@ -199,7 +199,7 @@ public sealed class OptionGroupTests(KhaidaiApp app)
     public async Task A_note_has_at_most_100_characters()
     {
         var star = await app.Arrange.Restaurant(("Tehari", 25_000));
-        var phone = app.NewGuestPhone();
+        var phone = await app.SeatedGuestPhone(star);
 
         var tooLong = await phone.SendRound(
             star.TableKey,

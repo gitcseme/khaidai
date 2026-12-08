@@ -1,4 +1,5 @@
 import { expect, test, type Browser } from "@playwright/test";
+import { joinTable } from "./table-code";
 
 // The demo Staff the API seeds in Development, and the demo Restaurant's Table.
 const MANAGER_PHONE = "01700000001";
@@ -69,6 +70,7 @@ test("a Manager gives a Menu Item Option Groups; a Guest picks Options and a not
   // ---- A Guest picks, sees the price and serves-N follow, adds a note and sends ----
   const guest = await (await browser.newContext({ viewport: { width: 360, height: 740 }, isMobile: true })).newPage();
   await guest.goto(TABLE_URL);
+  await joinTable(guest, "demo-7");
   await guest.getByRole("button", { name: `Add ${dish}` }).click();
   await expect(guest.getByRole("heading", { name: dish })).toBeVisible();
 

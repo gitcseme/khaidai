@@ -12,7 +12,7 @@ public sealed record LineToSend(Guid MenuItemId, int Quantity, IReadOnlyList<Gui
 public sealed record SentRound(Round Round, bool IsNew);
 
 /// <summary>Receives a Round from a Guest phone at a Table.</summary>
-public sealed class RoundSender(KhaidaiDb db, OrderableMenu orderable, TimeProvider clock)
+public sealed class RoundSender(KhaidaiDb db, OrderableMenu orderable, TableJoining joining, TimeProvider clock)
 {
     private const int MaxSaveAttempts = 5;
 
@@ -33,6 +33,12 @@ public sealed class RoundSender(KhaidaiDb db, OrderableMenu orderable, TimeProvi
         if (existing is not null)
         {
             return AlreadySent(existing, table.Id);
+        }
+
+        // Only a phone seated at the Table, which entered its Table Code, orders to it.
+        if (!await joining.IsJoined(table, deviceToken))
+        {
+            return TableJoining.NotJoined;
         }
 
         if (lines.Count == 0)

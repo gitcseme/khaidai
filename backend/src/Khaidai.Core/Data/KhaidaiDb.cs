@@ -42,6 +42,10 @@ public sealed class KhaidaiDb(DbContextOptions<KhaidaiDb> options) : DbContext(o
 
     public DbSet<Round> Rounds => Set<Round>();
 
+    public DbSet<JoinedPhone> JoinedPhones => Set<JoinedPhone>();
+
+    public DbSet<TableCodeGuesses> TableCodeGuesses => Set<TableCodeGuesses>();
+
     public DbSet<StaffMember> StaffMembers => Set<StaffMember>();
 
     public DbSet<StaffSession> StaffSessions => Set<StaffSession>();
@@ -168,6 +172,25 @@ public sealed class KhaidaiDb(DbContextOptions<KhaidaiDb> options) : DbContext(o
         model.Entity<Table>(e =>
         {
             e.HasIndex(t => t.Key).IsUnique();
+            e.Property(t => t.Label).HasMaxLength(TableSetup.MaxLabelLength);
+            e.Property(t => t.Code).HasMaxLength(Table.CodeLength);
+
+            // Labels are unique among the Tables still in use; a deleted Table's label can be used again.
+            e.HasIndex(t => new { t.RestaurantId, t.Label })
+                .IsUnique()
+                .HasFilter("\"DeletedAt\" IS NULL");
+        });
+
+        model.Entity<JoinedPhone>(e =>
+        {
+            e.HasOne<Table>().WithMany().HasForeignKey(p => p.TableId);
+            e.HasIndex(p => new { p.TableId, p.VisitId, p.DeviceToken }).IsUnique();
+        });
+
+        model.Entity<TableCodeGuesses>(e =>
+        {
+            e.HasIndex(g => new { g.RestaurantId, g.DeviceToken }).IsUnique();
+            LockoutColumns(e, g => g.Lockout, wrongTries: "WrongTries");
         });
 
         model.Entity<Order>(e =>

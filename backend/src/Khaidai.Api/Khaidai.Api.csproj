@@ -9,6 +9,13 @@
       <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
       <PrivateAssets>all</PrivateAssets>
     </PackageReference>
+    <PackageReference Include="QRCoder" Version="1.9.0" />
+    <PackageReference Include="QuestPDF" Version="2026.9.2" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Noto Sans Bengali (SIL Open Font License, Fonts/OFL.txt), for the Bangla on printed QR cards. -->
+    <EmbeddedResource Include="Fonts\*.ttf" />
   </ItemGroup>
 
   <PropertyGroup>

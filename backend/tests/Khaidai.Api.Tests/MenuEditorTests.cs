@@ -50,7 +50,7 @@ public sealed class MenuEditorTests(KhaidaiApp app)
         await editor.AddedItem(Item(mains.Id, "Kacchi Biryani", 42_000));
         var secret = await editor.AddedItem(Item(mains.Id, "Chef's Experiment", 99_900) with { Hidden = true });
         await editor.AddedItem(Item(drafts.Id, "Next Week's Special", 50_000) with { Hidden = true });
-        var phone = app.NewGuestPhone();
+        var phone = await app.SeatedGuestPhone(star);
 
         var menu = await phone.Menu(star.TableKey);
         var ordered = await phone.SendRound(star.TableKey, Guid.NewGuid(), new LineRequest(secret.Id, 1));
@@ -129,7 +129,7 @@ public sealed class MenuEditorTests(KhaidaiApp app)
         var editor = (await app.SignedInStaff(star, StaffRole.Manager)).MenuEditor();
         var mains = await editor.AddedCategory("Mains");
         var kacchi = await editor.AddedItem(Item(mains.Id, "Kacchi Biryani", 42_000));
-        var phone = app.NewGuestPhone();
+        var phone = await app.SeatedGuestPhone(star);
 
         var onTheMenu = Assert.Single((await phone.Menu(star.TableKey)).Items).PricePoisha;
         await phone.SendRound(star.TableKey, Guid.NewGuid(), new LineRequest(kacchi.Id, 1));
@@ -149,7 +149,7 @@ public sealed class MenuEditorTests(KhaidaiApp app)
         var snacks = await editor.AddedCategory(null, "নাস্তা");
         var fuchka = await editor.AddedItem(Item(snacks.Id, "x", 6_000) with { Name = new Bilingual(null, "ফুচকা") });
 
-        await app.NewGuestPhone().SendRound(star.TableKey, Guid.NewGuid(), new LineRequest(fuchka.Id, 2));
+        await (await app.SeatedGuestPhone(star)).SendRound(star.TableKey, Guid.NewGuid(), new LineRequest(fuchka.Id, 2));
 
         await using var kitchen = await app.OpenKitchenScreen(star);
         var line = Assert.Single(Assert.Single(await kitchen.Rounds()).Lines);

@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { joinTable } from "./table-code";
 
 test("a Guest's Round appears live on the Kitchen screen", async ({ browser }) => {
   const kitchenContext = await browser.newContext({ viewport: { width: 1024, height: 768 } });
@@ -22,6 +23,7 @@ test("a Guest's Round appears live on the Kitchen screen", async ({ browser }) =
   const guest = await guestContext.newPage();
 
   await guest.goto("http://localhost:3000/t/demo-7");
+  await joinTable(guest, "demo-7");
   await expect(guest.getByRole("heading", { name: "Star Kabab" })).toBeVisible();
 
   await guest.getByTestId("menu-item").filter({ hasText: "Kacchi Biryani" }).getByRole("button", { name: /Kacchi Biryani/ }).first().click();

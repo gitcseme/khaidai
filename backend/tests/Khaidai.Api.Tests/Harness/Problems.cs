@@ -13,6 +13,10 @@ public static class Problems
     public static async Task<DateTimeOffset?> LockedUntil(this HttpResponseMessage response) =>
         (await Body(response)).TryGetProperty("lockedUntil", out var until) ? until.GetDateTimeOffset() : null;
 
+    /// <summary>After a wrong code, how many more tries are allowed before a lockout, if the refusal says.</summary>
+    public static async Task<int?> TriesLeft(this HttpResponseMessage response) =>
+        (await Body(response)).TryGetProperty("triesLeft", out var left) ? left.GetInt32() : null;
+
     /// <summary>The body as JSON; read as a string, so a test can ask about it more than once.</summary>
     private static async Task<JsonElement> Body(HttpResponseMessage response) =>
         JsonDocument.Parse(await response.Content.ReadAsStringAsync()).RootElement;
