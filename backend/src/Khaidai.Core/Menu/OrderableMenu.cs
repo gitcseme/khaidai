@@ -1,4 +1,5 @@
 using Khaidai.Core.Data;
+using Khaidai.Core.Tenancy;
 using Microsoft.EntityFrameworkCore;
 
 namespace Khaidai.Core.Menu;
@@ -6,26 +7,78 @@ namespace Khaidai.Core.Menu;
 /// <summary>A Category with its Menu Items, in order.</summary>
 public sealed record MenuSection(Category Category, IReadOnlyList<MenuItem> Items);
 
-/// <summary>
-/// The Menu as a Guest can order from it now. Whether a Menu Item can be ordered is decided here only: Hidden
-/// today; Sold Out and Serving Hours next. Which Options a Guest may pick is the Menu Item's own rule
-/// (<see cref="MenuItem.Pick"/>). The unit of work is scoped to the Restaurant already.
-/// </summary>
-public sealed class OrderableMenu(KhaidaiDb db)
-{
-    /// <summary>Categories in order, each with its orderable Menu Items in order; a Category with none isn't listed.</summary>
-    public async Task<IReadOnlyList<MenuSection>> Sections()
-    {
-        var sections = await MenuSections.Load(db, Orderable);
+/// <summary>A Category of the Menu as Guests see it now, with its Menu Items in order.</summary>
+public sealed record GuestSection(Category Category, IReadOnlyList<GuestItem> Items);
 
-        return sections.Where(s => s.Items.Count > 0).ToList();
+/// <summary>
+/// A Menu Item as Guests see it now. <paramref name="SoldOut"/>: Sold Out for the rest of the business day.
+/// <paramref name="AvailableFrom"/>: outside its Category's Serving Hours, the local time they start again.
+/// </summary>
+public sealed record GuestItem(MenuItem Item, bool SoldOut, TimeOnly? AvailableFrom)
+{
+    /// <summary>Whether a Guest at the Table can add it to a Round now.</summary>
+    public bool CanOrder => !SoldOut && AvailableFrom is null;
+
+    /// <summary>Why a Guest at the Table can't order it now, in words for people; null when they can.</summary>
+    public string? WhyNot =>
+        SoldOut ? $"{Item.Name.Display} is sold out today."
+        : AvailableFrom is { } from ? $"{Item.Name.Display} is available from {ServingHours.Clock(from)}."
+        : null;
+}
+
+/// <summary>
+/// The Menu as a Guest can order from it now. Whether a Menu Item can be ordered is decided here only: Hidden ones
+/// never show; Sold Out ones, and those outside their Category's Serving Hours, show but can't be ordered. Which
+/// Options a Guest may pick is the Menu Item's own rule (<see cref="MenuItem.Pick"/>). The unit of work is scoped
+/// to the Restaurant already.
+/// </summary>
+public sealed class OrderableMenu(KhaidaiDb db, TimeProvider clock)
+{
+    /// <summary>Categories in order, each with its shown Menu Items in order; a Category with none isn't listed.</summary>
+    public async Task<IReadOnlyList<GuestSection>> Sections()
+    {
+        var now = clock.GetUtcNow();
+        var sections = await MenuSections.Load(db, Shown);
+
+        return sections
+            .Where(s => s.Items.Count > 0)
+            .Select(s => new GuestSection(s.Category, s.Items.Select(i => AsGuestSees(i, s.Category, now)).ToList()))
+            .ToList();
     }
 
-    /// <summary>The orderable Menu Items among these ids; an id missing from the answer can't be ordered now.</summary>
-    public async Task<IReadOnlyDictionary<Guid, MenuItem>> Find(IReadOnlyCollection<Guid> ids) =>
-        await Orderable.WithOptionGroups().Where(m => ids.Contains(m.Id)).ToDictionaryAsync(m => m.Id);
+    /// <summary>
+    /// The Menu Items with these ids, with their Option Groups, if a Guest at the Table can order every one of them
+    /// now; otherwise why not.
+    /// </summary>
+    public async Task<Outcome<IReadOnlyDictionary<Guid, MenuItem>>> FindOrderable(IReadOnlyCollection<Guid> ids)
+    {
+        var now = clock.GetUtcNow();
+        var items = await Shown.WithOptionGroups().Where(m => ids.Contains(m.Id)).ToListAsync();
+        if (items.Count != ids.Distinct().Count())
+        {
+            return Refusal.Invalid("A line is not on this Restaurant's Menu.");
+        }
 
-    private IQueryable<MenuItem> Orderable => db.MenuItems.Where(m => !m.Hidden);
+        var categoryIds = items.Select(i => i.CategoryId).Distinct().ToList();
+        var categories = await db.Categories.Where(c => categoryIds.Contains(c.Id)).ToDictionaryAsync(c => c.Id);
+
+        if (items.Select(i => AsGuestSees(i, categories[i.CategoryId], now)).FirstOrDefault(i => !i.CanOrder) is { } not)
+        {
+            return Refusal.Invalid(not.WhyNot!);
+        }
+
+        return items.ToDictionary(i => i.Id);
+    }
+
+    private IQueryable<MenuItem> Shown => ShownIn(db);
+
+    /// <summary>The Menu Items Guests see: every one but the Hidden ones.</summary>
+    internal static IQueryable<MenuItem> ShownIn(KhaidaiDb db) => db.MenuItems.Where(m => !m.Hidden);
+
+    private static GuestItem AsGuestSees(MenuItem item, Category category, DateTimeOffset now) => new(
+        item,
+        item.IsSoldOut(now),
+        category.ServingHours is { } hours && !hours.Serves(Restaurant.LocalTime(now)) ? hours.From : null);
 }
 
 /// <summary>The Menu read by position, for whoever decides which Menu Items to show.</summary>

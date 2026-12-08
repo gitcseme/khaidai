@@ -54,6 +54,37 @@ export type OptionGroup = {
   options: MenuOption[];
 };
 
+/** What a Menu Item is or contains, from Khaidai's fixed list. */
+export type MenuTag = "Vegetarian" | "ContainsBeef" | "ContainsSeafood" | "ContainsNuts";
+
+/** The fixed list, in the order Guests see it. */
+export const MENU_TAGS: readonly MenuTag[] = ["Vegetarian", "ContainsBeef", "ContainsSeafood", "ContainsNuts"];
+
+const TAG_LABELS: Record<MenuTag, Record<Language, string>> = {
+  Vegetarian: { en: "Vegetarian", bn: "নিরামিষ" },
+  ContainsBeef: { en: "Contains beef", bn: "গরুর মাংস আছে" },
+  ContainsSeafood: { en: "Contains seafood", bn: "সামুদ্রিক খাবার আছে" },
+  ContainsNuts: { en: "Contains nuts", bn: "বাদাম আছে" },
+};
+
+export const tagLabel = (tag: MenuTag, language: Language) => TAG_LABELS[tag][language];
+
+/** The highest spice level; 0 is not spicy. */
+export const MAX_SPICE_LEVEL = 3;
+
+/** "Not spicy", or "Spicy 🌶🌶" for level 2; null when the Restaurant didn't say. */
+export function spiceLabel(level: number | null, language: Language): string | null {
+  if (level === null) {
+    return null;
+  }
+
+  if (level === 0) {
+    return language === "bn" ? "ঝাল নেই" : "Not spicy";
+  }
+
+  return `${language === "bn" ? "ঝাল" : "Spicy"} ${"🌶".repeat(level)}`;
+}
+
 export type MenuItem = {
   id: string;
   name: Bilingual;
@@ -64,7 +95,19 @@ export type MenuItem = {
   servesMin: number | null;
   servesMax: number | null;
   optionGroups: OptionGroup[];
+  tags: MenuTag[];
+  /** From 0, not spicy, to 3; null when unsaid. */
+  spiceLevel: number | null;
+  /** A Manager's pick, highlighted to Guests. */
+  recommended: boolean;
+  /** Sold Out for the rest of the business day: shown greyed, and it can't be added. */
+  soldOut: boolean;
+  /** Outside its Category's Serving Hours: when they start again, "HH:mm" in Bangladesh time; null when it can be ordered. */
+  availableFrom: string | null;
 };
+
+/** Whether a Guest at the Table can add it now: neither Sold Out nor outside its Serving Hours. */
+export const canOrder = (item: MenuItem) => !item.soldOut && item.availableFrom === null;
 
 /** The most Options a Guest may pick in a group. */
 export const mostPicks = (group: OptionGroup) => (group.pickSeveral ? (group.maxPicks ?? group.options.length) : 1);
@@ -88,9 +131,14 @@ export function picked(item: MenuItem, optionIds: readonly string[]) {
 /** The longest note a Guest may add to a line for the Kitchen, such as "less oil". */
 export const MAX_NOTE_LENGTH = 100;
 
+/** The time window a Category's Menu Items can be ordered in, "HH:mm" in Bangladesh time; until may be past midnight. */
+export type ServingHours = { from: string; until: string };
+
 export type MenuCategory = {
   id: string;
   name: Bilingual;
+  /** null: all day. */
+  servingHours: ServingHours | null;
   items: MenuItem[];
 };
 
@@ -176,6 +224,15 @@ export const sendRound = (tableKey: string, roundId: string, lines: LineRequest[
 /** The Kitchen queue of the signed-in Staff member's own Restaurant. */
 export const getKitchenRounds = () => request<KitchenRound[]>("/api/kitchen/rounds");
 
+/** The Menu as Kitchen marks it Sold Out: every Menu Item Guests see, by Category. */
+export type SoldOutCategory = { id: string; name: Bilingual; items: { id: string; name: Bilingual; soldOut: boolean }[] };
+
+export const getKitchenMenu = () => request<SoldOutCategory[]>("/api/kitchen/menu");
+
+/** Sold Out until the business-day cut-off, when it resets by itself; false puts it back on sale now. */
+export const setSoldOut = (menuItemId: string, soldOut: boolean) =>
+  request<void>(`/api/kitchen/menu/${menuItemId}/sold-out`, { method: "PUT", body: JSON.stringify({ soldOut }) });
+
 // ---- Staff sign-in: phone number + 4-digit PIN, a server-side session in an httpOnly cookie ----
 
 const post = (path: string, body?: unknown, options?: CallOptions) =>
@@ -251,6 +308,12 @@ export type EditorItem = {
   servesMax: number | null;
   hidden: boolean;
   optionGroups: EditorOptionGroup[];
+  tags: MenuTag[];
+  spiceLevel: number | null;
+  /** A Restaurant has at most 5 Recommended Menu Items. */
+  recommended: boolean;
+  /** Marked by Kitchen; changed on the Kitchen screen, not in the editor. */
+  soldOut: boolean;
 };
 
 /** An Option Group as the editor sends it: an id keeps an existing one, null makes a new one. */
@@ -258,13 +321,16 @@ export type EditorOptionGroup = Omit<OptionGroup, "id" | "options"> & { id: stri
 
 export type EditorOption = Omit<MenuOption, "id"> & { id: string | null };
 
-export type EditorCategory = { id: string; name: Bilingual; items: EditorItem[] };
+export type EditorCategory = { id: string; name: Bilingual; servingHours: ServingHours | null; items: EditorItem[] };
+
+/** A Category to add or change: its name, and its Serving Hours (null for all day). */
+export type CategoryDraft = { name: Bilingual; servingHours: ServingHours | null };
 
 /** The whole Menu, Hidden Menu Items included. */
 export type EditorMenu = { defaultLanguage: Language; categories: EditorCategory[] };
 
 /** A Menu Item to add or change: serves-N is one number (servesMax null) or a range. */
-export type MenuItemDraft = Omit<EditorItem, "id">;
+export type MenuItemDraft = Omit<EditorItem, "id" | "soldOut">;
 
 export type MenuEdit = { at: string; editor: "Staff" | "KhaidaiAdmin"; by: string; what: string };
 
@@ -277,9 +343,10 @@ function menuEditorApi(base: string) {
   return {
     getMenu: () => request<EditorMenu>(base),
     getEdits: () => request<MenuEdit[]>(`${base}/edits`),
-    addCategory: (name: Bilingual) =>
-      request<EditorCategory>(`${base}/categories`, { method: "POST", body: JSON.stringify({ name }) }),
-    renameCategory: (id: string, name: Bilingual) => put(`${base}/categories/${id}`, { name }),
+    addCategory: (category: CategoryDraft) =>
+      request<EditorCategory>(`${base}/categories`, { method: "POST", body: JSON.stringify(category) }),
+    /** Renames it and sets its Serving Hours. */
+    updateCategory: (id: string, category: CategoryDraft) => put(`${base}/categories/${id}`, category),
     /** Every Category, once each, in the new order. */
     orderCategories: (ids: string[]) => put(`${base}/category-order`, { ids }),
     addItem: (item: MenuItemDraft) =>

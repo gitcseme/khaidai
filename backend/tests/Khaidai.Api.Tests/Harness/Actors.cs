@@ -27,8 +27,16 @@ public sealed record MenuDto(
     public IReadOnlyList<MenuItemDto> Items => Categories.SelectMany(c => c.Items).ToList();
 }
 
-public sealed record MenuCategoryDto(Guid Id, Bilingual Name, IReadOnlyList<MenuItemDto> Items);
+/// <param name="ServingHours">When its Menu Items can be ordered at the Table; null for all day.</param>
+public sealed record MenuCategoryDto(
+    Guid Id,
+    Bilingual Name,
+    ServingHoursDto? ServingHours,
+    IReadOnlyList<MenuItemDto> Items);
 
+/// <param name="Tags">From the fixed list: "Vegetarian", "ContainsBeef", "ContainsSeafood", "ContainsNuts".</param>
+/// <param name="SpiceLevel">0 to 3; null when the Restaurant didn't say.</param>
+/// <param name="AvailableFrom">Outside its Category's Serving Hours: when it can be ordered again, "HH:mm".</param>
 public sealed record MenuItemDto(
     Guid Id,
     Bilingual Name,
@@ -38,7 +46,12 @@ public sealed record MenuItemDto(
     long PricePoisha,
     int? ServesMin,
     int? ServesMax,
-    IReadOnlyList<OptionGroupDto> OptionGroups);
+    IReadOnlyList<OptionGroupDto> OptionGroups,
+    IReadOnlyList<string> Tags,
+    int? SpiceLevel,
+    bool Recommended,
+    bool SoldOut,
+    string? AvailableFrom);
 
 /// <param name="OptionIds">The Options picked for this line; none when left out.</param>
 /// <param name="Note">The Guest's note for the Kitchen, such as "less oil".</param>
@@ -66,6 +79,13 @@ public sealed record KitchenLineDto(
     long UnitPricePoisha,
     IReadOnlyList<string> Options,
     string? Note);
+
+public sealed record SoldOutRequest(bool SoldOut);
+
+/// <summary>The Menu as Kitchen marks it Sold Out: every Menu Item Guests see, by Category.</summary>
+public sealed record SoldOutCategoryDto(Guid Id, Bilingual Name, IReadOnlyList<SoldOutItemDto> Items);
+
+public sealed record SoldOutItemDto(Guid Id, Bilingual Name, bool SoldOut);
 
 public sealed record PhonePinRequest(string Phone, string Pin);
 
@@ -140,6 +160,17 @@ public sealed class StaffDevice(KhaidaiApp app) : Device(app)
     public Task<HttpResponseMessage> MeResponse() => Http.GetAsync("/api/staff/me");
 
     public Task<HttpResponseMessage> KitchenRoundsResponse() => Http.GetAsync(KitchenRoundsPath);
+
+    public const string KitchenMenuPath = "/api/kitchen/menu";
+
+    /// <summary>Marks a Menu Item Sold Out on the Kitchen screen, or puts it back on sale.</summary>
+    public Task<HttpResponseMessage> MarkSoldOut(Guid menuItemId, bool soldOut = true) =>
+        Http.PutAsJsonAsync($"{KitchenMenuPath}/{menuItemId}/sold-out", new SoldOutRequest(soldOut));
+
+    public Task<HttpResponseMessage> KitchenMenuResponse() => Http.GetAsync(KitchenMenuPath);
+
+    public async Task<IReadOnlyList<SoldOutCategoryDto>> KitchenMenu() =>
+        (await Http.GetFromJsonAsync<List<SoldOutCategoryDto>>(KitchenMenuPath))!;
 
     public async Task<StaffMeDto> Me()
     {

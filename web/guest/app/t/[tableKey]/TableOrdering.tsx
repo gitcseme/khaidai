@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import {
+  canOrder,
   picked,
   formatTaka,
   inLanguage,
@@ -10,6 +11,8 @@ import {
   mostPicks,
   sendRound,
   servesLabel,
+  spiceLabel,
+  tagLabel,
   type Bilingual,
   type Language,
   type MenuItem,
@@ -63,6 +66,13 @@ const WORDS = {
     sent: "Round sent · Waiting for kitchen",
     unreachable: "Not sent. Check your connection and retry.",
     rejected: "Not sent: the kitchen can't take something in your Cart. Change your Cart and send again.",
+    filters: "Filters",
+    vegetarian: "Vegetarian",
+    noBeef: "No beef",
+    nothingFits: "Nothing on the Menu fits these filters.",
+    recommended: "Recommended",
+    soldOut: "Sold out today",
+    availableFrom: "available from",
   },
   bn: {
     table: "টেবিল",
@@ -84,10 +94,60 @@ const WORDS = {
     sent: "পাঠানো হয়েছে · রান্নাঘরের অপেক্ষায়",
     unreachable: "পাঠানো যায়নি। সংযোগ দেখে আবার চেষ্টা করুন।",
     rejected: "পাঠানো যায়নি: কার্টের কিছু রান্নাঘর এখন নিতে পারছে না। কার্ট বদলে আবার পাঠান।",
+    filters: "ফিল্টার",
+    vegetarian: "নিরামিষ",
+    noBeef: "গরুর মাংস ছাড়া",
+    nothingFits: "এই ফিল্টারে মেনুতে কিছু নেই।",
+    recommended: "প্রস্তাবিত",
+    soldOut: "আজ শেষ",
+    availableFrom: "পাওয়া যাবে",
   },
 } satisfies Record<Language, Record<string, string>>;
 
 type Words = (typeof WORDS)[Language];
+
+/** What the Guest has asked to see: only Vegetarian Menu Items, only those without beef, or both. */
+type Filters = { vegetarian: boolean; noBeef: boolean };
+
+const fits = (item: MenuItem, filters: Filters) =>
+  (!filters.vegetarian || item.tags.includes("Vegetarian")) && (!filters.noBeef || !item.tags.includes("ContainsBeef"));
+
+const toBanglaDigits = (text: string) => text.replace(/[0-9]/g, (d) => "০১২৩৪৫৬৭৮৯"[Number(d)]);
+
+/** Why a Menu Item can't be added now, "Sold out today" or "available from 7:00"; null when it can. */
+function whyNotOrderable(item: MenuItem, language: Language, words: Words): string | null {
+  if (item.soldOut) {
+    return words.soldOut;
+  }
+
+  if (item.availableFrom === null) {
+    return null;
+  }
+
+  const time = item.availableFrom.replace(/^0(?=\d:)/, "");
+
+  return language === "bn" ? `${toBanglaDigits(time)} থেকে ${words.availableFrom}` : `${words.availableFrom} ${time}`;
+}
+
+/** A Menu Item's badges and tags, the same on its Menu row and its detail page. */
+function Labels({ item, language, words }: { item: MenuItem; language: Language; words: Words }) {
+  const spice = spiceLabel(item.spiceLevel, language);
+  if (!item.recommended && item.tags.length === 0 && spice === null) {
+    return null;
+  }
+
+  return (
+    <span className="labels">
+      {item.recommended && <span className="badge">★ {words.recommended}</span>}
+      {item.tags.map((tag) => (
+        <span key={tag} className={`tag ${tag}`}>
+          {tagLabel(tag, language)}
+        </span>
+      ))}
+      {spice && <span className="tag spice">{spice}</span>}
+    </span>
+  );
+}
 
 const lineKey = (menuItemId: string, optionIds: string[], note: string | null) =>
   JSON.stringify([menuItemId, [...optionIds].sort(), note ?? ""]);
@@ -97,6 +157,7 @@ export function TableOrdering({ tableKey, menu }: TableOrderingProps) {
   const [cart, setCart] = useState<CartLine[]>([]);
   const [state, setState] = useState<SendState>({ kind: "idle" });
   const [openItemId, setOpenItemId] = useState<string | null>(null);
+  const [filters, setFilters] = useState<Filters>({ vegetarian: false, noBeef: false });
 
   // The id of a Round that hasn't been confirmed yet; reused on Retry so the kitchen gets it once.
   const [pendingRoundId, setPendingRoundId] = useState<string | null>(null);
@@ -149,6 +210,11 @@ export function TableOrdering({ tableKey, menu }: TableOrderingProps) {
 
     return item ? picked(item, line.optionIds).unitPricePoisha : 0;
   };
+
+  // The Menu as filtered: a Category left with nothing that fits isn't shown.
+  const shown = menu.categories
+    .map((category) => ({ category, items: category.items.filter((item) => fits(item, filters)) }))
+    .filter(({ items }) => items.length > 0);
 
   const count = cart.reduce((sum, l) => sum + l.quantity, 0);
   const total = cart.reduce((sum, l) => sum + unitPrice(l) * l.quantity, 0);
@@ -204,6 +270,11 @@ export function TableOrdering({ tableKey, menu }: TableOrderingProps) {
 
   /** A Menu row's control: a plain Menu Item is added in place; one with Option Groups opens to ask them. */
   const rowControl = (item: MenuItem) => {
+    const whyNot = whyNotOrderable(item, language, words);
+    if (whyNot) {
+      return <span className="why-not">{whyNot}</span>;
+    }
+
     if (item.optionGroups.length > 0) {
       return (
         <button className="add" aria-label={`Add ${t(item.name)}`} onClick={() => openDetail(item.id)}>
@@ -252,22 +323,38 @@ export function TableOrdering({ tableKey, menu }: TableOrderingProps) {
       ) : (
         <>
           <nav className="chips" aria-label={words.categories}>
-            {menu.categories.map((category) => (
+            {shown.map(({ category }) => (
               <a key={category.id} href={`#c-${category.id}`}>
                 {t(category.name)}
               </a>
             ))}
           </nav>
 
-          {menu.categories.map((category) => (
+          <div className="filters" role="group" aria-label={words.filters}>
+            {(["vegetarian", "noBeef"] as const).map((filter) => (
+              <button
+                key={filter}
+                type="button"
+                aria-pressed={filters[filter]}
+                onClick={() => setFilters({ ...filters, [filter]: !filters[filter] })}
+              >
+                {words[filter]}
+              </button>
+            ))}
+          </div>
+
+          {shown.length === 0 && <p className="nothing">{words.nothingFits}</p>}
+
+          {shown.map(({ category, items }) => (
             <section key={category.id} id={`c-${category.id}`} className="category">
               <h2>{t(category.name)}</h2>
 
-              {category.items.map((item) => (
-                <div className="item" key={item.id} data-testid="menu-item">
+              {items.map((item) => (
+                <div className={canOrder(item) ? "item" : "item greyed"} key={item.id} data-testid="menu-item">
                   <button type="button" className="open" onClick={() => openDetail(item.id)}>
                     <b>{t(item.name)}</b>
                     {t(item.shortDescription) && <span className="short">{t(item.shortDescription)}</span>}
+                    <Labels item={item} language={language} words={words} />
                     <span className="meta">
                       {servesLabel(item, language) && <span>{servesLabel(item, language)}</span>}
                       <span className="price">{formatTaka(item.pricePoisha)}</span>
@@ -354,6 +441,7 @@ function ItemDetail({
 
   const withPicks = picked(item, picks);
   const serves = servesLabel(withPicks.serves, language);
+  const whyNot = whyNotOrderable(item, language, words);
 
   /** Picks within one group: one replaces the other in a pick-one group; several add up to the maximum. */
   const pick = (group: OptionGroup, optionId: string | null, on: boolean) => {
@@ -373,6 +461,8 @@ function ItemDetail({
         {words.back}
       </button>
       <h2>{t(item.name)}</h2>
+      <Labels item={item} language={language} words={words} />
+      {whyNot && <p className="why-not">{whyNot}</p>}
       <p className="price">
         <b>{formatTaka(withPicks.unitPricePoisha)}</b>
         {serves && <span className="serves">{serves}</span>}
@@ -442,7 +532,7 @@ function ItemDetail({
       <button
         type="button"
         className="send"
-        disabled={!withPicks.complete}
+        disabled={!withPicks.complete || whyNot !== null}
         onClick={() => onAdd(withPicks.options.map((o) => o.id), note.trim() || null)}
       >
         {words.addToCart} · {formatTaka(withPicks.unitPricePoisha)}

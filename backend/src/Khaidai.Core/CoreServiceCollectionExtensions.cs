@@ -65,6 +65,7 @@ public static class CoreServiceCollectionExtensions
         services.AddScoped<MenuEditor>();
         services.AddScoped<OrderableMenu>();
         services.AddScoped<GuestMenu>();
+        services.AddScoped<SoldOutBoard>();
 
         return services;
     }

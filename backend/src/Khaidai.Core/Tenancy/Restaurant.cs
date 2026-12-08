@@ -15,6 +15,29 @@ public sealed partial class Restaurant : Entity
     /// <summary>The language Guests first see the Menu in; they can switch to the other.</summary>
     public Language DefaultLanguage { get; set; } = Language.En;
 
+    /// <summary>
+    /// The local time a business day ends at, such as 04:00 for a Restaurant open past midnight: Sold Out resets
+    /// then.
+    /// </summary>
+    public TimeOnly BusinessDayCutoff { get; set; } = DefaultBusinessDayCutoff;
+
+    public static readonly TimeOnly DefaultBusinessDayCutoff = new(4, 0);
+
+    /// <summary>Restaurants are in Bangladesh, which keeps one offset from UTC all year.</summary>
+    public static readonly TimeSpan LocalOffset = TimeSpan.FromHours(6);
+
+    /// <summary>The Restaurant's wall-clock time at this moment.</summary>
+    public static TimeOnly LocalTime(DateTimeOffset moment) => TimeOnly.FromDateTime(moment.ToOffset(LocalOffset).DateTime);
+
+    /// <summary>When the business day running at <paramref name="moment"/> ends: the next cut-off after it, in UTC.</summary>
+    public DateTimeOffset BusinessDayEnd(DateTimeOffset moment)
+    {
+        var local = moment.ToOffset(LocalOffset);
+        var cutoff = new DateTimeOffset(local.Date + BusinessDayCutoff.ToTimeSpan(), LocalOffset);
+
+        return (cutoff > local ? cutoff : cutoff.AddDays(1)).ToUniversalTime();
+    }
+
     /// <summary>Lowercase letters and digits joined by single hyphens, 3 to 40 characters: "star-kabab-2".</summary>
     public static bool IsWellFormedSlug(string slug) => slug.Length is >= 3 and <= 40 && SlugPattern().IsMatch(slug);
 

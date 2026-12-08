@@ -22,6 +22,20 @@ public static class Answers
     public static async Task<IResult> Answer<T>(this Task<Outcome<T>> outcome, Func<T, IResult> done) =>
         (await outcome).Answer(done);
 
+    /// <summary>
+    /// Answers with the refusal when the request itself didn't make sense; otherwise does <paramref name="then"/>
+    /// with what it said, and answers with that.
+    /// </summary>
+    public static async Task<IResult> Answer<TRequest, T>(
+        this Outcome<TRequest> request,
+        Func<TRequest, Task<Outcome<T>>> then,
+        Func<T, IResult> done) => request switch
+    {
+        Outcome<TRequest>.Done d => (await then(d.Value)).Answer(done),
+        Outcome<TRequest>.Refused r => Problem(r.Refusal),
+        _ => throw new UnreachableException($"An outcome is done or refused, not {request}."),
+    };
+
     /// <summary>The HTTP answer to a refusal: its kind's status, with its message as the ProblemDetails detail.</summary>
     public static IResult Problem(Refusal refusal)
     {

@@ -3,6 +3,7 @@ using Khaidai.Core;
 using Khaidai.Core.Menu;
 using Khaidai.Core.Staff;
 using Khaidai.Core.Tenancy;
+using static Khaidai.Api.Modules.MenuEndpoints;
 
 namespace Khaidai.Api.Modules;
 
@@ -12,7 +13,8 @@ namespace Khaidai.Api.Modules;
 /// </summary>
 public static class MenuEditorEndpoints
 {
-    public sealed record CategoryRequest(Bilingual Name);
+    /// <param name="ServingHours">When its Menu Items can be ordered at the Table; null for all day.</param>
+    public sealed record CategoryRequest(Bilingual Name, ServingHoursDto? ServingHours);
 
     /// <param name="Language">"bn" or "en".</param>
     public sealed record DefaultLanguageRequest(string Language);
@@ -21,6 +23,9 @@ public static class MenuEditorEndpoints
     public sealed record OrderRequest(IReadOnlyList<Guid> Ids);
 
     /// <param name="PricePoisha">Like all money, in poisha; a Menu Item is priced in whole taka, so ৳420 is 42000.</param>
+    /// <param name="Tags">From the fixed list, each once: "Vegetarian", "ContainsBeef", "ContainsSeafood", "ContainsNuts".</param>
+    /// <param name="SpiceLevel">From 0, not spicy, to 3; null when unsaid.</param>
+    /// <param name="Recommended">Highlighted to Guests; a Restaurant has at most 5.</param>
     public sealed record MenuItemRequest(
         Guid CategoryId,
         Bilingual Name,
@@ -31,7 +36,10 @@ public static class MenuEditorEndpoints
         int? ServesMin,
         int? ServesMax,
         bool Hidden,
-        IReadOnlyList<OptionGroupRequest>? OptionGroups);
+        IReadOnlyList<OptionGroupRequest>? OptionGroups,
+        IReadOnlyList<string>? Tags,
+        int? SpiceLevel,
+        bool Recommended);
 
     /// <summary>The Menu Item's Option Groups, all of them, in order: one left out is removed.</summary>
     /// <param name="Id">An Option Group the Menu Item has already, to keep; null for a new one.</param>
@@ -61,8 +69,13 @@ public static class MenuEditorEndpoints
     /// <param name="By">The Staff member's name, or the Khaidai Admin's email.</param>
     public sealed record MenuEditDto(DateTimeOffset At, string Editor, string By, string What);
 
-    public sealed record EditorCategoryDto(Guid Id, Bilingual Name, IReadOnlyList<EditorItemDto> Items);
+    public sealed record EditorCategoryDto(
+        Guid Id,
+        Bilingual Name,
+        ServingHoursDto? ServingHours,
+        IReadOnlyList<EditorItemDto> Items);
 
+    /// <param name="SoldOut">Marked Sold Out by Kitchen for the rest of the business day.</param>
     public sealed record EditorItemDto(
         Guid Id,
         Guid CategoryId,
@@ -74,7 +87,11 @@ public static class MenuEditorEndpoints
         int? ServesMin,
         int? ServesMax,
         bool Hidden,
-        IReadOnlyList<MenuEndpoints.OptionGroupDto> OptionGroups);
+        IReadOnlyList<OptionGroupDto> OptionGroups,
+        IReadOnlyList<string> Tags,
+        int? SpiceLevel,
+        bool Recommended,
+        bool SoldOut);
 
     public static void MapMenuEditor(this IEndpointRouteBuilder app)
     {
@@ -94,18 +111,17 @@ public static class MenuEditorEndpoints
             .Select(e => new MenuEditDto(e.At, e.EditorKind.ToString(), e.EditorName, e.What)));
 
         menu.MapPost("/categories", async (CategoryRequest request, ClaimsPrincipal user, MenuEditor editor) =>
-            await editor.AddCategory(editorOf(user), request.Name ?? Bilingual.None).Answer(CategoryAnswer));
+            await Draft(request).Answer(draft => editor.AddCategory(editorOf(user), draft), CategoryAnswer));
 
         menu.MapPut(
             "/categories/{id:guid}",
             async (Guid id, CategoryRequest request, ClaimsPrincipal user, MenuEditor editor) =>
-                await editor.RenameCategory(editorOf(user), id, request.Name ?? Bilingual.None)
-                    .Answer(CategoryAnswer));
+                await Draft(request).Answer(draft => editor.UpdateCategory(editorOf(user), id, draft), CategoryAnswer));
 
         menu.MapPut(
             "/items/{id:guid}",
-            async (Guid id, MenuItemRequest request, ClaimsPrincipal user, MenuEditor editor) =>
-                await editor.UpdateItem(editorOf(user), id, Draft(request)).Answer(ItemAnswer));
+            async (Guid id, MenuItemRequest request, ClaimsPrincipal user, MenuEditor editor, TimeProvider clock) =>
+                await Draft(request).Answer(draft => editor.UpdateItem(editorOf(user), id, draft), ItemAnswer(clock)));
 
         menu.MapPut(
             "/default-language",
@@ -117,8 +133,10 @@ public static class MenuEditorEndpoints
         menu.MapPut("/category-order", async (OrderRequest request, ClaimsPrincipal user, MenuEditor editor) =>
             await editor.OrderCategories(editorOf(user), request.Ids ?? []).Answer(SavedAnswer));
 
-        menu.MapPost("/items", async (MenuItemRequest request, ClaimsPrincipal user, MenuEditor editor) =>
-            await editor.AddItem(editorOf(user), Draft(request)).Answer(ItemAnswer));
+        menu.MapPost(
+            "/items",
+            async (MenuItemRequest request, ClaimsPrincipal user, MenuEditor editor, TimeProvider clock) =>
+                await Draft(request).Answer(draft => editor.AddItem(editorOf(user), draft), ItemAnswer(clock)));
 
         menu.MapPut(
             "/categories/{id:guid}/item-order",
@@ -126,7 +144,8 @@ public static class MenuEditorEndpoints
                 await editor.OrderItems(editorOf(user), id, request.Ids ?? []).Answer(SavedAnswer));
     }
 
-    private static Editor StaffEditor(ClaimsPrincipal user) => new(
+    /// <summary>The signed-in Staff member, as the Menu's edit history names them.</summary>
+    public static Editor StaffEditor(ClaimsPrincipal user) => new(
         EditorKind.Staff,
         Guid.Parse(user.FindFirstValue(ClaimTypes.NameIdentifier)!),
         user.FindFirstValue(ClaimTypes.Name)!);
@@ -136,43 +155,67 @@ public static class MenuEditorEndpoints
         Guid.Parse(user.FindFirstValue(ClaimTypes.NameIdentifier)!),
         user.FindFirstValue(ClaimTypes.Email)!);
 
-    private static MenuItemDraft Draft(MenuItemRequest r) => new(
-        r.CategoryId,
-        r.Name ?? Bilingual.None,
-        r.ShortDescription ?? Bilingual.None,
-        r.LongDescription ?? Bilingual.None,
-        r.Ingredients ?? Bilingual.None,
-        r.PricePoisha,
-        r.ServesMin,
-        r.ServesMax,
-        r.Hidden,
-        (r.OptionGroups ?? [])
-            .Select(g => new OptionGroupDraft(
-                g.Id,
-                g.Name ?? Bilingual.None,
-                g.PickSeveral,
-                g.Required,
-                g.MaxPicks,
-                (g.Options ?? [])
-                    .Select(o => new OptionDraft(o.Id, o.Name ?? Bilingual.None, o.PriceAdditionPoisha, o.ServesMin, o.ServesMax))
-                    .ToList()))
-            .ToList());
+    private static Outcome<CategoryDraft> Draft(CategoryRequest r)
+    {
+        if (r.ServingHours is not { } hours)
+        {
+            return new CategoryDraft(r.Name ?? Bilingual.None);
+        }
 
-    /// <summary>A Category added or renamed, as the editor shows it; its Menu Items aren't sent again.</summary>
-    private static IResult CategoryAnswer(Category category) => Results.Ok(ToDto(category, []));
+        return (ServingHours.ParseClock(hours.From), ServingHours.ParseClock(hours.Until)) is ({ } from, { } until)
+            ? new CategoryDraft(r.Name ?? Bilingual.None, new ServingHours(from, until))
+            : Refusal.Invalid(ServingHours.ExpectedClock);
+    }
 
-    private static IResult ItemAnswer(MenuItem item) => Results.Ok(ToDto(item));
+    private static Outcome<MenuItemDraft> Draft(MenuItemRequest r)
+    {
+        if (MenuItemTagList.Parse(r.Tags ?? []) is not { } tags)
+        {
+            return Refusal.Invalid(MenuItemTagList.Expected);
+        }
+
+        return new MenuItemDraft(
+            r.CategoryId,
+            r.Name ?? Bilingual.None,
+            r.ShortDescription ?? Bilingual.None,
+            r.LongDescription ?? Bilingual.None,
+            r.Ingredients ?? Bilingual.None,
+            r.PricePoisha,
+            r.ServesMin,
+            r.ServesMax,
+            r.Hidden,
+            (r.OptionGroups ?? [])
+                .Select(g => new OptionGroupDraft(
+                    g.Id,
+                    g.Name ?? Bilingual.None,
+                    g.PickSeveral,
+                    g.Required,
+                    g.MaxPicks,
+                    (g.Options ?? [])
+                        .Select(o => new OptionDraft(o.Id, o.Name ?? Bilingual.None, o.PriceAdditionPoisha, o.ServesMin, o.ServesMax))
+                        .ToList()))
+                .ToList(),
+            tags,
+            r.SpiceLevel,
+            r.Recommended);
+    }
+
+    /// <summary>A Category added or changed, as the editor shows it; its Menu Items aren't sent again.</summary>
+    private static IResult CategoryAnswer(Category category) => Results.Ok(ToDto(category, [], DateTimeOffset.MinValue));
+
+    private static Func<MenuItem, IResult> ItemAnswer(TimeProvider clock) =>
+        item => Results.Ok(ToDto(item, clock.GetUtcNow()));
 
     private static IResult SavedAnswer(Saved _) => Results.NoContent();
 
     private static EditorMenuDto ToDto(EditorMenu menu) => new(
         menu.DefaultLanguage.Code(),
-        menu.Categories.Select(c => ToDto(c.Category, c.Items)).ToList());
+        menu.Categories.Select(c => ToDto(c.Category, c.Items, menu.ReadAt)).ToList());
 
-    private static EditorCategoryDto ToDto(Category c, IEnumerable<MenuItem> items) =>
-        new(c.Id, c.Name, items.Select(ToDto).ToList());
+    private static EditorCategoryDto ToDto(Category c, IEnumerable<MenuItem> items, DateTimeOffset now) =>
+        new(c.Id, c.Name, MenuEndpoints.ToDto(c.ServingHours), items.Select(i => ToDto(i, now)).ToList());
 
-    private static EditorItemDto ToDto(MenuItem m) => new(
+    private static EditorItemDto ToDto(MenuItem m, DateTimeOffset now) => new(
         m.Id,
         m.CategoryId,
         m.Name,
@@ -183,5 +226,9 @@ public static class MenuEditorEndpoints
         m.ServesMin,
         m.ServesMax,
         m.Hidden,
-        MenuEndpoints.ToDto(m.OptionGroups));
+        MenuEndpoints.ToDto(m.OptionGroups),
+        m.Tags.Names(),
+        m.SpiceLevel,
+        m.Recommended,
+        m.IsSoldOut(now));
 }

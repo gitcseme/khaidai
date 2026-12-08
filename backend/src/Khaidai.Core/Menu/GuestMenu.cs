@@ -4,7 +4,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Khaidai.Core.Menu;
 
-public sealed record GuestMenuView(Restaurant Restaurant, Table Table, IReadOnlyList<MenuSection> Categories);
+public sealed record GuestMenuView(Restaurant Restaurant, Table Table, IReadOnlyList<GuestSection> Categories);
 
 /// <summary>
 /// The Menu as Guests at a Table see it: the Orderable Menu, with the Restaurant and the Table it is read at.

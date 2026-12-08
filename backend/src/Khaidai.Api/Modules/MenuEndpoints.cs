@@ -13,8 +13,20 @@ public static class MenuEndpoints
         string DefaultLanguage,
         IReadOnlyList<MenuCategoryDto> Categories);
 
-    public sealed record MenuCategoryDto(Guid Id, Bilingual Name, IReadOnlyList<MenuItemDto> Items);
+    /// <param name="ServingHours">When its Menu Items can be ordered at the Table; null for all day.</param>
+    public sealed record MenuCategoryDto(
+        Guid Id,
+        Bilingual Name,
+        ServingHoursDto? ServingHours,
+        IReadOnlyList<MenuItemDto> Items);
 
+    /// <summary>Serving Hours in Bangladesh time, "HH:mm"; <paramref name="Until"/> may be past midnight.</summary>
+    public sealed record ServingHoursDto(string From, string Until);
+
+    /// <param name="Tags">From the fixed list: "Vegetarian", "ContainsBeef", "ContainsSeafood", "ContainsNuts".</param>
+    /// <param name="SpiceLevel">From 0, not spicy, to 3; null when the Restaurant didn't say.</param>
+    /// <param name="SoldOut">Sold Out for the rest of the business day: shown, but it can't be ordered.</param>
+    /// <param name="AvailableFrom">Outside its Category's Serving Hours: when they start again, "HH:mm".</param>
     public sealed record MenuItemDto(
         Guid Id,
         Bilingual Name,
@@ -24,7 +36,12 @@ public static class MenuEndpoints
         long PricePoisha,
         int? ServesMin,
         int? ServesMax,
-        IReadOnlyList<OptionGroupDto> OptionGroups);
+        IReadOnlyList<OptionGroupDto> OptionGroups,
+        IReadOnlyList<string> Tags,
+        int? SpiceLevel,
+        bool Recommended,
+        bool SoldOut,
+        string? AvailableFrom);
 
     /// <param name="MaxPicks">Pick-several only: at most this many Options; null for no maximum.</param>
     public sealed record OptionGroupDto(
@@ -50,19 +67,37 @@ public static class MenuEndpoints
         menu.Table.Label,
         menu.Restaurant.DefaultLanguage.Code(),
         menu.Categories
-            .Select(c => new MenuCategoryDto(c.Category.Id, c.Category.Name, c.Items.Select(ToDto).ToList()))
+            .Select(c => new MenuCategoryDto(
+                c.Category.Id,
+                c.Category.Name,
+                ToDto(c.Category.ServingHours),
+                c.Items.Select(ToDto).ToList()))
             .ToList());
 
-    private static MenuItemDto ToDto(MenuItem m) => new(
-        m.Id,
-        m.Name,
-        m.ShortDescription,
-        m.LongDescription,
-        m.Ingredients,
-        m.PricePoisha,
-        m.ServesMin,
-        m.ServesMax,
-        ToDto(m.OptionGroups));
+    private static MenuItemDto ToDto(GuestItem shown)
+    {
+        var m = shown.Item;
+
+        return new MenuItemDto(
+            m.Id,
+            m.Name,
+            m.ShortDescription,
+            m.LongDescription,
+            m.Ingredients,
+            m.PricePoisha,
+            m.ServesMin,
+            m.ServesMax,
+            ToDto(m.OptionGroups),
+            m.Tags.Names(),
+            m.SpiceLevel,
+            m.Recommended,
+            shown.SoldOut,
+            shown.AvailableFrom is { } from ? ServingHours.Clock(from) : null);
+    }
+
+    /// <summary>A Category's Serving Hours, the same for Guests and the Menu editor.</summary>
+    public static ServingHoursDto? ToDto(ServingHours? hours) =>
+        hours is null ? null : new ServingHoursDto(ServingHours.Clock(hours.From), ServingHours.Clock(hours.Until));
 
     /// <summary>A Menu Item's Option Groups, the same for Guests and the Menu editor.</summary>
     public static IReadOnlyList<OptionGroupDto> ToDto(IEnumerable<OptionGroup> groups) =>
