@@ -368,6 +368,38 @@ namespace Khaidai.Core.Data.Migrations
                     b.ToTable("OptionGroups", (string)null);
                 });
 
+            modelBuilder.Entity("Khaidai.Core.Ordering.JoinedPhone", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("DeviceToken")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<DateTimeOffset>("JoinedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("RestaurantId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("TableId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("VisitId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("RestaurantId");
+
+                    b.HasIndex("TableId", "VisitId", "DeviceToken")
+                        .IsUnique();
+
+                    b.ToTable("JoinedPhones");
+                });
+
             modelBuilder.Entity("Khaidai.Core.Ordering.Order", b =>
                 {
                     b.Property<Guid>("Id")
@@ -504,6 +536,40 @@ namespace Khaidai.Core.Data.Migrations
                     b.ToTable("RoundLineOptions", (string)null);
                 });
 
+            modelBuilder.Entity("Khaidai.Core.Ordering.TableCodeGuesses", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("DeviceToken")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<Guid>("RestaurantId")
+                        .HasColumnType("uuid");
+
+                    b.ComplexProperty(typeof(Dictionary<string, object>), "Lockout", "Khaidai.Core.Ordering.TableCodeGuesses.Lockout#Lockout", b1 =>
+                        {
+                            b1.IsRequired();
+
+                            b1.Property<DateTimeOffset?>("LockedUntil")
+                                .HasColumnType("timestamp with time zone")
+                                .HasColumnName("LockedUntil");
+
+                            b1.Property<int>("WrongTries")
+                                .HasColumnType("integer")
+                                .HasColumnName("WrongTries");
+                        });
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("RestaurantId", "DeviceToken")
+                        .IsUnique();
+
+                    b.ToTable("TableCodeGuesses");
+                });
+
             modelBuilder.Entity("Khaidai.Core.Staff.StaffMember", b =>
                 {
                     b.Property<Guid>("Id")
@@ -638,15 +704,27 @@ namespace Khaidai.Core.Data.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
 
+                    b.Property<string>("Code")
+                        .IsRequired()
+                        .HasMaxLength(4)
+                        .HasColumnType("character varying(4)");
+
+                    b.Property<DateTimeOffset?>("DeletedAt")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<string>("Key")
                         .IsRequired()
                         .HasColumnType("text");
 
                     b.Property<string>("Label")
                         .IsRequired()
-                        .HasColumnType("text");
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)");
 
                     b.Property<Guid>("RestaurantId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("VisitId")
                         .HasColumnType("uuid");
 
                     b.HasKey("Id");
@@ -654,7 +732,9 @@ namespace Khaidai.Core.Data.Migrations
                     b.HasIndex("Key")
                         .IsUnique();
 
-                    b.HasIndex("RestaurantId");
+                    b.HasIndex("RestaurantId", "Label")
+                        .IsUnique()
+                        .HasFilter("\"DeletedAt\" IS NULL");
 
                     b.ToTable("Tables");
                 });
@@ -731,6 +811,21 @@ namespace Khaidai.Core.Data.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("Khaidai.Core.Ordering.JoinedPhone", b =>
+                {
+                    b.HasOne("Khaidai.Core.Tenancy.Restaurant", null)
+                        .WithMany()
+                        .HasForeignKey("RestaurantId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("Khaidai.Core.Tenancy.Table", null)
+                        .WithMany()
+                        .HasForeignKey("TableId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("Khaidai.Core.Ordering.Order", b =>
                 {
                     b.HasOne("Khaidai.Core.Tenancy.Restaurant", null)
@@ -793,6 +888,15 @@ namespace Khaidai.Core.Data.Migrations
                     b.HasOne("Khaidai.Core.Ordering.RoundLine", null)
                         .WithMany("Options")
                         .HasForeignKey("RoundLineId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Khaidai.Core.Ordering.TableCodeGuesses", b =>
+                {
+                    b.HasOne("Khaidai.Core.Tenancy.Restaurant", null)
+                        .WithMany()
+                        .HasForeignKey("RestaurantId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });

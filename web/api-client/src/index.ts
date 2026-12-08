@@ -221,6 +221,25 @@ export const sendRound = (tableKey: string, roundId: string, lines: LineRequest[
     body: JSON.stringify({ id: roundId, lines }),
   });
 
+// ---- Joining a Table: a phone enters the Table Code Staff tell the Guests seated there ----
+
+const tablePath = (tableKey: string) => `/api/tables/${encodeURIComponent(tableKey)}`;
+
+/** Whether this phone has joined the Table for its current visit, so it stays joined after a refresh. */
+export type Joined = { joined: boolean };
+
+/** The Table Code is 4 digits. */
+export const TABLE_CODE_LENGTH = 4;
+
+export const getJoined = (tableKey: string) => request<Joined>(`${tablePath(tableKey)}/joined`);
+
+/**
+ * Joins this phone to the Table. A wrong code is rejected (401) with the tries left; after 5 wrong ones the phone
+ * waits 5 minutes (423). A deleted Table is rejected with 410.
+ */
+export const joinTable = (tableKey: string, code: string) =>
+  request<Joined>(`${tablePath(tableKey)}/join`, { method: "POST", body: JSON.stringify({ code }) }, { rejects: [401] });
+
 /** The Kitchen queue of the signed-in Staff member's own Restaurant. */
 export const getKitchenRounds = () => request<KitchenRound[]>("/api/kitchen/rounds");
 
@@ -252,6 +271,31 @@ export const signOut = () => post("/api/staff/sign-out");
 
 /** Who is signed in on this device; signedOut when nobody is. */
 export const getStaffMe = () => request<StaffMe>("/api/staff/me");
+
+// ---- The Tables screen: every Role reads the Table Codes; Managers set up Tables and print their QR cards ----
+
+export type StaffTable = {
+  id: string;
+  label: string;
+  key: string;
+  /** The Table Code Staff tell the Guests seated at this Table. */
+  code: string;
+  /** What the Table's QR code encodes, printed under it too. */
+  shortUrl: string;
+};
+
+const TABLES_PATH = "/api/staff/tables";
+
+export const getTables = () => request<StaffTable[]>(TABLES_PATH);
+
+export const addTable = (label: string) =>
+  request<StaffTable>(TABLES_PATH, { method: "POST", body: JSON.stringify({ label }) });
+
+/** Its QR code stops working; a Table whose Order is still open can't be deleted. */
+export const deleteTable = (id: string) => request<void>(`${TABLES_PATH}/${id}`, { method: "DELETE" });
+
+/** The print-ready PDF: one QR card per Table. */
+export const QR_CARDS_PATH = `${TABLES_PATH}/qr-cards.pdf`;
 
 // ---- The Team screen: Managers and Owners run their Restaurant's Staff ----
 

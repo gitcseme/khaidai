@@ -24,6 +24,9 @@ public sealed class KhaidaiApp : WebApplicationFactory<Program>, IAsyncLifetime
 
     public const string AdminPassword = "correct horse battery staple";
 
+    /// <summary>Where Guests open the Guest app: Table short URLs start with it.</summary>
+    public const string GuestAppUrl = "https://khaidai.test";
+
     private const string AdminTotpSecret = "JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP";
 
     public FakeTimeProvider Clock { get; } = new(new DateTimeOffset(2026, 12, 5, 12, 0, 0, TimeSpan.Zero));
@@ -63,6 +66,22 @@ public sealed class KhaidaiApp : WebApplicationFactory<Program>, IAsyncLifetime
     /// <summary>A Guest's phone: its own cookie jar, so it keeps its device token.</summary>
     public GuestPhone NewGuestPhone() =>
         new(CreateClient(new WebApplicationFactoryClientOptions { HandleCookies = true }));
+
+    /// <summary>
+    /// A Guest's phone that has joined the Restaurant's Table: its Guest entered the Table Code a Staff member told
+    /// them.
+    /// </summary>
+    public async Task<GuestPhone> SeatedGuestPhone(SeededRestaurant restaurant)
+    {
+        var phone = NewGuestPhone();
+        (await phone.EnterTableCode(restaurant.TableKey, await TableCode(restaurant))).EnsureSuccessStatusCode();
+
+        return phone;
+    }
+
+    /// <summary>The Table's current Table Code, as Staff read it on the Tables screen.</summary>
+    public async Task<string> TableCode(SeededRestaurant restaurant) =>
+        (await (await SignedInOwner(restaurant)).Tables()).Single(t => t.Key == restaurant.TableKey).Code;
 
     /// <summary>A Restaurant device running the Staff app, nobody signed in yet.</summary>
     public StaffDevice NewStaffDevice() => new(this);
@@ -162,6 +181,7 @@ public sealed class KhaidaiApp : WebApplicationFactory<Program>, IAsyncLifetime
     {
         builder.UseEnvironment("Testing");
         builder.UseSetting("ConnectionStrings:Khaidai", _postgres.GetConnectionString());
+        builder.UseSetting("GuestApp:BaseUrl", GuestAppUrl);
         builder.UseSetting("BootstrapAdmin:Email", AdminEmail);
         builder.UseSetting("BootstrapAdmin:Password", AdminPassword);
         builder.UseSetting("BootstrapAdmin:TotpSecret", AdminTotpSecret);

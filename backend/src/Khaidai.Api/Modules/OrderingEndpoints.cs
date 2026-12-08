@@ -14,15 +14,33 @@ public static class OrderingEndpoints
 
     public sealed record RoundSent(Guid RoundId, Guid OrderId);
 
+    public sealed record TableCodeRequest(string Code);
+
+    /// <param name="Joined">Whether this phone entered the Table Code for the Table's current visit.</param>
+    public sealed record JoinedDto(bool Joined);
+
     public static void MapOrdering(this IEndpointRouteBuilder app)
     {
-        app.MapTableGroup().MapPost("/rounds", SendRound);
+        var table = app.MapTableGroup();
+
+        table.MapGet("/joined", async (string tableKey, HttpContext http, TableJoining joining) =>
+            new JoinedDto(await joining.IsJoined(tableKey, http.DeviceToken())));
+        table.MapPost("/join", JoinTable);
+        table.MapPost("/rounds", SendRound);
 
         // The signed-in Staff member's own Restaurant: the session decides, never the URL.
         app.MapStaffGroup("/api/kitchen")
             .MapGet("/rounds", async (KitchenQueue queue) => Results.Ok(await queue.Rounds()))
             .RequirePermission(StaffPermission.Kitchen);
     }
+
+    private static async Task<IResult> JoinTable(
+        string tableKey,
+        TableCodeRequest request,
+        HttpContext http,
+        TableJoining joining) =>
+        await joining.Join(tableKey, http.DeviceToken(), request.Code ?? "")
+            .Answer(_ => Results.Ok(new JoinedDto(Joined: true)));
 
     private static async Task<IResult> SendRound(
         string tableKey,

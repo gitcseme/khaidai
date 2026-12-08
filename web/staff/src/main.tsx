@@ -8,6 +8,7 @@ import { MenuEditor } from "./MenuEditor";
 import { Loaded, NOT_ALLOWED, Session, useOutcome } from "./outcomes";
 import { pathOf, routeOf, type Route } from "./routes";
 import { SignIn } from "./SignIn";
+import { Tables } from "./Tables";
 import { Team } from "./Team";
 import "./styles.css";
 
@@ -17,13 +18,14 @@ import "./styles.css";
  */
 const SCREENS: { name: string; route: Route; needs: StaffPermission }[] = [
   { name: "Kitchen", route: { name: "kitchen" }, needs: "Kitchen" },
+  { name: "Tables", route: { name: "tables" }, needs: "TableCodesAndMessages" },
   { name: "Menu", route: { name: "menu" }, needs: "RunTheRestaurant" },
   { name: "Team", route: { name: "team" }, needs: "ManageStaff" },
 ];
 
 /**
- * Everything in the Staff app is behind Staff sign-in: the Kitchen screen and, for Managers and Owners, the Menu
- * editor and the Team.
+ * Everything in the Staff app is behind Staff sign-in: the Kitchen screen, the Table Codes and, for Managers and
+ * Owners, setting up Tables, the Menu editor and the Team.
  */
 function StaffApp({ route }: { route: Route }) {
   const { state: me, reload } = useOutcome(getStaffMe);
@@ -67,6 +69,8 @@ function StaffApp({ route }: { route: Route }) {
                 <p className="empty">{NOT_ALLOWED}</p>
               ) : route.name === "kitchen" ? (
                 <Kitchen />
+              ) : route.name === "tables" ? (
+                <Tables me={me} />
               ) : route.name === "menu" ? (
                 <MenuEditor api={staffMenuEditor} />
               ) : route.name === "team" ? (

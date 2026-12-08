@@ -1,4 +1,5 @@
 using Khaidai.Core.Data;
+using Khaidai.Core.Tenancy;
 
 namespace Khaidai.Api.Modules;
 
@@ -10,13 +11,23 @@ namespace Khaidai.Api.Modules;
 /// </summary>
 public static class RestaurantScope
 {
-    /// <summary>"/api/tables/{tableKey}": the Restaurant whose Table has this key; 404 if there is no such Table.</summary>
+    /// <summary>
+    /// "/api/tables/{tableKey}": the Restaurant whose Table has this key; 404 if there is no such Table, and 410 if a
+    /// Manager has deleted it, so its QR code says the table no longer exists.
+    /// </summary>
     public static RouteGroupBuilder MapTableGroup(this IEndpointRouteBuilder app) =>
         app.MapGroup("/api/tables/{tableKey}").AddEndpointFilter(async (context, next) =>
-            context.HttpContext.GetRouteValue("tableKey") is string tableKey
-            && await Db(context).ScopeToRestaurantOfTable(tableKey)
-                ? await next(context)
-                : Results.NotFound());
+        {
+            if (context.HttpContext.GetRouteValue("tableKey") is not string tableKey
+                || !await Db(context).ScopeToRestaurantOfTable(tableKey))
+            {
+                return Results.NotFound();
+            }
+
+            var gone = await context.HttpContext.RequestServices.GetRequiredService<TableSetup>().WhyGone(tableKey);
+
+            return gone is null ? await next(context) : Answers.Problem(gone);
+        });
 
     /// <summary>
     /// Signed-in Staff under <paramref name="prefix"/>: the Restaurant of the signed-in Staff member, from their

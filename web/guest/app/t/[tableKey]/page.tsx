@@ -17,9 +17,25 @@ export default async function TablePage({ params }: TablePageProps) {
     notFound();
   }
 
+  // A Manager deleted the Table, so its QR code no longer works.
+  if (menu.kind === "rejected" && menu.status === 410) {
+    return <TableGone />;
+  }
+
   if (menu.kind !== "ok") {
     throw new Error(`The Menu for Table ${tableKey} failed to load (${menu.kind}).`);
   }
 
   return <TableOrdering tableKey={tableKey} menu={menu.value} />;
+}
+
+function TableGone() {
+  return (
+    <main className="gone">
+      <h1>This table no longer exists</h1>
+      <p>Please ask Staff for help.</p>
+      <h1 lang="bn">এই টেবিলটি আর নেই</h1>
+      <p lang="bn">অনুগ্রহ করে স্টাফের সাহায্য নিন।</p>
+    </main>
+  );
 }

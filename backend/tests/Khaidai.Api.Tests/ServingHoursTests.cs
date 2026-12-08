@@ -20,7 +20,7 @@ public sealed class ServingHoursTests(KhaidaiApp app)
         var mains = await editor.AddedCategory("Mains");
         var paratha = await editor.AddedItem(Item(breakfast.Id, "Paratha", 3_000));
         var kacchi = await editor.AddedItem(Item(mains.Id, "Kacchi Biryani", 42_000));
-        var phone = app.NewGuestPhone();
+        var phone = await app.SeatedGuestPhone(star);
 
         app.MoveClockTo(new TimeOnly(12, 0));
         var menu = await phone.Menu(star.TableKey);

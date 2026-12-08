@@ -18,8 +18,8 @@ public sealed class TenantIsolationTests(KhaidaiApp app)
         var moon = await app.Arrange.Restaurant(("Dal", 9_000));
         var starRound = Guid.NewGuid();
         var moonRound = Guid.NewGuid();
-        await app.NewGuestPhone().SendRound(star.TableKey, starRound, new LineRequest(star.Items["Kacchi Biryani"], 1));
-        await app.NewGuestPhone().SendRound(moon.TableKey, moonRound, new LineRequest(moon.Items["Dal"], 3));
+        await (await app.SeatedGuestPhone(star)).SendRound(star.TableKey, starRound, new LineRequest(star.Items["Kacchi Biryani"], 1));
+        await (await app.SeatedGuestPhone(moon)).SendRound(moon.TableKey, moonRound, new LineRequest(moon.Items["Dal"], 3));
 
         await using var starKitchen = await app.OpenKitchenScreen(star);
         await using var moonKitchen = await app.OpenKitchenScreen(moon);
@@ -34,9 +34,9 @@ public sealed class TenantIsolationTests(KhaidaiApp app)
         var star = await app.Arrange.Restaurant(("Kacchi Biryani", 42_000));
         var moon = await app.Arrange.Restaurant(("Dal", 9_000));
         var roundId = Guid.NewGuid();
-        await app.NewGuestPhone().SendRound(star.TableKey, roundId, new LineRequest(star.Items["Kacchi Biryani"], 1));
+        await (await app.SeatedGuestPhone(star)).SendRound(star.TableKey, roundId, new LineRequest(star.Items["Kacchi Biryani"], 1));
 
-        var reused = await app.NewGuestPhone().SendRound(moon.TableKey, roundId, new LineRequest(moon.Items["Dal"], 3));
+        var reused = await (await app.SeatedGuestPhone(moon)).SendRound(moon.TableKey, roundId, new LineRequest(moon.Items["Dal"], 3));
 
         Assert.Equal(HttpStatusCode.UnprocessableEntity, reused.StatusCode);
         await using var starKitchen = await app.OpenKitchenScreen(star);
@@ -128,6 +128,7 @@ public sealed class TenantIsolationTests(KhaidaiApp app)
         var moon = await app.Arrange.Restaurant(("Dal", 9_000));
         var starWaiter = await app.SignedInStaff(star, StaffRole.Waiter);
         var phone = new GuestPhone(starWaiter.Http);
+        (await phone.EnterTableCode(moon.TableKey, await app.TableCode(moon))).EnsureSuccessStatusCode();
         var roundId = Guid.NewGuid();
 
         var menu = await phone.Menu(moon.TableKey);
@@ -178,7 +179,7 @@ public sealed class TenantIsolationTests(KhaidaiApp app)
     public async Task A_new_Restaurants_Owner_sees_an_empty_Kitchen_while_others_are_busy()
     {
         var star = await app.Arrange.Restaurant(("Kacchi Biryani", 42_000));
-        await app.NewGuestPhone()
+        await (await app.SeatedGuestPhone(star))
             .SendRound(star.TableKey, Guid.NewGuid(), new LineRequest(star.Items["Kacchi Biryani"], 1));
         var phone = Phones.New();
         var admin = await app.SignedInAdmin();

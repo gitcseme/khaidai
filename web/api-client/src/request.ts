@@ -9,8 +9,11 @@ export type Failure =
   | { kind: "forbidden"; message: string | null }
   /** There is no such thing (any more); the API may say why. */
   | { kind: "notFound"; message: string | null }
-  /** The API refused this request, with a message meant for the person using the app. */
-  | { kind: "rejected"; status: number; message: string }
+  /**
+   * The API refused this request, with a message meant for the person using the app; after a wrong code, how many
+   * tries are left.
+   */
+  | { kind: "rejected"; status: number; message: string; triesLeft: number | null }
   /** The API couldn't be reached, or failed on its side: trying again may work. */
   | { kind: "unreachable" };
 
@@ -67,10 +70,12 @@ export async function request<T>(
     return { kind: "ok", value: (text ? JSON.parse(text) : undefined) as T };
   }
 
-  return failure(response.status, problemDetail(text), options.rejects ?? []);
+  return failure(response.status, problem(text), options.rejects ?? []);
 }
 
-function failure(status: number, detail: string | null, rejects: readonly number[]): Failure {
+function failure(status: number, problem: Problem, rejects: readonly number[]): Failure {
+  const detail = problem.detail ?? null;
+
   if (status >= 500) {
     return { kind: "unreachable" };
   }
@@ -86,15 +91,23 @@ function failure(status: number, detail: string | null, rejects: readonly number
     }
   }
 
-  return { kind: "rejected", status, message: detail ?? `Khaidai couldn't do that (${status}).` };
+  return {
+    kind: "rejected",
+    status,
+    message: detail ?? `Khaidai couldn't do that (${status}).`,
+    triesLeft: problem.triesLeft ?? null,
+  };
 }
 
-/** Problem details carry a message meant for the person using the app; an empty body carries none. */
-function problemDetail(body: string): string | null {
+/** What a refusal's problem details say: a message meant for the person using the app, and the tries left. */
+type Problem = { detail?: string; triesLeft?: number };
+
+/** The problem details in a refusal's body; an empty body says nothing. */
+function problem(body: string): Problem {
   try {
-    return (JSON.parse(body) as { detail?: string }).detail ?? null;
+    return (JSON.parse(body) as Problem | null) ?? {};
   } catch {
-    return null;
+    return {};
   }
 }
 

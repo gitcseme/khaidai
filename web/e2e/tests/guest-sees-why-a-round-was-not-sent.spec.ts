@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { joinTable } from "./table-code";
 
 // The demo Manager the API seeds in Development, and the demo Restaurant's Table.
 const MANAGER_PHONE = "01700000001";
@@ -33,6 +34,7 @@ test("a Guest whose Cart has a Menu Item hidden meanwhile is told the kitchen ca
 
   const guest = await (await browser.newContext({ viewport: { width: 360, height: 740 }, isMobile: true })).newPage();
   await guest.goto(TABLE_URL);
+  await joinTable(guest, "demo-7");
   await guest.getByRole("button", { name: `Add ${dish}` }).click();
 
   // While the dish is in the Guest's Cart, the Manager hides it.

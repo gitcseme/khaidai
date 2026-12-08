@@ -16,7 +16,7 @@ public sealed class SoldOutTests(KhaidaiApp app)
     {
         var star = await app.Arrange.Restaurant(("Kacchi Biryani", 42_000), ("Tehari", 25_000));
         var kitchen = await app.SignedInStaff(star, StaffRole.Kitchen);
-        var phone = app.NewGuestPhone();
+        var phone = await app.SeatedGuestPhone(star);
 
         (await kitchen.MarkSoldOut(star.Items["Kacchi Biryani"])).EnsureSuccessStatusCode();
 
@@ -43,7 +43,7 @@ public sealed class SoldOutTests(KhaidaiApp app)
     {
         var star = await app.Arrange.Restaurant(("Kacchi Biryani", 42_000));
         var kitchen = await app.SignedInStaff(star, StaffRole.Kitchen);
-        var phone = app.NewGuestPhone();
+        var phone = await app.SeatedGuestPhone(star);
 
         app.MoveClockTo(new TimeOnly(22, 0));
         (await kitchen.MarkSoldOut(star.Items["Kacchi Biryani"])).EnsureSuccessStatusCode();
