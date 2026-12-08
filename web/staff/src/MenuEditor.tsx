@@ -2,9 +2,14 @@ import { useCallback, useState, type FormEvent, type ReactNode } from "react";
 import {
   formatTaka,
   inLanguage,
+  MAX_SPICE_LEVEL,
+  MENU_TAGS,
+  spiceLabel,
+  tagLabel,
   poishaFromTaka,
   takaFromPoisha,
   type Bilingual,
+  type CategoryDraft,
   type EditorCategory,
   type EditorItem,
   type EditorMenu,
@@ -14,6 +19,7 @@ import {
   type MenuEditorApi,
   type MenuItemDraft,
   type Outcome,
+  type ServingHours,
 } from "@khaidai/api-client";
 import { Field, Problem, useSubmit } from "./forms";
 import { Loaded, useScreenData } from "./outcomes";
@@ -22,6 +28,8 @@ import { Sortable } from "./Sortable";
 const EMPTY: Bilingual = { en: null, bn: null };
 
 const display = (text: Bilingual) => inLanguage(text, "en");
+
+const servedLabel = (hours: ServingHours | null) => (hours ? `Served ${hours.from}–${hours.until}` : null);
 
 const time = (iso: string) => new Date(iso).toLocaleString([], { dateStyle: "medium", timeStyle: "short" });
 
@@ -129,16 +137,18 @@ function DefaultLanguage({ language, onChange }: { language: Language; onChange:
   );
 }
 
+const NEW_CATEGORY: CategoryDraft = { name: EMPTY, servingHours: null };
+
 function AddCategory({ api, onAdded }: { api: MenuEditorApi; onAdded: () => Promise<void> }) {
-  const [name, setName] = useState<Bilingual>(EMPTY);
+  const [category, setCategory] = useState<CategoryDraft>(NEW_CATEGORY);
   const { error, busy, submit } = useSubmit();
 
   const add = (e: FormEvent) =>
     submit(
       e,
-      () => api.addCategory(name),
+      () => api.addCategory(category),
       async () => {
-        setName(EMPTY);
+        setCategory(NEW_CATEGORY);
         await onAdded();
       },
     );
@@ -147,13 +157,44 @@ function AddCategory({ api, onAdded }: { api: MenuEditorApi; onAdded: () => Prom
     <section className="panel">
       <h2>Add a Category</h2>
       <form onSubmit={add} className="inline">
-        <BilingualInputs label="Category name" value={name} onChange={setName} />
+        <CategoryFields value={category} onChange={setCategory} />
         <Problem error={error} />
-        <button type="submit" disabled={busy || (!name.en?.trim() && !name.bn?.trim())}>
+        <button type="submit" disabled={busy || (!category.name.en?.trim() && !category.name.bn?.trim())}>
           Add Category
         </button>
       </form>
     </section>
+  );
+}
+
+/**
+ * A Category's name, and its Serving Hours in Bangladesh time: both times, or neither for all day. The end may be
+ * past midnight, such as 22:00 to 02:00.
+ */
+function CategoryFields({ value, onChange }: { value: CategoryDraft; onChange: (value: CategoryDraft) => void }) {
+  const hours = value.servingHours;
+  const setHours = (patch: Partial<ServingHours>) => {
+    const next = { from: hours?.from ?? "", until: hours?.until ?? "", ...patch };
+    onChange({ ...value, servingHours: next.from || next.until ? next : null });
+  };
+
+  return (
+    <>
+      <BilingualInputs label="Category name" value={value.name} onChange={(name) => onChange({ ...value, name })} />
+      <div className="pair">
+        <Field label="Served from (optional)">
+          <input type="time" value={hours?.from ?? ""} onChange={(e) => setHours({ from: e.target.value })} />
+        </Field>
+        <Field label="Served until">
+          <input
+            type="time"
+            value={hours?.until ?? ""}
+            required={!!hours}
+            onChange={(e) => setHours({ until: e.target.value })}
+          />
+        </Field>
+      </div>
+    </>
   );
 }
 
@@ -172,17 +213,17 @@ function CategoryPanel({
   onChanged: () => Promise<void>;
   onReorder: (ids: string[]) => void;
 }) {
-  const [renaming, setRenaming] = useState(false);
-  const [name, setName] = useState(category.name);
+  const [changing, setChanging] = useState(false);
+  const [draft, setDraft] = useState<CategoryDraft>(category);
   const [adding, setAdding] = useState(false);
   const { error, busy, submit } = useSubmit();
 
-  const rename = (e: FormEvent) =>
+  const change = (e: FormEvent) =>
     submit(
       e,
-      () => api.renameCategory(category.id, name),
+      () => api.updateCategory(category.id, { name: draft.name, servingHours: draft.servingHours }),
       async () => {
-        setRenaming(false);
+        setChanging(false);
         await onChanged();
       },
     );
@@ -193,25 +234,26 @@ function CategoryPanel({
         {handle}
         <h2>
           {category.name.en ?? "—"} <span lang="bn">{category.name.bn ?? "—"}</span>
+          {servedLabel(category.servingHours) && <small className="served"> · {servedLabel(category.servingHours)}</small>}
         </h2>
         <button
           type="button"
           className="link"
           onClick={() => {
-            setName(category.name);
-            setRenaming(!renaming);
+            setDraft(category);
+            setChanging(!changing);
           }}
         >
-          Rename
+          Edit Category
         </button>
       </div>
 
-      {renaming && (
-        <form onSubmit={rename} className="inline">
-          <BilingualInputs label="Category name" value={name} onChange={setName} />
+      {changing && (
+        <form onSubmit={change} className="inline">
+          <CategoryFields value={draft} onChange={setDraft} />
           <Problem error={error} />
           <button type="submit" disabled={busy}>
-            Save name
+            Save Category
           </button>
         </form>
       )}
@@ -280,6 +322,8 @@ function ItemRow({
       <span className="name">
         {item.name.en ?? "—"} <span lang="bn">{item.name.bn ?? ""}</span>
         {item.hidden && <em> · Hidden</em>}
+        {item.recommended && <em> · ★ Recommended</em>}
+        {item.soldOut && <em> · Sold Out</em>}
       </span>
       <span>{formatTaka(item.pricePoisha)}</span>
       <button type="button" className="link" onClick={() => setEditing(true)}>
@@ -300,6 +344,9 @@ const newItem = (categoryId: string): MenuItemDraft => ({
   servesMax: null,
   hidden: false,
   optionGroups: [],
+  tags: [],
+  spiceLevel: null,
+  recommended: false,
 });
 
 const toNumber = (text: string) => (text.trim() === "" ? null : Number(text));
@@ -400,7 +447,15 @@ function ItemForm({
       e,
       () =>
         onSave({
-          ...draft,
+          categoryId: draft.categoryId,
+          name: draft.name,
+          shortDescription: draft.shortDescription,
+          longDescription: draft.longDescription,
+          ingredients: draft.ingredients,
+          hidden: draft.hidden,
+          tags: draft.tags,
+          spiceLevel: draft.spiceLevel,
+          recommended: draft.recommended,
           pricePoisha: poishaFromTaka(Number(price)),
           servesMin: toNumber(servesFrom),
           // Left empty, the API takes "serves N" as exactly N.
@@ -452,6 +507,42 @@ function ItemForm({
       <label className="check">
         <input type="checkbox" checked={draft.hidden} onChange={(e) => change({ hidden: e.target.checked })} />
         Hidden: Guests don't see it
+      </label>
+      <fieldset className="choice">
+        <legend>Tags</legend>
+        {MENU_TAGS.map((tag) => (
+          <label key={tag}>
+            <input
+              type="checkbox"
+              checked={draft.tags.includes(tag)}
+              onChange={(e) =>
+                change({ tags: MENU_TAGS.filter((t) => (t === tag ? e.target.checked : draft.tags.includes(t))) })
+              }
+            />
+            {tagLabel(tag, "en")}
+          </label>
+        ))}
+      </fieldset>
+      <Field label="Spice level">
+        <select
+          value={draft.spiceLevel ?? ""}
+          onChange={(e) => change({ spiceLevel: e.target.value === "" ? null : Number(e.target.value) })}
+        >
+          <option value="">Not said</option>
+          {Array.from({ length: MAX_SPICE_LEVEL + 1 }, (_, level) => (
+            <option key={level} value={level}>
+              {level} · {spiceLabel(level, "en")}
+            </option>
+          ))}
+        </select>
+      </Field>
+      <label className="check">
+        <input
+          type="checkbox"
+          checked={draft.recommended}
+          onChange={(e) => change({ recommended: e.target.checked })}
+        />
+        Recommended: highlighted to Guests (at most 5)
       </label>
       <OptionGroupsFields groups={groups} onChange={setGroups} />
       <Problem error={error} />

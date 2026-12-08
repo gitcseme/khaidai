@@ -7,7 +7,11 @@ namespace Khaidai.Api.Tests.Harness;
 /// <summary>A text in English and Bangla; either may be missing.</summary>
 public sealed record Bilingual(string? En, string? Bn);
 
-public sealed record CategoryRequest(Bilingual Name);
+/// <param name="ServingHours">When its Menu Items can be ordered; null for all day.</param>
+public sealed record CategoryRequest(Bilingual Name, ServingHoursDto? ServingHours = null);
+
+/// <summary>Serving Hours in Bangladesh time, "HH:mm"; <paramref name="Until"/> may be past midnight.</summary>
+public sealed record ServingHoursDto(string From, string Until);
 
 /// <param name="ServesMin">With <paramref name="ServesMax"/>: serves N (both equal) or a range; both null when unsaid.</param>
 public sealed record MenuItemRequest(
@@ -20,7 +24,10 @@ public sealed record MenuItemRequest(
     int? ServesMin,
     int? ServesMax,
     bool Hidden,
-    IReadOnlyList<OptionGroupRequest>? OptionGroups = null);
+    IReadOnlyList<OptionGroupRequest>? OptionGroups = null,
+    IReadOnlyList<string>? Tags = null,
+    int? SpiceLevel = null,
+    bool Recommended = false);
 
 /// <param name="Id">An Option Group the Menu Item has already, to keep; null for a new one.</param>
 /// <param name="MaxPicks">Pick-several only: at most this many Options; null for no maximum.</param>
@@ -70,7 +77,11 @@ public sealed record DefaultLanguageRequest(string Language);
 
 public sealed record EditorMenuDto(string DefaultLanguage, IReadOnlyList<EditorCategoryDto> Categories);
 
-public sealed record EditorCategoryDto(Guid Id, Bilingual Name, IReadOnlyList<EditorItemDto> Items);
+public sealed record EditorCategoryDto(
+    Guid Id,
+    Bilingual Name,
+    ServingHoursDto? ServingHours,
+    IReadOnlyList<EditorItemDto> Items);
 
 public sealed record EditorItemDto(
     Guid Id,
@@ -83,7 +94,11 @@ public sealed record EditorItemDto(
     int? ServesMin,
     int? ServesMax,
     bool Hidden,
-    IReadOnlyList<OptionGroupDto> OptionGroups)
+    IReadOnlyList<OptionGroupDto> OptionGroups,
+    IReadOnlyList<string> Tags,
+    int? SpiceLevel,
+    bool Recommended,
+    bool SoldOut)
 {
     public OptionGroupDto Group(string nameEn) => OptionGroups.Single(g => g.Name.En == nameEn);
 
@@ -98,7 +113,10 @@ public sealed record EditorItemDto(
         ServesMin,
         ServesMax,
         Hidden,
-        OptionGroups.Select(g => g.AsRequest()).ToList());
+        OptionGroups.Select(g => g.AsRequest()).ToList(),
+        Tags,
+        SpiceLevel,
+        Recommended);
 }
 
 /// <param name="Editor">"Staff" or "KhaidaiAdmin".</param>
@@ -116,8 +134,19 @@ public sealed class MenuEditor(HttpClient http, string basePath)
     public Task<HttpResponseMessage> AddCategory(Bilingual name) =>
         http.PostAsJsonAsync($"{basePath}/categories", new CategoryRequest(name));
 
+    public Task<HttpResponseMessage> AddCategory(CategoryRequest category) =>
+        http.PostAsJsonAsync($"{basePath}/categories", category);
+
     public async Task<EditorCategoryDto> AddedCategory(string? en, string? bn = null) =>
         await Read<EditorCategoryDto>(await AddCategory(new Bilingual(en, bn)));
+
+    /// <summary>A Category whose Menu Items can be ordered from <paramref name="from"/> until <paramref name="until"/>.</summary>
+    public async Task<EditorCategoryDto> AddedCategory(string en, string from, string until) =>
+        await Read<EditorCategoryDto>(
+            await AddCategory(new CategoryRequest(new Bilingual(en, null), new ServingHoursDto(from, until))));
+
+    public Task<HttpResponseMessage> UpdateCategory(Guid id, CategoryRequest category) =>
+        http.PutAsJsonAsync($"{basePath}/categories/{id}", category);
 
     public Task<HttpResponseMessage> RenameCategory(Guid id, Bilingual name) =>
         http.PutAsJsonAsync($"{basePath}/categories/{id}", new CategoryRequest(name));

@@ -124,6 +124,17 @@ namespace Khaidai.Core.Data.Migrations
                                 .HasColumnName("NameEn");
                         });
 
+                    b.ComplexProperty(typeof(Dictionary<string, object>), "ServingHours", "Khaidai.Core.Menu.Category.ServingHours#ServingHours", b1 =>
+                        {
+                            b1.Property<TimeOnly>("From")
+                                .HasColumnType("time without time zone")
+                                .HasColumnName("ServingFrom");
+
+                            b1.Property<TimeOnly>("Until")
+                                .HasColumnType("time without time zone")
+                                .HasColumnName("ServingUntil");
+                        });
+
                     b.HasKey("Id");
 
                     b.HasIndex("RestaurantId");
@@ -183,6 +194,9 @@ namespace Khaidai.Core.Data.Migrations
                     b.Property<long>("PricePoisha")
                         .HasColumnType("bigint");
 
+                    b.Property<bool>("Recommended")
+                        .HasColumnType("boolean");
+
                     b.Property<Guid>("RestaurantId")
                         .HasColumnType("uuid");
 
@@ -190,6 +204,15 @@ namespace Khaidai.Core.Data.Migrations
                         .HasColumnType("integer");
 
                     b.Property<int?>("ServesMin")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTimeOffset?>("SoldOutUntil")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int?>("SpiceLevel")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("Tags")
                         .HasColumnType("integer");
 
                     b.ComplexProperty(typeof(Dictionary<string, object>), "Ingredients", "Khaidai.Core.Menu.MenuItem.Ingredients#Bilingual", b1 =>
@@ -581,6 +604,9 @@ namespace Khaidai.Core.Data.Migrations
                     b.Property<Guid>("Id")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
+
+                    b.Property<TimeOnly>("BusinessDayCutoff")
+                        .HasColumnType("time without time zone");
 
                     b.Property<string>("DefaultLanguage")
                         .IsRequired()

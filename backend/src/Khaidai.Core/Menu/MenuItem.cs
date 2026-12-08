@@ -32,6 +32,23 @@ public sealed class MenuItem : Entity, IRestaurantOwned
     /// <summary>Where it comes within its Category; the Menu editor orders Menu Items by dragging.</summary>
     public int Position { get; set; }
 
+    /// <summary>What it is or contains, from the fixed list.</summary>
+    public MenuItemTags Tags { get; set; }
+
+    /// <summary>From 0, not spicy, to <see cref="MenuItemTagList.MaxSpiceLevel"/>; null when unsaid.</summary>
+    public int? SpiceLevel { get; set; }
+
+    /// <summary>Chosen by a Manager to highlight to Guests; at most <see cref="MenuEditor.MaxRecommended"/> are.</summary>
+    public bool Recommended { get; set; }
+
+    /// <summary>
+    /// Sold Out until then: the Restaurant's next business-day cut-off after it was marked, when Sold Out resets by
+    /// itself. Null, or a time gone by, when it isn't Sold Out.
+    /// </summary>
+    public DateTimeOffset? SoldOutUntil { get; set; }
+
+    public bool IsSoldOut(DateTimeOffset now) => SoldOutUntil > now;
+
     /// <summary>The questions a Guest answers about it, in order; read with the Menu Item wherever it is shown.</summary>
     public List<OptionGroup> OptionGroups { get; set; } = [];
 

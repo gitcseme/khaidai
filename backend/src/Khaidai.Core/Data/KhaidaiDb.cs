@@ -128,6 +128,11 @@ public sealed class KhaidaiDb(DbContextOptions<KhaidaiDb> options) : DbContext(o
         model.Entity<Category>(e =>
         {
             BilingualColumns(e, c => c.Name, "Name");
+            e.ComplexProperty(c => c.ServingHours, h =>
+            {
+                h.Property(x => x.From).HasColumnName("ServingFrom");
+                h.Property(x => x.Until).HasColumnName("ServingUntil");
+            });
         });
 
         model.Entity<MenuItem>(e =>

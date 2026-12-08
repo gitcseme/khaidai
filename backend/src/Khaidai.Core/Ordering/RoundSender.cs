@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using Khaidai.Core.Data;
 using Khaidai.Core.Menu;
 using Microsoft.EntityFrameworkCore;
@@ -50,11 +51,16 @@ public sealed class RoundSender(KhaidaiDb db, OrderableMenu orderable, TimeProvi
         }
 
         var ids = lines.Select(l => l.MenuItemId).Distinct().ToList();
-        var items = await orderable.Find(ids);
-
-        if (items.Count != ids.Count)
+        IReadOnlyDictionary<Guid, MenuItem> items;
+        switch (await orderable.FindOrderable(ids))
         {
-            return Refusal.Invalid("A line is not on this Restaurant's Menu.");
+            case Outcome<IReadOnlyDictionary<Guid, MenuItem>>.Refused refused:
+                return refused.Refusal;
+            case Outcome<IReadOnlyDictionary<Guid, MenuItem>>.Done done:
+                items = done.Value;
+                break;
+            default:
+                throw new UnreachableException();
         }
 
         var frozen = new List<RoundLine>();

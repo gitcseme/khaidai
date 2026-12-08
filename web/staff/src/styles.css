@@ -84,3 +84,12 @@ h1 { font-size: 20px; margin: 0 0 12px; }
 .option-group { display: grid; gap: 8px; padding: 12px; border-radius: 8px; background: #1a1d21; }
 .option-group .options { display: grid; gap: 8px; padding-left: 12px; border-left: 2px solid #343a40; }
 .option { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 8px; align-items: end; }
+.sold-out { margin-top: 24px; background: #1d2330; border-radius: 12px; padding: 12px 16px; }
+.sold-out summary { cursor: pointer; font-weight: 700; font-size: 18px; }
+.sold-out-menu { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 16px; margin-top: 12px; }
+.sold-out-menu h2 { font-size: 15px; color: #adb5bd; margin: 0 0 6px; }
+.sold-out-item { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 6px 0; font-size: 17px; }
+.sold-out-item button { font: inherit; font-size: 15px; font-weight: 700; padding: 8px 12px; border: 0; border-radius: 8px; background: #c92a2a; color: #fff; cursor: pointer; }
+.sold-out-item.sold button { background: #2f9e44; }
+.sold-out-item.sold span { color: #ff8787; }
+.category .head h2 .served { font-size: 14px; font-weight: 400; color: #adb5bd; }

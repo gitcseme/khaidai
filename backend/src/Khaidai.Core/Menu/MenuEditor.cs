@@ -15,7 +15,13 @@ public sealed record MenuItemDraft(
     int? ServesMin,
     int? ServesMax,
     bool Hidden,
-    IReadOnlyList<OptionGroupDraft> OptionGroups);
+    IReadOnlyList<OptionGroupDraft> OptionGroups,
+    MenuItemTags Tags = MenuItemTags.None,
+    int? SpiceLevel = null,
+    bool Recommended = false);
+
+/// <summary>A Category as the Menu editor sends it, to add or to change.</summary>
+public sealed record CategoryDraft(Bilingual Name, ServingHours? ServingHours = null);
 
 /// <summary>An Option Group as the Menu editor sends it; <paramref name="Id"/> names one to keep, null a new one.</summary>
 public sealed record OptionGroupDraft(
@@ -29,7 +35,8 @@ public sealed record OptionGroupDraft(
 /// <summary>An Option as the Menu editor sends it; <paramref name="Id"/> names one to keep, null a new one.</summary>
 public sealed record OptionDraft(Guid? Id, Bilingual Name, long PriceAdditionPoisha, int? ServesMin, int? ServesMax);
 
-public sealed record EditorMenu(Language DefaultLanguage, IReadOnlyList<MenuSection> Categories);
+/// <param name="ReadAt">When it was read: a Menu Item is Sold Out or not as of then.</param>
+public sealed record EditorMenu(Language DefaultLanguage, IReadOnlyList<MenuSection> Categories, DateTimeOffset ReadAt);
 
 /// <summary>
 /// Managers build their Restaurant's Menu, and Khaidai Admin can do it on the Restaurant's behalf. The unit of
@@ -45,6 +52,7 @@ public sealed class MenuEditor(KhaidaiDb db, TimeProvider clock)
     public const int MaxServes = 50;
     public const int MaxOptionGroups = 10;
     public const int MaxOptionsPerGroup = 20;
+    public const int MaxRecommended = 5;
 
     private const long PoishaPerTaka = 100;
 
@@ -53,13 +61,13 @@ public sealed class MenuEditor(KhaidaiDb db, TimeProvider clock)
     {
         var restaurant = await ScopedRestaurant();
 
-        return new EditorMenu(restaurant.DefaultLanguage, await MenuSections.Load(db, db.MenuItems));
+        return new EditorMenu(restaurant.DefaultLanguage, await MenuSections.Load(db, db.MenuItems), clock.GetUtcNow());
     }
 
-    public async Task<Outcome<Category>> AddCategory(Editor editor, Bilingual name)
+    public async Task<Outcome<Category>> AddCategory(Editor editor, CategoryDraft draft)
     {
-        name = Bilingual.Entered(name.En, name.Bn);
-        if (WhyInvalidCategoryName(name) is { } reason)
+        draft = Cleaned(draft);
+        if (WhyInvalid(draft) is { } reason)
         {
             return Refusal.Invalid(reason);
         }
@@ -68,12 +76,13 @@ public sealed class MenuEditor(KhaidaiDb db, TimeProvider clock)
         {
             Id = Guid.CreateVersion7(),
             RestaurantId = db.RestaurantId,
-            Name = name,
+            Name = draft.Name,
+            ServingHours = draft.ServingHours,
             Position = await NextPosition(db.Categories.Select(c => c.Position)),
         };
 
         db.Categories.Add(category);
-        await Save(editor, $"Added the Category {name.Display}");
+        await Save(editor, $"Added the Category {draft.Name.Display}{ServedWhen(draft.ServingHours)}");
 
         return category;
     }
@@ -86,9 +95,16 @@ public sealed class MenuEditor(KhaidaiDb db, TimeProvider clock)
             return Refusal.Invalid(reason);
         }
 
+        await using var transaction = await db.Database.BeginTransactionAsync();
+
         if (await db.Categories.SingleOrDefaultAsync(c => c.Id == draft.CategoryId) is not { } category)
         {
             return Refusal.NotFound();
+        }
+
+        if (draft.Recommended && await TooManyRecommended(besides: null) is { } tooMany)
+        {
+            return tooMany;
         }
 
         var item = new MenuItem
@@ -102,14 +118,16 @@ public sealed class MenuEditor(KhaidaiDb db, TimeProvider clock)
         Apply(draft, item);
         db.MenuItems.Add(item);
         await Save(editor, $"Added {item.Name.Display} to {category.Name.Display}");
+        await transaction.CommitAsync();
 
         return item;
     }
 
-    public async Task<Outcome<Category>> RenameCategory(Editor editor, Guid id, Bilingual name)
+    /// <summary>Renames a Category and sets its Serving Hours.</summary>
+    public async Task<Outcome<Category>> UpdateCategory(Editor editor, Guid id, CategoryDraft draft)
     {
-        name = Bilingual.Entered(name.En, name.Bn);
-        if (WhyInvalidCategoryName(name) is { } reason)
+        draft = Cleaned(draft);
+        if (WhyInvalid(draft) is { } reason)
         {
             return Refusal.Invalid(reason);
         }
@@ -120,8 +138,13 @@ public sealed class MenuEditor(KhaidaiDb db, TimeProvider clock)
         }
 
         var was = category.Name;
-        category.Name = name;
-        await Save(editor, $"Renamed the Category {was.Display} to {name.Display}");
+        var what = was == draft.Name
+            ? $"Changed the Category {draft.Name.Display}"
+            : $"Renamed the Category {was.Display} to {draft.Name.Display}";
+
+        category.Name = draft.Name;
+        category.ServingHours = draft.ServingHours;
+        await Save(editor, what + ServedWhen(draft.ServingHours));
 
         return category;
     }
@@ -135,10 +158,17 @@ public sealed class MenuEditor(KhaidaiDb db, TimeProvider clock)
             return Refusal.Invalid(reason);
         }
 
+        await using var transaction = await db.Database.BeginTransactionAsync();
+
         if (await db.MenuItems.WithOptionGroups().SingleOrDefaultAsync(m => m.Id == id) is not { } item
             || !await db.Categories.AnyAsync(c => c.Id == draft.CategoryId))
         {
             return Refusal.NotFound();
+        }
+
+        if (draft.Recommended && await TooManyRecommended(besides: id) is { } tooMany)
+        {
+            return tooMany;
         }
 
         if (item.CategoryId != draft.CategoryId)
@@ -148,9 +178,27 @@ public sealed class MenuEditor(KhaidaiDb db, TimeProvider clock)
 
         Apply(draft, item);
         await Save(editor, $"Changed {item.Name.Display}");
+        await transaction.CommitAsync();
 
         return item;
     }
+
+    /// <summary>
+    /// A refusal when the Restaurant has its most Recommended Menu Items already, <paramref name="besides"/> the one
+    /// being changed. Locks the Restaurant until the transaction ends, so two Managers can't both pick the sixth.
+    /// </summary>
+    private async Task<Refusal?> TooManyRecommended(Guid? besides)
+    {
+        await db.Restaurants.LockSingleOrDefault(r => r.Id, db.RestaurantId);
+
+        return await db.MenuItems.CountAsync(m => m.Recommended && m.Id != besides) >= MaxRecommended
+            ? Refusal.Conflict($"A Restaurant has at most {MaxRecommended} Recommended Menu Items. Take one off first.")
+            : null;
+    }
+
+    /// <summary>", served 07:00–11:00" for the Menu edit history; nothing when it is served all day.</summary>
+    private static string ServedWhen(ServingHours? hours) =>
+        hours is null ? "" : $", served {ServingHours.Clock(hours.From)}–{ServingHours.Clock(hours.Until)}";
 
     /// <summary>The language Guests first see the Menu in.</summary>
     public async Task<Outcome<Saved>> SetDefaultLanguage(Editor editor, Language language)
@@ -213,16 +261,7 @@ public sealed class MenuEditor(KhaidaiDb db, TimeProvider clock)
     /// <summary>Saves a change together with the record of who made it.</summary>
     private async Task Save(Editor editor, string what)
     {
-        db.MenuEdits.Add(new MenuEdit
-        {
-            Id = Guid.CreateVersion7(),
-            RestaurantId = db.RestaurantId,
-            At = clock.GetUtcNow(),
-            EditorKind = editor.Kind,
-            EditorId = editor.Id,
-            EditorName = editor.Name,
-            What = what,
-        });
+        db.MenuEdits.Add(MenuEdit.By(editor, db.RestaurantId, clock.GetUtcNow(), what));
 
         await db.SaveChangesAsync();
     }
@@ -270,14 +309,24 @@ public sealed class MenuEditor(KhaidaiDb db, TimeProvider clock)
             .ToList(),
     };
 
-    private static string? WhyInvalidCategoryName(Bilingual name)
+    private static CategoryDraft Cleaned(CategoryDraft draft) =>
+        draft with { Name = Bilingual.Entered(draft.Name.En, draft.Name.Bn) };
+
+    private static string? WhyInvalid(CategoryDraft draft)
     {
-        if (name.IsEmpty)
+        if (draft.Name.IsEmpty)
         {
             return "A Category needs a name in Bangla or English.";
         }
 
-        return name.Fits(MaxNameLength) ? null : $"A Category name has at most {MaxNameLength} characters.";
+        if (!draft.Name.Fits(MaxNameLength))
+        {
+            return $"A Category name has at most {MaxNameLength} characters.";
+        }
+
+        return draft.ServingHours is { } hours && hours.From == hours.Until
+            ? "Serving Hours start and end at different times; leave them out for all day."
+            : null;
     }
 
     private static string? WhyInvalid(MenuItemDraft draft)
@@ -320,6 +369,11 @@ public sealed class MenuEditor(KhaidaiDb db, TimeProvider clock)
         if (draft.OptionGroups.Count > MaxOptionGroups)
         {
             return $"A Menu Item has at most {MaxOptionGroups} Option Groups.";
+        }
+
+        if (draft.SpiceLevel is < 0 or > MenuItemTagList.MaxSpiceLevel)
+        {
+            return $"A spice level is from 0, not spicy, to {MenuItemTagList.MaxSpiceLevel}.";
         }
 
         return draft.OptionGroups.Select(WhyInvalid).FirstOrDefault(reason => reason is not null);
@@ -401,6 +455,9 @@ public sealed class MenuEditor(KhaidaiDb db, TimeProvider clock)
         item.ServesMin = draft.ServesMin;
         item.ServesMax = draft.ServesMax;
         item.Hidden = draft.Hidden;
+        item.Tags = draft.Tags;
+        item.SpiceLevel = draft.SpiceLevel;
+        item.Recommended = draft.Recommended;
         item.OptionGroups = Reconciled(item.OptionGroups, draft.OptionGroups, g => g.Id, (draft, position, kept) =>
         {
             var group = kept ?? new OptionGroup
