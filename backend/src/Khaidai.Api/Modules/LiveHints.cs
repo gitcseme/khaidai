@@ -1,3 +1,4 @@
+using Khaidai.Core.Ordering;
 using Microsoft.AspNetCore.SignalR;
 
 namespace Khaidai.Api.Modules;
@@ -17,4 +18,10 @@ public sealed class LiveHints(IHubContext<LiveHub> hub)
         hub.Clients
             .Group(LiveHub.KitchenGroup(restaurantId))
             .SendAsync("changed", new Hint("kitchen.sold-out"));
+
+    /// <summary>Something in the Order a Table's phones share changed: a Cart, or a new Round.</summary>
+    public Task TableChanged(TableVisit visit) =>
+        hub.Clients
+            .Group(LiveHub.TableGroup(visit))
+            .SendAsync("changed", new Hint("table.order"));
 }

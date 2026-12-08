@@ -1,4 +1,5 @@
 using Khaidai.Core;
+using Khaidai.Core.Menu;
 using Khaidai.Core.Ordering;
 using Khaidai.Core.Staff;
 
@@ -14,19 +15,58 @@ public static class OrderingEndpoints
 
     public sealed record RoundSent(Guid RoundId, Guid OrderId);
 
-    public sealed record TableCodeRequest(string Code);
+    /// <param name="Name">The display name the Guest picked, so the others at the Table know which picks are theirs.</param>
+    public sealed record TableCodeRequest(string Code, string? Name);
 
     /// <param name="Joined">Whether this phone entered the Table Code for the Table's current visit.</param>
-    public sealed record JoinedDto(bool Joined);
+    /// <param name="Name">The display name it joined with; null when it hasn't joined.</param>
+    public sealed record JoinedDto(bool Joined, string? Name);
+
+    /// <summary>The phone's whole Cart as it is now; it replaces what the phone published before.</summary>
+    public sealed record CartRequest(IReadOnlyList<LineRequest> Lines);
+
+    public sealed record CartLineDto(Guid MenuItemId, int Quantity, IReadOnlyList<Guid> OptionIds, string? Note);
+
+    /// <param name="Me">The display name this phone joined with.</param>
+    /// <param name="Carts">The other Guests' Carts with something in them; this phone's own stays on the phone.</param>
+    /// <param name="Rounds">Every Round of the Table's open Order, oldest first.</param>
+    public sealed record TableOrderDto(string Me, IReadOnlyList<GuestCartDto> Carts, IReadOnlyList<OrderRoundDto> Rounds);
+
+    /// <param name="GuestId">Stays the same for one phone through the visit, whatever its name.</param>
+    public sealed record GuestCartDto(Guid GuestId, string Guest, IReadOnlyList<CartLineDto> Lines);
+
+    /// <param name="By">The display name of the Guest who sent it.</param>
+    /// <param name="Mine">Whether the phone asking sent it.</param>
+    /// <param name="Status">"WaitingForKitchen" once it has arrived.</param>
+    public sealed record OrderRoundDto(
+        Guid Id,
+        string By,
+        bool Mine,
+        DateTimeOffset SentAt,
+        string Status,
+        IReadOnlyList<OrderLineDto> Lines);
+
+    /// <param name="Options">The picked Options' names, as they were when the Round arrived.</param>
+    public sealed record OrderLineDto(
+        Guid MenuItemId,
+        Bilingual Name,
+        int Quantity,
+        IReadOnlyList<Bilingual> Options,
+        string? Note);
 
     public static void MapOrdering(this IEndpointRouteBuilder app)
     {
         var table = app.MapTableGroup();
 
         table.MapGet("/joined", async (string tableKey, HttpContext http, TableJoining joining) =>
-            new JoinedDto(await joining.IsJoined(tableKey, http.DeviceToken())));
+            await joining.PhoneAt(tableKey, http.DeviceToken()) is { } phone
+                ? new JoinedDto(true, phone.Name)
+                : new JoinedDto(false, null));
         table.MapPost("/join", JoinTable);
         table.MapPost("/rounds", SendRound);
+        table.MapGet("/order", async (string tableKey, HttpContext http, TableOrder order) =>
+            await order.View(tableKey, http.DeviceToken()).Answer(view => Results.Ok(ToDto(view))));
+        table.MapPut("/cart", PublishCart);
 
         // The signed-in Staff member's own Restaurant: the session decides, never the URL.
         app.MapStaffGroup("/api/kitchen")
@@ -39,8 +79,8 @@ public static class OrderingEndpoints
         TableCodeRequest request,
         HttpContext http,
         TableJoining joining) =>
-        await joining.Join(tableKey, http.DeviceToken(), request.Code ?? "")
-            .Answer(_ => Results.Ok(new JoinedDto(Joined: true)));
+        await joining.Join(tableKey, http.DeviceToken(), request.Code ?? "", request.Name)
+            .Answer(phone => Results.Ok(new JoinedDto(Joined: true, phone.Name)));
 
     private static async Task<IResult> SendRound(
         string tableKey,
@@ -49,19 +89,64 @@ public static class OrderingEndpoints
         RoundSender sender,
         LiveHints hints)
     {
-        var lines = (request.Lines ?? [])
-            .Select(l => new LineToSend(l.MenuItemId, l.Quantity, l.OptionIds ?? [], l.Note))
-            .ToList();
-
-        var outcome = await sender.Send(tableKey, request.Id, http.DeviceToken(), lines);
+        var outcome = await sender.Send(tableKey, request.Id, http.DeviceToken(), ToLines(request.Lines));
 
         if (outcome is Outcome<SentRound>.Done { Value: { IsNew: true } sent })
         {
             await hints.KitchenRoundsChanged(sent.Round.RestaurantId);
+            await hints.TableChanged(sent.Visit);
         }
 
         return outcome.Answer(s => s.IsNew
             ? Results.Created($"/api/rounds/{s.Round.Id}", new RoundSent(s.Round.Id, s.Round.OrderId))
             : Results.Ok(new RoundSent(s.Round.Id, s.Round.OrderId)));
     }
+
+    private static async Task<IResult> PublishCart(
+        string tableKey,
+        CartRequest request,
+        HttpContext http,
+        TableOrder order,
+        LiveHints hints)
+    {
+        var outcome = await order.PublishCart(tableKey, http.DeviceToken(), ToLines(request.Lines));
+
+        if (outcome is Outcome<TableVisit>.Done { Value: var visit })
+        {
+            await hints.TableChanged(visit);
+        }
+
+        return outcome.Answer(_ => Results.NoContent());
+    }
+
+    private static List<LineToSend> ToLines(IReadOnlyList<LineRequest>? lines) =>
+        (lines ?? [])
+            .Select(l => new LineToSend(l.MenuItemId, l.Quantity, l.OptionIds ?? [], l.Note))
+            .ToList();
+
+    private static TableOrderDto ToDto(TableOrderView view) => new(
+        view.Me,
+        view.Carts
+            .Select(c => new GuestCartDto(
+                c.GuestId,
+                c.Guest,
+                c.Lines.Select(l => new CartLineDto(l.MenuItemId, l.Quantity, l.OptionIds, l.Note)).ToList()))
+            .ToList(),
+        view.Rounds
+            .Select(r => new OrderRoundDto(
+                r.Round.Id,
+                r.By,
+                r.Mine,
+                r.Round.SentAt,
+                r.Status.ToString(),
+                r.Round.Lines
+                    .OrderBy(l => l.Position)
+                    .Select(l => new OrderLineDto(
+                        l.MenuItemId,
+                        l.Name,
+                        l.Quantity,
+                        l.Options.OrderBy(o => o.Position).Select(o => o.Name).ToList(),
+                        l.Note))
+                    .ToList()))
+            .ToList());
 }

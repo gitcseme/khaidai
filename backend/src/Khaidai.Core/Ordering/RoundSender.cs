@@ -1,15 +1,30 @@
 using System.Diagnostics;
 using Khaidai.Core.Data;
 using Khaidai.Core.Menu;
+using Khaidai.Core.Tenancy;
 using Microsoft.EntityFrameworkCore;
 
 namespace Khaidai.Core.Ordering;
 
 /// <summary>A Cart line: a Menu Item with the Options picked for it, a quantity and an optional note.</summary>
-public sealed record LineToSend(Guid MenuItemId, int Quantity, IReadOnlyList<Guid> OptionIds, string? Note);
+public sealed record LineToSend(Guid MenuItemId, int Quantity, IReadOnlyList<Guid> OptionIds, string? Note)
+{
+    /// <summary>The note as the Guest meant it: trimmed, and a blank one is none.</summary>
+    public string? CleanNote => string.IsNullOrWhiteSpace(Note) ? null : Note.Trim();
 
-/// <summary>A Round the Kitchen has; <paramref name="IsNew"/> is false when a retry finds it sent already.</summary>
-public sealed record SentRound(Round Round, bool IsNew);
+    /// <summary>Why these lines can't be a Cart or a Round, whatever is on the Menu; null when they can.</summary>
+    public static Refusal? WhyNot(IReadOnlyCollection<LineToSend> lines) =>
+        lines.Any(l => l.Quantity < 1) ? Refusal.Invalid("Every line needs a quantity of at least 1.")
+        : lines.Any(l => l.CleanNote?.Length > RoundLine.MaxNoteLength)
+            ? Refusal.Invalid($"A note has at most {RoundLine.MaxNoteLength} characters.")
+        : null;
+}
+
+/// <summary>
+/// A Round the Kitchen has; <paramref name="IsNew"/> is false when a retry finds it sent already. <paramref name="Visit"/>
+/// is the Table's visit, whose phones see it.
+/// </summary>
+public sealed record SentRound(Round Round, bool IsNew, TableVisit Visit);
 
 /// <summary>Receives a Round from a Guest phone at a Table.</summary>
 public sealed class RoundSender(KhaidaiDb db, OrderableMenu orderable, TableJoining joining, TimeProvider clock)
@@ -32,11 +47,11 @@ public sealed class RoundSender(KhaidaiDb db, OrderableMenu orderable, TableJoin
         var existing = await FindRound(roundId);
         if (existing is not null)
         {
-            return AlreadySent(existing, table.Id);
+            return AlreadySent(existing, table);
         }
 
         // Only a phone seated at the Table, which entered its Table Code, orders to it.
-        if (!await joining.IsJoined(table, deviceToken))
+        if (await joining.PhoneAt(table, deviceToken) is not { } phone)
         {
             return TableJoining.NotJoined;
         }
@@ -46,14 +61,9 @@ public sealed class RoundSender(KhaidaiDb db, OrderableMenu orderable, TableJoin
             return Refusal.Invalid("A Round needs at least one line.");
         }
 
-        if (lines.Any(l => l.Quantity < 1))
+        if (LineToSend.WhyNot(lines) is { } whyNot)
         {
-            return Refusal.Invalid("Every line needs a quantity of at least 1.");
-        }
-
-        if (lines.Any(l => Note(l)?.Length > RoundLine.MaxNoteLength))
-        {
-            return Refusal.Invalid($"A note has at most {RoundLine.MaxNoteLength} characters.");
+            return whyNot;
         }
 
         var ids = lines.Select(l => l.MenuItemId).Distinct().ToList();
@@ -88,6 +98,7 @@ public sealed class RoundSender(KhaidaiDb db, OrderableMenu orderable, TableJoin
             Id = roundId,
             RestaurantId = table.RestaurantId,
             DeviceToken = deviceToken,
+            GuestName = phone.Name,
             SentAt = now,
             Lines = frozen,
         };
@@ -100,11 +111,16 @@ public sealed class RoundSender(KhaidaiDb db, OrderableMenu orderable, TableJoin
             round.OrderId = (await OpenOrderOf(table.Id, table.RestaurantId, now)).Id;
             db.Rounds.Add(round);
 
+            // What the phone was picking is now this Round: the rest of the Table sees it move over at once.
+            // After a retry clears what was tracked, the phone is read again.
+            phone = await joining.PhoneAt(table, deviceToken) ?? phone;
+            phone.Cart = [];
+
             try
             {
                 await db.SaveChangesAsync();
 
-                return new SentRound(round, IsNew: true);
+                return new SentRound(round, IsNew: true, new TableVisit(table.VisitId));
             }
             catch (DbUpdateException e) when (e.UniqueViolation() is { } unique && attempt < MaxSaveAttempts)
             {
@@ -113,7 +129,7 @@ public sealed class RoundSender(KhaidaiDb db, OrderableMenu orderable, TableJoin
                 existing = await FindRound(roundId);
                 if (existing is not null)
                 {
-                    return AlreadySent(existing, table.Id);
+                    return AlreadySent(existing, table);
                 }
 
                 // The id is taken, yet no Round of this Restaurant has it: another Restaurant's Round does.
@@ -141,7 +157,7 @@ public sealed class RoundSender(KhaidaiDb db, OrderableMenu orderable, TableJoin
             NameBn = item.Name.Bn,
             UnitPricePoisha = picked.UnitPricePoisha,
             Quantity = line.Quantity,
-            Note = Note(line),
+            Note = line.CleanNote,
             Options = picked.Options
                 .Select((option, optionPosition) => new RoundLineOption
                 {
@@ -157,10 +173,6 @@ public sealed class RoundSender(KhaidaiDb db, OrderableMenu orderable, TableJoin
                 .ToList(),
         };
     }
-
-    /// <summary>The note as the Guest meant it: trimmed, and a blank one is none.</summary>
-    private static string? Note(LineToSend line) =>
-        string.IsNullOrWhiteSpace(line.Note) ? null : line.Note.Trim();
 
     private async Task<Order> OpenOrderOf(Guid tableId, Guid restaurantId, DateTimeOffset now)
     {
@@ -189,8 +201,8 @@ public sealed class RoundSender(KhaidaiDb db, OrderableMenu orderable, TableJoin
             .AsNoTracking()
             .SingleOrDefaultAsync(r => r.Id == roundId);
 
-    private Outcome<SentRound> AlreadySent(Round existing, Guid tableId) =>
-        db.Orders.Any(o => o.Id == existing.OrderId && o.TableId == tableId)
-            ? new SentRound(existing, IsNew: false)
+    private Outcome<SentRound> AlreadySent(Round existing, Table table) =>
+        db.Orders.Any(o => o.Id == existing.OrderId && o.TableId == table.Id)
+            ? new SentRound(existing, IsNew: false, new TableVisit(table.VisitId))
             : Refusal.Invalid(UsedRoundId);
 }

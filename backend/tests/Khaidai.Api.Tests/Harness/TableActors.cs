@@ -10,10 +10,12 @@ public sealed record TableRequest(string Label);
 /// <param name="ShortUrl">What the Table's QR code encodes, printed under it too.</param>
 public sealed record TableDto(Guid Id, string Label, string Key, string Code, string ShortUrl);
 
-public sealed record TableCodeRequest(string Code);
+/// <param name="Name">The display name the Guest picks, so the others at the Table know which picks are theirs.</param>
+public sealed record TableCodeRequest(string Code, string? Name);
 
 /// <param name="Joined">Whether this phone has entered the Table Code for the Table's current visit.</param>
-public sealed record JoinedDto(bool Joined);
+/// <param name="Name">The display name it joined with; null when it hasn't joined.</param>
+public sealed record JoinedDto(bool Joined, string? Name);
 
 /// <summary>The Tables screen of the Staff app, on a device where a Staff member is signed in.</summary>
 public static class TablesScreen
@@ -51,9 +53,17 @@ public static class TablesScreen
 /// <summary>A Guest phone at a Table: entering its Table Code joins the phone to the Table.</summary>
 public static class TableCodeEntry
 {
-    public static Task<HttpResponseMessage> EnterTableCode(this GuestPhone phone, string tableKey, string code) =>
-        phone.Http.PostAsJsonAsync($"/api/tables/{tableKey}/join", new TableCodeRequest(code));
+    /// <summary>Enters the Table Code with the display name the Guest picked.</summary>
+    public static Task<HttpResponseMessage> EnterTableCode(
+        this GuestPhone phone,
+        string tableKey,
+        string code,
+        string? name = "Asha") =>
+        phone.Http.PostAsJsonAsync($"/api/tables/{tableKey}/join", new TableCodeRequest(code, name));
+
+    public static async Task<JoinedDto> Joined(this GuestPhone phone, string tableKey) =>
+        (await phone.Http.GetFromJsonAsync<JoinedDto>($"/api/tables/{tableKey}/joined"))!;
 
     public static async Task<bool> IsJoined(this GuestPhone phone, string tableKey) =>
-        (await phone.Http.GetFromJsonAsync<JoinedDto>($"/api/tables/{tableKey}/joined"))!.Joined;
+        (await phone.Joined(tableKey)).Joined;
 }

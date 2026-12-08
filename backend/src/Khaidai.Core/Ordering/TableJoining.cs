@@ -19,24 +19,42 @@ public sealed class TableJoining(KhaidaiDb db, TimeProvider clock)
 
     private const string WrongCode = "Wrong Table Code. Ask Staff for it.";
 
-    public async Task<bool> IsJoined(string tableKey, string deviceToken)
+    private static readonly Refusal NoName = Refusal.Invalid("Tell the Table your name.");
+
+    private static readonly Refusal LongName =
+        Refusal.Invalid($"A name has at most {JoinedPhone.MaxNameLength} characters.");
+
+    /// <summary>The phone as joined to the Table with this key for its current visit; null when it hasn't joined.</summary>
+    public async Task<JoinedPhone?> PhoneAt(string tableKey, string deviceToken)
     {
         var table = await db.Tables.SingleAsync(t => t.Key == tableKey);
 
-        return await IsJoined(table, deviceToken);
+        return await PhoneAt(table, deviceToken);
     }
 
-    /// <summary>Whether this phone entered the Table Code for the Table's current visit.</summary>
-    public Task<bool> IsJoined(Table table, string deviceToken) =>
-        db.JoinedPhones.AnyAsync(p =>
+    /// <summary>The phone as joined to the Table for its current visit; null when it hasn't entered the Table Code.</summary>
+    public Task<JoinedPhone?> PhoneAt(Table table, string deviceToken) =>
+        db.JoinedPhones.SingleOrDefaultAsync(p =>
             p.TableId == table.Id && p.VisitId == table.VisitId && p.DeviceToken == deviceToken);
 
     /// <summary>
-    /// Joins the phone to the Table if <paramref name="code"/> is its current Table Code; a wrong one counts toward
-    /// the phone's lockout. Joining again changes nothing.
+    /// Joins the phone to the Table, under the display name its Guest picked, if <paramref name="code"/> is its
+    /// current Table Code; a wrong one counts toward the phone's lockout. Joining again only changes the name.
     /// </summary>
-    public async Task<Outcome<Saved>> Join(string tableKey, string deviceToken, string code)
+    public async Task<Outcome<JoinedPhone>> Join(string tableKey, string deviceToken, string code, string? name)
     {
+        // A missing name never counts as a wrong Table Code.
+        name = name?.Trim();
+        if (string.IsNullOrEmpty(name))
+        {
+            return NoName;
+        }
+
+        if (name.Length > JoinedPhone.MaxNameLength)
+        {
+            return LongName;
+        }
+
         if (code.Length != Table.CodeLength || !code.All(char.IsAsciiDigit))
         {
             return MalformedCode;
@@ -55,17 +73,28 @@ public sealed class TableJoining(KhaidaiDb db, TimeProvider clock)
         var table = await db.Tables.SingleAsync(t => t.Key == tableKey);
         var count = guesses.Lockout.Count(code == table.Code, now, TableCodeGuesses.Rule);
 
-        if (count is LockoutCount.Right && !await IsJoined(table, deviceToken))
+        JoinedPhone? joined = null;
+        if (count is LockoutCount.Right)
         {
-            db.JoinedPhones.Add(new JoinedPhone
+            joined = await PhoneAt(table, deviceToken);
+            if (joined is not null)
             {
-                Id = Guid.CreateVersion7(),
-                RestaurantId = table.RestaurantId,
-                TableId = table.Id,
-                VisitId = table.VisitId,
-                DeviceToken = deviceToken,
-                JoinedAt = now,
-            });
+                joined.Name = name;
+            }
+            else
+            {
+                joined = new JoinedPhone
+                {
+                    Id = Guid.CreateVersion7(),
+                    RestaurantId = table.RestaurantId,
+                    TableId = table.Id,
+                    VisitId = table.VisitId,
+                    DeviceToken = deviceToken,
+                    Name = name,
+                    JoinedAt = now,
+                };
+                db.JoinedPhones.Add(joined);
+            }
         }
 
         await db.SaveChangesAsync();
@@ -73,7 +102,7 @@ public sealed class TableJoining(KhaidaiDb db, TimeProvider clock)
 
         return count switch
         {
-            LockoutCount.Right => Saved.Now,
+            LockoutCount.Right => joined!,
             LockoutCount.JustLocked locked => LockedOut(locked.Until),
             _ => Refusal.WrongCredentials(
                 WrongCode,

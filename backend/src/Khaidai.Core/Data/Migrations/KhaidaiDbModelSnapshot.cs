@@ -381,6 +381,11 @@ namespace Khaidai.Core.Data.Migrations
                     b.Property<DateTimeOffset>("JoinedAt")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)");
+
                     b.Property<Guid>("RestaurantId")
                         .HasColumnType("uuid");
 
@@ -389,6 +394,24 @@ namespace Khaidai.Core.Data.Migrations
 
                     b.Property<Guid>("VisitId")
                         .HasColumnType("uuid");
+
+                    b.ComplexCollection(typeof(List<Dictionary<string, object>>), "Cart", "Khaidai.Core.Ordering.JoinedPhone.Cart#CartLine", b1 =>
+                        {
+                            b1.IsRequired();
+
+                            b1.Property<Guid>("MenuItemId");
+
+                            b1.Property<string>("Note");
+
+                            b1.PrimitiveCollection<string>("OptionIds")
+                                .IsRequired();
+
+                            b1.Property<int>("Quantity");
+
+                            b1
+                                .ToJson("Cart")
+                                .HasColumnType("jsonb");
+                        });
 
                     b.HasKey("Id");
 
@@ -437,6 +460,10 @@ namespace Khaidai.Core.Data.Migrations
                     b.Property<string>("DeviceToken")
                         .IsRequired()
                         .HasColumnType("text");
+
+                    b.Property<string>("GuestName")
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)");
 
                     b.Property<Guid>("OrderId")
                         .HasColumnType("uuid");

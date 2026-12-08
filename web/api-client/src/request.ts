@@ -112,6 +112,16 @@ function problem(body: string): Problem {
 }
 
 /**
+ * The header that brings back this phone's device token should the browser drop its cookie, for connections the
+ * app opens itself, such as the live hub's; none until the token is mirrored.
+ */
+export function deviceTokenHeaders(): Record<string, string> {
+  const mirrored = typeof localStorage === "undefined" ? null : localStorage.getItem(DEVICE_KEY);
+
+  return mirrored ? { [DEVICE_HEADER]: mirrored } : {};
+}
+
+/**
  * The device token lives in an httpOnly cookie; we mirror it in local storage so the
  * server can restore it if the browser drops the cookie.
  */

@@ -225,20 +225,67 @@ export const sendRound = (tableKey: string, roundId: string, lines: LineRequest[
 
 const tablePath = (tableKey: string) => `/api/tables/${encodeURIComponent(tableKey)}`;
 
-/** Whether this phone has joined the Table for its current visit, so it stays joined after a refresh. */
-export type Joined = { joined: boolean };
+/**
+ * Whether this phone has joined the Table for its current visit, so it stays joined after a refresh, and the
+ * display name it joined with (null when it hasn't).
+ */
+export type Joined = { joined: boolean; name: string | null };
 
 /** The Table Code is 4 digits. */
 export const TABLE_CODE_LENGTH = 4;
 
+/** The longest display name a Guest may pick. */
+export const MAX_NAME_LENGTH = 30;
+
 export const getJoined = (tableKey: string) => request<Joined>(`${tablePath(tableKey)}/joined`);
 
 /**
- * Joins this phone to the Table. A wrong code is rejected (401) with the tries left; after 5 wrong ones the phone
- * waits 5 minutes (423). A deleted Table is rejected with 410.
+ * Joins this phone to the Table under the display name its Guest picked. A wrong code is rejected (401) with the
+ * tries left; after 5 wrong ones the phone waits 5 minutes (423). A deleted Table is rejected with 410.
  */
-export const joinTable = (tableKey: string, code: string) =>
-  request<Joined>(`${tablePath(tableKey)}/join`, { method: "POST", body: JSON.stringify({ code }) }, { rejects: [401] });
+export const joinTable = (tableKey: string, code: string, name: string) =>
+  request<Joined>(
+    `${tablePath(tableKey)}/join`,
+    { method: "POST", body: JSON.stringify({ code, name }) },
+    { rejects: [401] },
+  );
+
+// ---- The shared Order: every phone at a Table sees the others' Carts live, and every Round ----
+
+/** Another Guest's Cart, as their phone last published it. `guestId` stays one phone's through the visit. */
+export type GuestCart = { guestId: string; guest: string; lines: LineRequest[] };
+
+/** Where a Round is, as Guests see it. */
+export type RoundStatus = "WaitingForKitchen";
+
+/** A sent line, frozen as it was when the Round arrived. */
+export type OrderLine = {
+  menuItemId: string;
+  name: Bilingual;
+  quantity: number;
+  options: Bilingual[];
+  note: string | null;
+};
+
+/** A sent Round: `by` is its Guest's display name; `mine` when this phone sent it. */
+export type OrderRound = {
+  id: string;
+  by: string;
+  mine: boolean;
+  sentAt: string;
+  status: RoundStatus;
+  lines: OrderLine[];
+};
+
+/** The Order as this phone sees it: its own name, the others' Carts (its own stays on the phone) and every Round. */
+export type TableOrder = { me: string; carts: GuestCart[]; rounds: OrderRound[] };
+
+/** Only a phone that entered the Table Code sees it (forbidden otherwise). */
+export const getTableOrder = (tableKey: string) => request<TableOrder>(`${tablePath(tableKey)}/order`);
+
+/** Publishes this phone's whole Cart for the rest of the Table; it replaces what the phone published before. */
+export const publishCart = (tableKey: string, lines: LineRequest[]) =>
+  request<void>(`${tablePath(tableKey)}/cart`, { method: "PUT", body: JSON.stringify({ lines }) });
 
 /** The Kitchen queue of the signed-in Staff member's own Restaurant. */
 export const getKitchenRounds = () => request<KitchenRound[]>("/api/kitchen/rounds");

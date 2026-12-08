@@ -55,6 +55,7 @@ public static class CoreServiceCollectionExtensions
 
         services.AddScoped<RoundSender>();
         services.AddScoped<TableJoining>();
+        services.AddScoped<TableOrder>();
         services.AddScoped<KitchenQueue>();
         services.AddScoped<StaffSignIn>();
         services.AddScoped<StaffSessions>();

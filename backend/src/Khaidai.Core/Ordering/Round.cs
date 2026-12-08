@@ -12,6 +12,9 @@ public sealed class Round : Entity, IRestaurantOwned
 
     public required string DeviceToken { get; set; }
 
+    /// <summary>The display name of the Guest who sent it, as it was when it arrived.</summary>
+    public string? GuestName { get; set; }
+
     public DateTimeOffset SentAt { get; set; }
 
     public List<RoundLine> Lines { get; set; } = [];

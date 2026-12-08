@@ -1,4 +1,7 @@
+using Khaidai.Core.Data;
+using Khaidai.Core.Ordering;
 using Khaidai.Core.Staff;
+using Khaidai.Core.Tenancy;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.SignalR;
 
@@ -8,12 +11,38 @@ namespace Khaidai.Api.Modules;
 /// Live updates follow "push a hint, reload the state": the hub only tells a screen that something
 /// changed, and the screen reloads over HTTP. Screens reload on every (re)connect too.
 /// </summary>
-public sealed class LiveHub : Hub
+public sealed class LiveHub(KhaidaiDb db, TableJoining joining, TableSetup tables) : Hub
 {
     public static string KitchenGroup(Guid restaurantId) => $"kitchen:{restaurantId}";
+
+    /// <summary>The phones of one visit to a Table; a later visit, after the Order closes, is another group.</summary>
+    public static string TableGroup(TableVisit visit) => $"table:{visit.VisitId}";
 
     /// <summary>Joins the Kitchen hints of the signed-in Staff member's own Restaurant.</summary>
     [Authorize(Policy = nameof(StaffPermission.Kitchen))]
     public Task WatchKitchen() =>
         Groups.AddToGroupAsync(Context.ConnectionId, KitchenGroup(Context.User!.StaffRestaurantId()));
+
+    /// <summary>
+    /// Joins the hints of the Table with this key, for its current visit: only a phone that entered the Table Code
+    /// hears what its Table is picking and sending.
+    /// </summary>
+    public async Task WatchTable(string tableKey)
+    {
+        var token = Context.GetHttpContext() is { } http ? GuestDevice.KnownDeviceToken(http) : null;
+
+        // The hub decides the Restaurant the way the Table route group does for HTTP (ADR 0002): by the key, and
+        // never for a Table a Manager has deleted.
+        if (token is null || !await db.ScopeToRestaurantOfTable(tableKey) || await tables.WhyGone(tableKey) is not null)
+        {
+            throw new HubException(TableJoining.NotJoined.Message);
+        }
+
+        if (await joining.PhoneAt(tableKey, token) is not { } phone)
+        {
+            throw new HubException(TableJoining.NotJoined.Message);
+        }
+
+        await Groups.AddToGroupAsync(Context.ConnectionId, TableGroup(new TableVisit(phone.VisitId)));
+    }
 }
