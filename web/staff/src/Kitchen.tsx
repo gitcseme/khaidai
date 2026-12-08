@@ -69,6 +69,8 @@ export function Kitchen() {
                   {r.lines.map((l, i) => (
                     <div key={i} className="line">
                       {l.quantity}× {l.name}
+                      {l.options.length > 0 && <div className="options">{l.options.join(" · ")}</div>}
+                      {l.note && <div className="note">“{l.note}”</div>}
                     </div>
                   ))}
                 </li>

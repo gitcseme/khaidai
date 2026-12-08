@@ -2,17 +2,29 @@
 
 import { useEffect, useMemo, useState } from "react";
 import {
+  picked,
   formatTaka,
   inLanguage,
+  MAX_NOTE_LENGTH,
   mirrorDeviceToken,
+  mostPicks,
   sendRound,
   servesLabel,
+  type Bilingual,
   type Language,
   type MenuItem,
+  type OptionGroup,
   type TableMenu,
 } from "@khaidai/api-client";
 
-type Cart = Record<string, number>;
+/** A Cart line: a Menu Item with its picked Options and note. The same picks and note add up on one line. */
+type CartLine = {
+  key: string;
+  menuItemId: string;
+  optionIds: string[];
+  note: string | null;
+  quantity: number;
+};
 
 // rejected: the API refused the Round (its reason, in English, may be shown); unreachable: it may not have arrived.
 type SendState =
@@ -38,6 +50,13 @@ const WORDS = {
     ingredients: "Ingredients",
     switchTo: "বাংলা",
     categories: "Categories",
+    required: "Required",
+    pickUpTo: "Pick up to",
+    none: "None",
+    note: "Note for the kitchen",
+    notePlaceholder: "Such as less oil",
+    addToCart: "Add to Cart",
+    cart: "Your Cart",
     send: "Send Round to kitchen",
     sending: "Sending…",
     retry: "Retry",
@@ -52,6 +71,13 @@ const WORDS = {
     ingredients: "উপকরণ",
     switchTo: "English",
     categories: "ক্যাটাগরি",
+    required: "আবশ্যক",
+    pickUpTo: "সর্বোচ্চ বাছুন",
+    none: "কিছু না",
+    note: "রান্নাঘরের জন্য নোট",
+    notePlaceholder: "যেমন কম তেল",
+    addToCart: "কার্টে যোগ করুন",
+    cart: "আপনার কার্ট",
     send: "রান্নাঘরে পাঠান",
     sending: "পাঠানো হচ্ছে…",
     retry: "আবার চেষ্টা করুন",
@@ -61,19 +87,24 @@ const WORDS = {
   },
 } satisfies Record<Language, Record<string, string>>;
 
+type Words = (typeof WORDS)[Language];
+
+const lineKey = (menuItemId: string, optionIds: string[], note: string | null) =>
+  JSON.stringify([menuItemId, [...optionIds].sort(), note ?? ""]);
+
 export function TableOrdering({ tableKey, menu }: TableOrderingProps) {
   const [language, setLanguage] = useState<Language>(menu.defaultLanguage);
-  const [cart, setCart] = useState<Cart>({});
+  const [cart, setCart] = useState<CartLine[]>([]);
   const [state, setState] = useState<SendState>({ kind: "idle" });
   const [openItemId, setOpenItemId] = useState<string | null>(null);
 
   // The id of a Round that hasn't been confirmed yet; reused on Retry so the kitchen gets it once.
   const [pendingRoundId, setPendingRoundId] = useState<string | null>(null);
 
-  const items = useMemo(() => menu.categories.flatMap((c) => c.items), [menu]);
-  const openItem = items.find((i) => i.id === openItemId) ?? null;
+  const items = useMemo(() => new Map(menu.categories.flatMap((c) => c.items).map((i) => [i.id, i])), [menu]);
+  const openItem = (openItemId && items.get(openItemId)) || null;
   const words = WORDS[language];
-  const t = (text: Parameters<typeof inLanguage>[0]) => inLanguage(text, language);
+  const t = (text: Bilingual) => inLanguage(text, language);
 
   // Gives this phone its device token (httpOnly cookie) and mirrors it in local storage.
   useEffect(() => {
@@ -82,9 +113,9 @@ export function TableOrdering({ tableKey, menu }: TableOrderingProps) {
 
   // After the first render, so the server's HTML (in the Restaurant's default language) matches.
   useEffect(() => {
-    const chosen = localStorage.getItem(LANGUAGE_KEY);
-    if (chosen === "en" || chosen === "bn") {
-      setLanguage(chosen);
+    const chosenLanguage = localStorage.getItem(LANGUAGE_KEY);
+    if (chosenLanguage === "en" || chosenLanguage === "bn") {
+      setLanguage(chosenLanguage);
     }
   }, []);
 
@@ -113,20 +144,28 @@ export function TableOrdering({ tableKey, menu }: TableOrderingProps) {
     scrollTo(0, 0);
   };
 
-  const count = Object.values(cart).reduce((a, b) => a + b, 0);
-  const total = items.reduce((sum, i) => sum + i.pricePoisha * (cart[i.id] ?? 0), 0);
+  const unitPrice = (line: CartLine) => {
+    const item = items.get(line.menuItemId);
 
-  const changeQuantity = (id: string, delta: number) => {
+    return item ? picked(item, line.optionIds).unitPricePoisha : 0;
+  };
+
+  const count = cart.reduce((sum, l) => sum + l.quantity, 0);
+  const total = cart.reduce((sum, l) => sum + unitPrice(l) * l.quantity, 0);
+
+  /** Adds `delta` to the line with these picks and note, starting it if it isn't in the Cart yet. */
+  const changeLine = (menuItemId: string, optionIds: string[], note: string | null, delta: number) => {
     setState({ kind: "idle" });
     setPendingRoundId(null);
 
+    const key = lineKey(menuItemId, optionIds, note);
     setCart((current) => {
-      const next = { ...current, [id]: (current[id] ?? 0) + delta };
-      if (next[id] <= 0) {
-        delete next[id];
-      }
+      const line = current.find((l) => l.key === key);
+      const next = line
+        ? current.map((l) => (l.key === key ? { ...l, quantity: l.quantity + delta } : l))
+        : [...current, { key, menuItemId, optionIds, note, quantity: delta }];
 
-      return next;
+      return next.filter((l) => l.quantity > 0);
     });
   };
 
@@ -135,13 +174,13 @@ export function TableOrdering({ tableKey, menu }: TableOrderingProps) {
     setPendingRoundId(roundId);
     setState({ kind: "sending" });
 
-    const lines = Object.entries(cart).map(([menuItemId, quantity]) => ({ menuItemId, quantity }));
+    const lines = cart.map(({ menuItemId, quantity, optionIds, note }) => ({ menuItemId, quantity, optionIds, note }));
 
     const outcome = await sendRound(tableKey, roundId, lines);
 
     switch (outcome.kind) {
       case "ok":
-        setCart({});
+        setCart([]);
         setPendingRoundId(null);
         setState({ kind: "sent" });
         break;
@@ -163,14 +202,27 @@ export function TableOrdering({ tableKey, menu }: TableOrderingProps) {
         ? words.retry
         : `${words.send} · ${count} · ${formatTaka(total)}`;
 
-  const quantity = (item: MenuItem) => (
-    <Quantity
-      name={t(item.name)}
-      addLabel={words.add}
-      quantity={cart[item.id] ?? 0}
-      onChange={(delta) => changeQuantity(item.id, delta)}
-    />
-  );
+  /** A Menu row's control: a plain Menu Item is added in place; one with Option Groups opens to ask them. */
+  const rowControl = (item: MenuItem) => {
+    if (item.optionGroups.length > 0) {
+      return (
+        <button className="add" aria-label={`Add ${t(item.name)}`} onClick={() => openDetail(item.id)}>
+          {words.add}
+        </button>
+      );
+    }
+
+    const plain = cart.find((l) => l.key === lineKey(item.id, [], null));
+
+    return (
+      <Quantity
+        addLabel={words.add}
+        labels={{ add: `Add ${t(item.name)}`, more: `Add one more ${t(item.name)}`, less: `Remove one ${t(item.name)}` }}
+        quantity={plain?.quantity ?? 0}
+        onChange={(delta) => changeLine(item.id, [], null, delta)}
+      />
+    );
+  };
 
   return (
     <main lang={language}>
@@ -187,25 +239,16 @@ export function TableOrdering({ tableKey, menu }: TableOrderingProps) {
       </header>
 
       {openItem ? (
-        <article className="detail">
-          <button type="button" className="back" onClick={() => history.back()}>
-            {words.back}
-          </button>
-          <h2>{t(openItem.name)}</h2>
-          {servesLabel(openItem, language) && <p className="serves">{servesLabel(openItem, language)}</p>}
-          {t(openItem.shortDescription) && <p className="short">{t(openItem.shortDescription)}</p>}
-          {t(openItem.longDescription) && <p className="long">{t(openItem.longDescription)}</p>}
-          {t(openItem.ingredients) && (
-            <section>
-              <h3>{words.ingredients}</h3>
-              <p>{t(openItem.ingredients)}</p>
-            </section>
-          )}
-          <div className="buy">
-            <b>{formatTaka(openItem.pricePoisha)}</b>
-            {quantity(openItem)}
-          </div>
-        </article>
+        <ItemDetail
+          key={openItem.id}
+          item={openItem}
+          language={language}
+          words={words}
+          onAdd={(optionIds, note) => {
+            changeLine(openItem.id, optionIds, note, 1);
+            history.back();
+          }}
+        />
       ) : (
         <>
           <nav className="chips" aria-label={words.categories}>
@@ -230,7 +273,7 @@ export function TableOrdering({ tableKey, menu }: TableOrderingProps) {
                       <span className="price">{formatTaka(item.pricePoisha)}</span>
                     </span>
                   </button>
-                  {quantity(item)}
+                  {rowControl(item)}
                 </div>
               ))}
             </section>
@@ -240,6 +283,38 @@ export function TableOrdering({ tableKey, menu }: TableOrderingProps) {
 
       <div className="cartbar">
         <div className="inner">
+          {cart.length > 0 && (
+            <section className="cart" aria-label={words.cart}>
+              {cart.map((line) => {
+                const item = items.get(line.menuItemId);
+                if (!item) {
+                  return null;
+                }
+
+                const name = t(item.name);
+                const { options } = picked(item, line.optionIds);
+                // Lines of one Menu Item differ by their Options and note, so their buttons say which.
+                const which = [name, ...options.map((o) => t(o.name)), line.note].filter(Boolean).join(", ");
+
+                return (
+                  <div key={line.key} className="line" data-testid="cart-line">
+                    <div>
+                      <b>{name}</b>
+                      {options.length > 0 && <small>{options.map((o) => t(o.name)).join(" · ")}</small>}
+                      {line.note && <small className="note">“{line.note}”</small>}
+                    </div>
+                    <Quantity
+                      addLabel={words.add}
+                      labels={{ add: `${which}: one more`, more: `${which}: one more`, less: `${which}: one less` }}
+                      quantity={line.quantity}
+                      onChange={(delta) => changeLine(line.menuItemId, line.optionIds, line.note, delta)}
+                    />
+                  </div>
+                );
+              })}
+            </section>
+          )}
+
           {state.kind === "sent" && <div className="status sent">{words.sent}</div>}
           {state.kind === "unreachable" && <div className="status failed">{words.unreachable}</div>}
           {state.kind === "rejected" && (
@@ -258,29 +333,148 @@ export function TableOrdering({ tableKey, menu }: TableOrderingProps) {
   );
 }
 
+/**
+ * A Menu Item's detail page: everything about it, its Option Groups to answer and a note to add. The price and
+ * serves-N follow the picks, and it can't be added until every required group is answered.
+ */
+function ItemDetail({
+  item,
+  language,
+  words,
+  onAdd,
+}: {
+  item: MenuItem;
+  language: Language;
+  words: Words;
+  onAdd: (optionIds: string[], note: string | null) => void;
+}) {
+  const [picks, setPicks] = useState<string[]>([]);
+  const [note, setNote] = useState("");
+  const t = (text: Bilingual) => inLanguage(text, language);
+
+  const withPicks = picked(item, picks);
+  const serves = servesLabel(withPicks.serves, language);
+
+  /** Picks within one group: one replaces the other in a pick-one group; several add up to the maximum. */
+  const pick = (group: OptionGroup, optionId: string | null, on: boolean) => {
+    const others = picks.filter((id) => !group.options.some((o) => o.id === id));
+    const inGroup = picks.filter((id) => group.options.some((o) => o.id === id));
+
+    if (!group.pickSeveral) {
+      setPicks(optionId ? [...others, optionId] : others);
+    } else if (optionId) {
+      setPicks(on ? [...picks, optionId] : [...others, ...inGroup.filter((id) => id !== optionId)]);
+    }
+  };
+
+  return (
+    <article className="detail">
+      <button type="button" className="back" onClick={() => history.back()}>
+        {words.back}
+      </button>
+      <h2>{t(item.name)}</h2>
+      <p className="price">
+        <b>{formatTaka(withPicks.unitPricePoisha)}</b>
+        {serves && <span className="serves">{serves}</span>}
+      </p>
+      {t(item.shortDescription) && <p className="short">{t(item.shortDescription)}</p>}
+      {t(item.longDescription) && <p className="long">{t(item.longDescription)}</p>}
+      {t(item.ingredients) && (
+        <section>
+          <h3>{words.ingredients}</h3>
+          <p>{t(item.ingredients)}</p>
+        </section>
+      )}
+
+      {item.optionGroups.map((group) => {
+        const picked = group.options.filter((o) => picks.includes(o.id)).length;
+        const full = picked >= mostPicks(group);
+
+        return (
+          <fieldset key={group.id} className="group">
+            <legend>
+              {t(group.name)}
+              <small>
+                {group.required ? words.required : ""}
+                {group.pickSeveral && group.maxPicks !== null && ` ${words.pickUpTo} ${group.maxPicks}`}
+              </small>
+            </legend>
+
+            {!group.pickSeveral && !group.required && (
+              <label className="pick">
+                <input type="radio" name={group.id} checked={picked === 0} onChange={() => pick(group, null, true)} />
+                <span>{words.none}</span>
+              </label>
+            )}
+
+            {group.options.map((option) => {
+              const on = picks.includes(option.id);
+
+              return (
+                <label key={option.id} className="pick">
+                  <input
+                    type={group.pickSeveral ? "checkbox" : "radio"}
+                    name={group.id}
+                    checked={on}
+                    disabled={group.pickSeveral && !on && full}
+                    onChange={(e) => pick(group, option.id, e.target.checked)}
+                  />
+                  <span>{t(option.name)}</span>
+                  {option.priceAdditionPoisha > 0 && <span className="extra">+ {formatTaka(option.priceAdditionPoisha)}</span>}
+                </label>
+              );
+            })}
+          </fieldset>
+        );
+      })}
+
+      <label className="note-field">
+        {words.note}
+        <textarea
+          rows={2}
+          maxLength={MAX_NOTE_LENGTH}
+          placeholder={words.notePlaceholder}
+          value={note}
+          onChange={(e) => setNote(e.target.value)}
+        />
+      </label>
+
+      <button
+        type="button"
+        className="send"
+        disabled={!withPicks.complete}
+        onClick={() => onAdd(withPicks.options.map((o) => o.id), note.trim() || null)}
+      >
+        {words.addToCart} · {formatTaka(withPicks.unitPricePoisha)}
+      </button>
+    </article>
+  );
+}
+
 function Quantity({
-  name,
   addLabel,
+  labels,
   quantity,
   onChange,
 }: {
-  name: string;
   addLabel: string;
+  /** What a screen reader says for each button; tests find them by these. */
+  labels: { add: string; more: string; less: string };
   quantity: number;
   onChange: (delta: number) => void;
 }) {
   return quantity ? (
     <span className="qty">
-      <button aria-label={`Remove one ${name}`} onClick={() => onChange(-1)}>
+      <button aria-label={labels.less} onClick={() => onChange(-1)}>
         −
       </button>
       {quantity}
-      <button aria-label={`Add one more ${name}`} onClick={() => onChange(1)}>
+      <button aria-label={labels.more} onClick={() => onChange(1)}>
         +
       </button>
     </span>
   ) : (
-    <button className="add" aria-label={`Add ${name}`} onClick={() => onChange(1)}>
+    <button className="add" aria-label={labels.add} onClick={() => onChange(1)}>
       {addLabel}
     </button>
   );

@@ -17,9 +17,14 @@ public sealed class Round : Entity, IRestaurantOwned
     public List<RoundLine> Lines { get; set; } = [];
 }
 
-/// <summary>A sent line. Name and price are frozen when the Round arrives; later Menu edits never change them.</summary>
+/// <summary>
+/// A sent line. Its name, unit price (the Menu Item's plus its Options'), Options and note are frozen when the
+/// Round arrives; later Menu edits never change them.
+/// </summary>
 public sealed class RoundLine : Entity, IRestaurantOwned
 {
+    public const int MaxNoteLength = 100;
+
     public Guid RestaurantId { get; set; }
 
     public Guid RoundId { get; set; }
@@ -36,7 +41,35 @@ public sealed class RoundLine : Entity, IRestaurantOwned
     /// <summary>The frozen name in both languages, read like any other Menu text.</summary>
     public Bilingual Name => new(NameEn, NameBn);
 
+    /// <summary>The Menu Item's price with what its Options added, when the Round arrived.</summary>
     public long UnitPricePoisha { get; set; }
 
     public int Quantity { get; set; }
+
+    /// <summary>The Guest's note for the Kitchen, such as "less oil"; null when there is none.</summary>
+    public string? Note { get; set; }
+
+    /// <summary>The Options picked, in Menu order, as they were when the Round arrived.</summary>
+    public List<RoundLineOption> Options { get; set; } = [];
+}
+
+/// <summary>An Option picked on a sent line, frozen: removing or renaming the Option later changes nothing here.</summary>
+public sealed class RoundLineOption : Entity, IRestaurantOwned
+{
+    public Guid RestaurantId { get; set; }
+
+    public Guid RoundLineId { get; set; }
+
+    public int Position { get; set; }
+
+    /// <summary>The Option it was; not a reference, as the Option may be gone.</summary>
+    public Guid OptionId { get; set; }
+
+    public string? NameEn { get; set; }
+
+    public string? NameBn { get; set; }
+
+    public Bilingual Name => new(NameEn, NameBn);
+
+    public long PriceAdditionPoisha { get; set; }
 }

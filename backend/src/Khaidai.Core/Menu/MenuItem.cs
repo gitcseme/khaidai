@@ -31,4 +31,54 @@ public sealed class MenuItem : Entity, IRestaurantOwned
 
     /// <summary>Where it comes within its Category; the Menu editor orders Menu Items by dragging.</summary>
     public int Position { get; set; }
+
+    /// <summary>The questions a Guest answers about it, in order; read with the Menu Item wherever it is shown.</summary>
+    public List<OptionGroup> OptionGroups { get; set; } = [];
+
+    /// <summary>
+    /// This Menu Item with these Options picked, read with its Option Groups: the Options in Menu order, and the
+    /// price of one (its own plus what the Options add).
+    /// </summary>
+    public Outcome<PickedItem> Pick(IReadOnlyCollection<Guid> optionIds)
+    {
+        var name = Name.Display;
+
+        if (optionIds.Distinct().Count() != optionIds.Count)
+        {
+            return Refusal.Invalid($"An Option is picked twice for {name}.");
+        }
+
+        var picked = OptionGroups
+            .SelectMany(g => g.Options)
+            .Where(o => optionIds.Contains(o.Id))
+            .ToList();
+
+        // An Option the Guest's Menu still showed may have been removed since.
+        if (picked.Count != optionIds.Count)
+        {
+            return Refusal.Invalid($"{name} has no such Option. Reload the Menu and try again.");
+        }
+
+        foreach (var group in OptionGroups)
+        {
+            var picks = group.Options.Count(o => optionIds.Contains(o.Id));
+
+            if (group.Required && picks == 0)
+            {
+                return Refusal.Invalid($"Pick a {group.Name.Display} for {name}.");
+            }
+
+            if (picks > group.MostPicks)
+            {
+                return Refusal.Invalid(group.PickSeveral
+                    ? $"Pick at most {group.MostPicks} {group.Name.Display} for {name}."
+                    : $"Pick one {group.Name.Display} for {name}.");
+            }
+        }
+
+        return new PickedItem(this, picked, PricePoisha + picked.Sum(o => o.PriceAdditionPoisha));
+    }
 }
+
+/// <summary>A Menu Item with the Options a Guest picked, and what one of it costs.</summary>
+public sealed record PickedItem(MenuItem Item, IReadOnlyList<Option> Options, long UnitPricePoisha);

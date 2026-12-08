@@ -37,9 +37,16 @@ public sealed record MenuItemDto(
     Bilingual Ingredients,
     long PricePoisha,
     int? ServesMin,
-    int? ServesMax);
+    int? ServesMax,
+    IReadOnlyList<OptionGroupDto> OptionGroups);
 
-public sealed record LineRequest(Guid MenuItemId, int Quantity);
+/// <param name="OptionIds">The Options picked for this line; none when left out.</param>
+/// <param name="Note">The Guest's note for the Kitchen, such as "less oil".</param>
+public sealed record LineRequest(
+    Guid MenuItemId,
+    int Quantity,
+    IReadOnlyList<Guid>? OptionIds = null,
+    string? Note = null);
 
 public sealed record RoundRequest(Guid Id, IReadOnlyList<LineRequest> Lines);
 
@@ -52,7 +59,13 @@ public sealed record KitchenRoundDto(
     DateTimeOffset SentAt,
     IReadOnlyList<KitchenLineDto> Lines);
 
-public sealed record KitchenLineDto(string Name, int Quantity, long UnitPricePoisha);
+/// <param name="Options">The picked Options' names, as they were when the Round arrived.</param>
+public sealed record KitchenLineDto(
+    string Name,
+    int Quantity,
+    long UnitPricePoisha,
+    IReadOnlyList<string> Options,
+    string? Note);
 
 public sealed record PhonePinRequest(string Phone, string Pin);
 

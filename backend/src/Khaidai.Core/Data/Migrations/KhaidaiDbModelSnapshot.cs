@@ -65,9 +65,6 @@ namespace Khaidai.Core.Data.Migrations
                     b.Property<long?>("LastTotpStep")
                         .HasColumnType("bigint");
 
-                    b.Property<DateTimeOffset?>("LockedUntil")
-                        .HasColumnType("timestamp with time zone");
-
                     b.Property<string>("PasswordHash")
                         .HasColumnType("text");
 
@@ -81,8 +78,18 @@ namespace Khaidai.Core.Data.Migrations
                         .IsRequired()
                         .HasColumnType("text");
 
-                    b.Property<int>("WrongAttempts")
-                        .HasColumnType("integer");
+                    b.ComplexProperty(typeof(Dictionary<string, object>), "Lockout", "Khaidai.Core.Admin.KhaidaiAdmin.Lockout#Lockout", b1 =>
+                        {
+                            b1.IsRequired();
+
+                            b1.Property<DateTimeOffset?>("LockedUntil")
+                                .HasColumnType("timestamp with time zone")
+                                .HasColumnName("LockedUntil");
+
+                            b1.Property<int>("WrongTries")
+                                .HasColumnType("integer")
+                                .HasColumnName("WrongAttempts");
+                        });
 
                     b.HasKey("Id");
 
@@ -246,6 +253,98 @@ namespace Khaidai.Core.Data.Migrations
                     b.ToTable("MenuItems");
                 });
 
+            modelBuilder.Entity("Khaidai.Core.Menu.Option", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("OptionGroupId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("Position")
+                        .HasColumnType("integer");
+
+                    b.Property<long>("PriceAdditionPoisha")
+                        .HasColumnType("bigint");
+
+                    b.Property<Guid>("RestaurantId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int?>("ServesMax")
+                        .HasColumnType("integer");
+
+                    b.Property<int?>("ServesMin")
+                        .HasColumnType("integer");
+
+                    b.ComplexProperty(typeof(Dictionary<string, object>), "Name", "Khaidai.Core.Menu.Option.Name#Bilingual", b1 =>
+                        {
+                            b1.IsRequired();
+
+                            b1.Property<string>("Bn")
+                                .HasColumnType("text")
+                                .HasColumnName("NameBn");
+
+                            b1.Property<string>("En")
+                                .HasColumnType("text")
+                                .HasColumnName("NameEn");
+                        });
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("OptionGroupId");
+
+                    b.HasIndex("RestaurantId");
+
+                    b.ToTable("Options", (string)null);
+                });
+
+            modelBuilder.Entity("Khaidai.Core.Menu.OptionGroup", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<int?>("MaxPicks")
+                        .HasColumnType("integer");
+
+                    b.Property<Guid>("MenuItemId")
+                        .HasColumnType("uuid");
+
+                    b.Property<bool>("PickSeveral")
+                        .HasColumnType("boolean");
+
+                    b.Property<int>("Position")
+                        .HasColumnType("integer");
+
+                    b.Property<bool>("Required")
+                        .HasColumnType("boolean");
+
+                    b.Property<Guid>("RestaurantId")
+                        .HasColumnType("uuid");
+
+                    b.ComplexProperty(typeof(Dictionary<string, object>), "Name", "Khaidai.Core.Menu.OptionGroup.Name#Bilingual", b1 =>
+                        {
+                            b1.IsRequired();
+
+                            b1.Property<string>("Bn")
+                                .HasColumnType("text")
+                                .HasColumnName("NameBn");
+
+                            b1.Property<string>("En")
+                                .HasColumnType("text")
+                                .HasColumnName("NameEn");
+                        });
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("MenuItemId");
+
+                    b.HasIndex("RestaurantId");
+
+                    b.ToTable("OptionGroups", (string)null);
+                });
+
             modelBuilder.Entity("Khaidai.Core.Ordering.Order", b =>
                 {
                     b.Property<Guid>("Id")
@@ -317,6 +416,9 @@ namespace Khaidai.Core.Data.Migrations
                     b.Property<string>("NameEn")
                         .HasColumnType("text");
 
+                    b.Property<string>("Note")
+                        .HasColumnType("text");
+
                     b.Property<int>("Position")
                         .HasColumnType("integer");
 
@@ -343,6 +445,42 @@ namespace Khaidai.Core.Data.Migrations
                     b.ToTable("RoundLine");
                 });
 
+            modelBuilder.Entity("Khaidai.Core.Ordering.RoundLineOption", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("NameBn")
+                        .HasColumnType("text");
+
+                    b.Property<string>("NameEn")
+                        .HasColumnType("text");
+
+                    b.Property<Guid>("OptionId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("Position")
+                        .HasColumnType("integer");
+
+                    b.Property<long>("PriceAdditionPoisha")
+                        .HasColumnType("bigint");
+
+                    b.Property<Guid>("RestaurantId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("RoundLineId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("RestaurantId");
+
+                    b.HasIndex("RoundLineId");
+
+                    b.ToTable("RoundLineOptions", (string)null);
+                });
+
             modelBuilder.Entity("Khaidai.Core.Staff.StaffMember", b =>
                 {
                     b.Property<Guid>("Id")
@@ -353,9 +491,6 @@ namespace Khaidai.Core.Data.Migrations
                         .HasColumnType("timestamp with time zone");
 
                     b.Property<DateTimeOffset?>("DeactivatedAt")
-                        .HasColumnType("timestamp with time zone");
-
-                    b.Property<DateTimeOffset?>("LockedUntil")
                         .HasColumnType("timestamp with time zone");
 
                     b.Property<bool>("LockedUntilPinCleared")
@@ -381,8 +516,18 @@ namespace Khaidai.Core.Data.Migrations
                     b.Property<int>("Roles")
                         .HasColumnType("integer");
 
-                    b.Property<int>("WrongPins")
-                        .HasColumnType("integer");
+                    b.ComplexProperty(typeof(Dictionary<string, object>), "Lockout", "Khaidai.Core.Staff.StaffMember.Lockout#Lockout", b1 =>
+                        {
+                            b1.IsRequired();
+
+                            b1.Property<DateTimeOffset?>("LockedUntil")
+                                .HasColumnType("timestamp with time zone")
+                                .HasColumnName("LockedUntil");
+
+                            b1.Property<int>("WrongTries")
+                                .HasColumnType("integer")
+                                .HasColumnName("WrongPins");
+                        });
 
                     b.HasKey("Id");
 
@@ -530,6 +675,36 @@ namespace Khaidai.Core.Data.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("Khaidai.Core.Menu.Option", b =>
+                {
+                    b.HasOne("Khaidai.Core.Menu.OptionGroup", null)
+                        .WithMany("Options")
+                        .HasForeignKey("OptionGroupId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("Khaidai.Core.Tenancy.Restaurant", null)
+                        .WithMany()
+                        .HasForeignKey("RestaurantId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Khaidai.Core.Menu.OptionGroup", b =>
+                {
+                    b.HasOne("Khaidai.Core.Menu.MenuItem", null)
+                        .WithMany("OptionGroups")
+                        .HasForeignKey("MenuItemId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("Khaidai.Core.Tenancy.Restaurant", null)
+                        .WithMany()
+                        .HasForeignKey("RestaurantId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("Khaidai.Core.Ordering.Order", b =>
                 {
                     b.HasOne("Khaidai.Core.Tenancy.Restaurant", null)
@@ -581,6 +756,21 @@ namespace Khaidai.Core.Data.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("Khaidai.Core.Ordering.RoundLineOption", b =>
+                {
+                    b.HasOne("Khaidai.Core.Tenancy.Restaurant", null)
+                        .WithMany()
+                        .HasForeignKey("RestaurantId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("Khaidai.Core.Ordering.RoundLine", null)
+                        .WithMany("Options")
+                        .HasForeignKey("RoundLineId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("Khaidai.Core.Staff.StaffMember", b =>
                 {
                     b.HasOne("Khaidai.Core.Tenancy.Restaurant", null)
@@ -614,9 +804,24 @@ namespace Khaidai.Core.Data.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("Khaidai.Core.Menu.MenuItem", b =>
+                {
+                    b.Navigation("OptionGroups");
+                });
+
+            modelBuilder.Entity("Khaidai.Core.Menu.OptionGroup", b =>
+                {
+                    b.Navigation("Options");
+                });
+
             modelBuilder.Entity("Khaidai.Core.Ordering.Round", b =>
                 {
                     b.Navigation("Lines");
+                });
+
+            modelBuilder.Entity("Khaidai.Core.Ordering.RoundLine", b =>
+                {
+                    b.Navigation("Options");
                 });
 #pragma warning restore 612, 618
         }

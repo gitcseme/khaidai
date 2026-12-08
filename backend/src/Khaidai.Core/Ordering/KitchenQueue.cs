@@ -10,7 +10,14 @@ public sealed record KitchenRoundDto(
     DateTimeOffset SentAt,
     IReadOnlyList<KitchenLineDto> Lines);
 
-public sealed record KitchenLineDto(string Name, int Quantity, long UnitPricePoisha);
+/// <param name="Options">The picked Options' names, in Menu order, as they were when the Round arrived.</param>
+/// <param name="Note">The Guest's note, such as "less oil"; null when there is none.</param>
+public sealed record KitchenLineDto(
+    string Name,
+    int Quantity,
+    long UnitPricePoisha,
+    IReadOnlyList<string> Options,
+    string? Note);
 
 /// <summary>
 /// What the Kitchen screen shows: every Round of the Restaurant's open Orders, oldest first. The unit of work is
@@ -21,7 +28,7 @@ public sealed class KitchenQueue(KhaidaiDb db)
     public async Task<IReadOnlyList<KitchenRoundDto>> Rounds()
     {
         var rows = await (
-                from round in db.Rounds.Include(r => r.Lines)
+                from round in db.Rounds.Include(r => r.Lines).ThenInclude(l => l.Options).AsSplitQuery()
                 join order in db.Orders on round.OrderId equals order.Id
                 join table in db.Tables on order.TableId equals table.Id
                 where order.ClosedAt == null
@@ -38,7 +45,12 @@ public sealed class KitchenQueue(KhaidaiDb db)
     {
         var lines = round.Lines
             .OrderBy(l => l.Position)
-            .Select(l => new KitchenLineDto(l.Name.Display,l.Quantity, l.UnitPricePoisha))
+            .Select(l => new KitchenLineDto(
+                l.Name.Display,
+                l.Quantity,
+                l.UnitPricePoisha,
+                l.Options.OrderBy(o => o.Position).Select(o => o.Name.Display).ToList(),
+                l.Note))
             .ToList();
 
         return new KitchenRoundDto(round.Id, round.OrderId, tableLabel, round.SentAt, lines);

@@ -30,7 +30,29 @@ public static class MenuEditorEndpoints
         long PricePoisha,
         int? ServesMin,
         int? ServesMax,
-        bool Hidden);
+        bool Hidden,
+        IReadOnlyList<OptionGroupRequest>? OptionGroups);
+
+    /// <summary>The Menu Item's Option Groups, all of them, in order: one left out is removed.</summary>
+    /// <param name="Id">An Option Group the Menu Item has already, to keep; null for a new one.</param>
+    /// <param name="MaxPicks">Pick-several only: at most this many Options; null for no maximum.</param>
+    public sealed record OptionGroupRequest(
+        Guid? Id,
+        Bilingual Name,
+        bool PickSeveral,
+        bool Required,
+        int? MaxPicks,
+        IReadOnlyList<OptionRequest> Options);
+
+    /// <param name="Id">An Option the group has already, to keep; null for a new one.</param>
+    /// <param name="PriceAdditionPoisha">Added to the Menu Item's price: whole taka, in poisha.</param>
+    /// <param name="ServesMin">With <paramref name="ServesMax"/>, the serves-N picking it gives; null to leave it.</param>
+    public sealed record OptionRequest(
+        Guid? Id,
+        Bilingual Name,
+        long PriceAdditionPoisha,
+        int? ServesMin,
+        int? ServesMax);
 
     /// <param name="DefaultLanguage">"en" or "bn".</param>
     public sealed record EditorMenuDto(string DefaultLanguage, IReadOnlyList<EditorCategoryDto> Categories);
@@ -51,7 +73,8 @@ public static class MenuEditorEndpoints
         long PricePoisha,
         int? ServesMin,
         int? ServesMax,
-        bool Hidden);
+        bool Hidden,
+        IReadOnlyList<MenuEndpoints.OptionGroupDto> OptionGroups);
 
     public static void MapMenuEditor(this IEndpointRouteBuilder app)
     {
@@ -122,7 +145,18 @@ public static class MenuEditorEndpoints
         r.PricePoisha,
         r.ServesMin,
         r.ServesMax,
-        r.Hidden);
+        r.Hidden,
+        (r.OptionGroups ?? [])
+            .Select(g => new OptionGroupDraft(
+                g.Id,
+                g.Name ?? Bilingual.None,
+                g.PickSeveral,
+                g.Required,
+                g.MaxPicks,
+                (g.Options ?? [])
+                    .Select(o => new OptionDraft(o.Id, o.Name ?? Bilingual.None, o.PriceAdditionPoisha, o.ServesMin, o.ServesMax))
+                    .ToList()))
+            .ToList());
 
     /// <summary>A Category added or renamed, as the editor shows it; its Menu Items aren't sent again.</summary>
     private static IResult CategoryAnswer(Category category) => Results.Ok(ToDto(category, []));
@@ -148,5 +182,6 @@ public static class MenuEditorEndpoints
         m.PricePoisha,
         m.ServesMin,
         m.ServesMax,
-        m.Hidden);
+        m.Hidden,
+        MenuEndpoints.ToDto(m.OptionGroups));
 }

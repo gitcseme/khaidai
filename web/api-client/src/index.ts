@@ -32,6 +32,28 @@ export function servesLabel(item: { servesMin: number | null; servesMax: number 
 
 const toBanglaDigits = (text: string) => text.replace(/[0-9]/g, (d) => "০১২৩৪৫৬৭৮৯"[Number(d)]);
 
+/** One answer within an Option Group, such as Full or Extra egg. */
+export type MenuOption = {
+  id: string;
+  name: Bilingual;
+  /** Added to the Menu Item's price when picked; whole taka, in poisha. */
+  priceAdditionPoisha: number;
+  /** With servesMax, the serves-N picking it gives instead of the Menu Item's; null leaves that. */
+  servesMin: number | null;
+  servesMax: number | null;
+};
+
+/** A question a Guest answers about a Menu Item: pick one or pick several (up to maxPicks), required or optional. */
+export type OptionGroup = {
+  id: string;
+  name: Bilingual;
+  pickSeveral: boolean;
+  required: boolean;
+  /** Pick-several only: at most this many; null for no maximum. */
+  maxPicks: number | null;
+  options: MenuOption[];
+};
+
 export type MenuItem = {
   id: string;
   name: Bilingual;
@@ -41,7 +63,30 @@ export type MenuItem = {
   pricePoisha: number;
   servesMin: number | null;
   servesMax: number | null;
+  optionGroups: OptionGroup[];
 };
+
+/** The most Options a Guest may pick in a group. */
+export const mostPicks = (group: OptionGroup) => (group.pickSeveral ? (group.maxPicks ?? group.options.length) : 1);
+
+/**
+ * A Menu Item with these Options picked: the Options in Menu order, the price of one, how many it serves (the first
+ * picked Option that says, else the Menu Item), and whether every required Option Group is answered.
+ */
+export function picked(item: MenuItem, optionIds: readonly string[]) {
+  const options = item.optionGroups.flatMap((g) => g.options).filter((o) => optionIds.includes(o.id));
+  const serves = options.find((o) => o.servesMin !== null) ?? item;
+
+  return {
+    options,
+    unitPricePoisha: item.pricePoisha + options.reduce((sum, o) => sum + o.priceAdditionPoisha, 0),
+    serves: { servesMin: serves.servesMin, servesMax: serves.servesMax },
+    complete: item.optionGroups.every((g) => !g.required || g.options.some((o) => optionIds.includes(o.id))),
+  };
+}
+
+/** The longest note a Guest may add to a line for the Kitchen, such as "less oil". */
+export const MAX_NOTE_LENGTH = 100;
 
 export type MenuCategory = {
   id: string;
@@ -57,9 +102,12 @@ export type TableMenu = {
   categories: MenuCategory[];
 };
 
+/** A Cart line as sent: a Menu Item, the Options picked for it, a quantity and an optional note. */
 export type LineRequest = {
   menuItemId: string;
   quantity: number;
+  optionIds: string[];
+  note: string | null;
 };
 
 export type RoundSent = {
@@ -67,10 +115,14 @@ export type RoundSent = {
   orderId: string;
 };
 
+/** A sent line, as it was when the Round arrived. */
 export type KitchenLine = {
   name: string;
   quantity: number;
   unitPricePoisha: number;
+  /** The picked Options' names, in Menu order. */
+  options: string[];
+  note: string | null;
 };
 
 export type KitchenRound = {
@@ -198,7 +250,13 @@ export type EditorItem = {
   servesMin: number | null;
   servesMax: number | null;
   hidden: boolean;
+  optionGroups: EditorOptionGroup[];
 };
+
+/** An Option Group as the editor sends it: an id keeps an existing one, null makes a new one. */
+export type EditorOptionGroup = Omit<OptionGroup, "id" | "options"> & { id: string | null; options: EditorOption[] };
+
+export type EditorOption = Omit<MenuOption, "id"> & { id: string | null };
 
 export type EditorCategory = { id: string; name: Bilingual; items: EditorItem[] };
 

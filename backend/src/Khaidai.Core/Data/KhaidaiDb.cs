@@ -137,6 +137,21 @@ public sealed class KhaidaiDb(DbContextOptions<KhaidaiDb> options) : DbContext(o
             BilingualColumns(e, m => m.ShortDescription, "ShortDescription");
             BilingualColumns(e, m => m.LongDescription, "LongDescription");
             BilingualColumns(e, m => m.Ingredients, "Ingredients");
+            e.HasMany(m => m.OptionGroups).WithOne().HasForeignKey(g => g.MenuItemId);
+        });
+
+        model.Entity<OptionGroup>(e =>
+        {
+            e.ToTable("OptionGroups");
+            BilingualColumns(e, g => g.Name, "Name");
+            e.HasMany(g => g.Options).WithOne().HasForeignKey(o => o.OptionGroupId);
+            e.Ignore(g => g.MostPicks);
+        });
+
+        model.Entity<Option>(e =>
+        {
+            e.ToTable("Options");
+            BilingualColumns(e, o => o.Name, "Name");
         });
 
         model.Entity<MenuEdit>(e =>
@@ -173,7 +188,11 @@ public sealed class KhaidaiDb(DbContextOptions<KhaidaiDb> options) : DbContext(o
                 .WithMany()
                 .HasForeignKey(l => l.MenuItemId)
                 .OnDelete(DeleteBehavior.Restrict);
+            e.HasMany(l => l.Options).WithOne().HasForeignKey(o => o.RoundLineId);
         });
+
+        // No reference to the Option: it is frozen as it was, and the Option may be changed or removed since.
+        model.Entity<RoundLineOption>(e => e.ToTable("RoundLineOptions"));
 
         model.Entity<StaffMember>(e =>
         {
