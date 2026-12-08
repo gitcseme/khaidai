@@ -21,6 +21,13 @@ public static class GuestDevice
 
     public static string DeviceToken(this HttpContext http) => (string)http.Items[ItemKey]!;
 
+    /// <summary>
+    /// The token a request already carries, in its cookie or header; null when it has none. For a live hub
+    /// connection, whose later requests (long polling) don't pass through this middleware's items.
+    /// </summary>
+    public static string? KnownDeviceToken(HttpContext http) =>
+        http.Items[ItemKey] as string ?? Valid(http.Request.Cookies[CookieName]) ?? Valid(http.Request.Headers[HeaderName]);
+
     public static IApplicationBuilder UseGuestDevice(this IApplicationBuilder app) =>
         app.Use(async (http, next) =>
         {

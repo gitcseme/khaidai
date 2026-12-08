@@ -185,6 +185,8 @@ public sealed class KhaidaiDb(DbContextOptions<KhaidaiDb> options) : DbContext(o
         {
             e.HasOne<Table>().WithMany().HasForeignKey(p => p.TableId);
             e.HasIndex(p => new { p.TableId, p.VisitId, p.DeviceToken }).IsUnique();
+            e.Property(p => p.Name).HasMaxLength(JoinedPhone.MaxNameLength);
+            e.ComplexCollection(p => p.Cart, c => c.ToJson());
         });
 
         model.Entity<TableCodeGuesses>(e =>
@@ -206,6 +208,7 @@ public sealed class KhaidaiDb(DbContextOptions<KhaidaiDb> options) : DbContext(o
         model.Entity<Round>(e =>
         {
             e.Property(r => r.Id).ValueGeneratedNever();
+            e.Property(r => r.GuestName).HasMaxLength(JoinedPhone.MaxNameLength);
             e.HasOne<Order>().WithMany().HasForeignKey(r => r.OrderId);
             e.HasMany(r => r.Lines).WithOne().HasForeignKey(l => l.RoundId);
         });

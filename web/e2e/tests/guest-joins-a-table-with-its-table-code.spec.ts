@@ -54,6 +54,7 @@ test("a Manager sets up a Table and prints its QR card; a Guest joins it with th
   await expect(guest.getByText(`Table ${label}`)).toBeVisible();
   await expect(guest.getByText("Ask Staff for your Table's 4-digit code.")).toBeVisible();
 
+  await guest.getByLabel("Your name").fill("Asha");
   await guest.getByLabel("Table Code").fill(wrongCode(code));
   await guest.getByRole("button", { name: "Join Table" }).click();
   await expect(guest.getByRole("alert").filter({ hasText: "Wrong code" })).toHaveText("Wrong code. 4 tries left.");

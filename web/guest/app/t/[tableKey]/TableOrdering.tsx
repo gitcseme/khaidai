@@ -1,26 +1,35 @@
 "use client";
 
-import { useEffect, useMemo, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import {
   canOrder,
+  deviceTokenHeaders,
   picked,
   formatTaka,
   getJoined,
+  getTableOrder,
   inLanguage,
   joinTable,
+  LIVE_HUB_PATH,
+  MAX_NAME_LENGTH,
   MAX_NOTE_LENGTH,
   mirrorDeviceToken,
   mostPicks,
+  publishCart,
   sendRound,
   servesLabel,
   spiceLabel,
   TABLE_CODE_LENGTH,
   tagLabel,
   type Bilingual,
+  type GuestCart,
   type Language,
+  type LineRequest,
   type MenuItem,
   type OptionGroup,
+  type OrderRound,
   type TableMenu,
+  type TableOrder,
 } from "@khaidai/api-client";
 
 /** A Cart line: a Menu Item with its picked Options and note. The same picks and note add up on one line. */
@@ -43,6 +52,11 @@ type SendState =
 // Whether this phone has joined the Table: unknown until the API says (or can't be reached; sending then tells).
 type Seat = "unknown" | "joined" | "needsCode";
 
+type Tab = "menu" | "order" | "bill";
+
+/** Another Guest's latest pick, shown in a passing strip: "Asha just picked Kacchi Biryani". */
+type LatestPick = { guest: string; menuItemId: string; at: number };
+
 type TableOrderingProps = {
   tableKey: string;
   menu: TableMenu;
@@ -50,6 +64,15 @@ type TableOrderingProps = {
 
 /** The Guest's own choice of language, kept on the phone across visits. */
 const LANGUAGE_KEY = "kd_language";
+
+/** The phone's Cart at one Table, kept on the phone so it survives a refresh or a dropped connection. */
+const cartKey = (tableKey: string) => `kd_cart:${tableKey}`;
+
+/** How long "Asha just picked …" stays up. */
+const PICK_STRIP_MS = 8000;
+
+/** How long the phone waits for picking to settle before it publishes its Cart to the Table. */
+const PUBLISH_DELAY_MS = 300;
 
 const WORDS = {
   en: {
@@ -82,11 +105,36 @@ const WORDS = {
     tableCode: "Enter your Table Code",
     askStaff: "Ask Staff for your Table's 4-digit code.",
     codeLabel: "Table Code",
+    nameLabel: "Your name",
+    namePlaceholder: "So your Table knows your picks",
     join: "Join Table",
     joining: "Checking…",
     wrongCode: "Wrong code. {n} tries left.",
     wrongCodeOneLeft: "Wrong code. 1 try left.",
     lockedOut: "Too many wrong codes. Wait 5 minutes or ask Staff.",
+    tabs: "Menu, Order and Bill",
+    menuTab: "Menu",
+    orderTab: "Order",
+    billTab: "Bill",
+    justPicked: "{guest} just picked {item}",
+    seeTablePicks: "see Table picks →",
+    pickedThis: "{guests} picked this",
+    meToo: "+ Me too",
+    picked: "{n} picked",
+    show: "Show ▸",
+    hide: "Hide ▾",
+    ourOrder: "Table {table} · our Order",
+    everyoneSees: "Everyone at this Table sees the same list.",
+    pickingNow: "Picking now",
+    notSentYet: "Picking · not sent yet",
+    sentToKitchen: "Sent to kitchen",
+    nothingSent: "Nothing sent yet.",
+    round: "Round {n}",
+    byYou: "by you",
+    by: "by {guest}",
+    WaitingForKitchen: "Waiting for kitchen",
+    alreadyOrdered: "Your Table has already ordered {n}× of this.",
+    billLater: "The Bill will show here as your Table orders.",
   },
   bn: {
     table: "টেবিল",
@@ -118,11 +166,36 @@ const WORDS = {
     tableCode: "আপনার টেবিল কোড দিন",
     askStaff: "টেবিলের ৪ সংখ্যার কোডের জন্য স্টাফকে জিজ্ঞাসা করুন।",
     codeLabel: "টেবিল কোড",
+    nameLabel: "আপনার নাম",
+    namePlaceholder: "যাতে টেবিলের সবাই আপনার পছন্দ বোঝে",
     join: "টেবিলে যোগ দিন",
     joining: "দেখা হচ্ছে…",
     wrongCode: "ভুল কোড। আর {n} বার চেষ্টা করা যাবে।",
     wrongCodeOneLeft: "ভুল কোড। আর ১ বার চেষ্টা করা যাবে।",
     lockedOut: "অনেকবার ভুল কোড দেওয়া হয়েছে। ৫ মিনিট অপেক্ষা করুন বা স্টাফকে জিজ্ঞাসা করুন।",
+    tabs: "মেনু, অর্ডার ও বিল",
+    menuTab: "মেনু",
+    orderTab: "অর্ডার",
+    billTab: "বিল",
+    justPicked: "{guest} এইমাত্র {item} বাছলেন",
+    seeTablePicks: "টেবিলের পছন্দ দেখুন →",
+    pickedThis: "{guests} এটি বেছেছেন",
+    meToo: "+ আমিও",
+    picked: "{n}টি বাছা হয়েছে",
+    show: "দেখুন ▸",
+    hide: "লুকান ▾",
+    ourOrder: "টেবিল {table} · আমাদের অর্ডার",
+    everyoneSees: "এই টেবিলের সবাই একই তালিকা দেখে।",
+    pickingNow: "এখন বাছা হচ্ছে",
+    notSentYet: "বাছা হচ্ছে · এখনো পাঠানো হয়নি",
+    sentToKitchen: "রান্নাঘরে পাঠানো হয়েছে",
+    nothingSent: "এখনো কিছু পাঠানো হয়নি।",
+    round: "রাউন্ড {n}",
+    byYou: "আপনি পাঠিয়েছেন",
+    by: "{guest} পাঠিয়েছেন",
+    WaitingForKitchen: "রান্নাঘরের অপেক্ষায়",
+    alreadyOrdered: "আপনার টেবিল এটি আগেই {n}টি অর্ডার করেছে।",
+    billLater: "আপনার টেবিল অর্ডার করলে বিল এখানে দেখা যাবে।",
   },
 } satisfies Record<Language, Record<string, string>>;
 
@@ -135,6 +208,13 @@ const fits = (item: MenuItem, filters: Filters) =>
   (!filters.vegetarian || item.tags.includes("Vegetarian")) && (!filters.noBeef || !item.tags.includes("ContainsBeef"));
 
 const toBanglaDigits = (text: string) => text.replace(/[0-9]/g, (d) => "০১২৩৪৫৬৭৮৯"[Number(d)]);
+
+/** A number as the Guest reads it: Bangla digits in Bangla. */
+const digits = (n: number, language: Language) => (language === "bn" ? toBanglaDigits(String(n)) : String(n));
+
+/** Words with their {placeholders} filled in. */
+const fill = (text: string, values: Record<string, string>) =>
+  text.replace(/\{(\w+)\}/g, (_, name: string) => values[name] ?? "");
 
 /** Why a Menu Item can't be added now, "Sold out today" or "available from 7:00"; null when it can. */
 function whyNotOrderable(item: MenuItem, language: Language, words: Words): string | null {
@@ -174,12 +254,47 @@ function Labels({ item, language, words }: { item: MenuItem; language: Language;
 const lineKey = (menuItemId: string, optionIds: string[], note: string | null) =>
   JSON.stringify([menuItemId, [...optionIds].sort(), note ?? ""]);
 
+/** How many of each Menu Item a Cart holds, whatever its Options. */
+const countByItem = (lines: { menuItemId: string; quantity: number }[]) =>
+  lines.reduce((counts, l) => counts.set(l.menuItemId, (counts.get(l.menuItemId) ?? 0) + l.quantity), new Map<string, number>());
+
+/** The other Guests' newest pick between two loads of the Table's Order: a Menu Item more of which is in their Cart. */
+function newestPick(before: GuestCart[], after: GuestCart[]): Omit<LatestPick, "at"> | null {
+  for (const cart of after) {
+    const had = countByItem(before.find((c) => c.guestId === cart.guestId)?.lines ?? []);
+    for (const [menuItemId, quantity] of countByItem(cart.lines)) {
+      if (quantity > (had.get(menuItemId) ?? 0)) {
+        return { guest: cart.guest, menuItemId };
+      }
+    }
+  }
+
+  return null;
+}
+
+/** The Cart this phone kept for the Table, or an empty one. */
+function keptCart(tableKey: string): CartLine[] {
+  try {
+    const kept = JSON.parse(localStorage.getItem(cartKey(tableKey)) ?? "[]") as CartLine[];
+
+    return Array.isArray(kept) ? kept : [];
+  } catch {
+    return [];
+  }
+}
+
+const toRequest = ({ menuItemId, quantity, optionIds, note }: CartLine): LineRequest => ({ menuItemId, quantity, optionIds, note });
+
 export function TableOrdering({ tableKey, menu }: TableOrderingProps) {
   const [language, setLanguage] = useState<Language>(menu.defaultLanguage);
   const [cart, setCart] = useState<CartLine[]>([]);
+  const [cartKept, setCartKept] = useState(false);
   const [state, setState] = useState<SendState>({ kind: "idle" });
   const [openItemId, setOpenItemId] = useState<string | null>(null);
   const [filters, setFilters] = useState<Filters>({ vegetarian: false, noBeef: false });
+  const [tab, setTab] = useState<Tab>("menu");
+  const [order, setOrder] = useState<TableOrder | null>(null);
+  const [latestPick, setLatestPick] = useState<LatestPick | null>(null);
 
   // The id of a Round that hasn't been confirmed yet; reused on Retry so the kitchen gets it once.
   const [pendingRoundId, setPendingRoundId] = useState<string | null>(null);
@@ -201,6 +316,126 @@ export function TableOrdering({ tableKey, menu }: TableOrderingProps) {
       }
     });
   }, [tableKey]);
+
+  // The Cart lives on the phone: back after a refresh, and kept as it changes.
+  useEffect(() => {
+    setCart(keptCart(tableKey));
+    setCartKept(true);
+  }, [tableKey]);
+
+  useEffect(() => {
+    if (cartKept) {
+      localStorage.setItem(cartKey(tableKey), JSON.stringify(cart));
+    }
+  }, [cart, cartKept, tableKey]);
+
+  // The rest of the Table sees the Cart as it changes; only this phone publishes it, once picking settles. While a
+  // Round is sending, the Cart is on its way to the kitchen, and the Round takes its place for the Table.
+  const sending = state.kind === "sending";
+  const latestCart = useRef(cart);
+  latestCart.current = cart;
+  const republish = useCallback(() => void publishCart(tableKey, latestCart.current.map(toRequest)), [tableKey]);
+
+  useEffect(() => {
+    if (!cartKept || seat !== "joined" || sending) {
+      return;
+    }
+
+    const publish = setTimeout(republish, PUBLISH_DELAY_MS);
+
+    return () => clearTimeout(publish);
+  }, [cart, cartKept, seat, sending, republish]);
+
+  // The Table's shared Order, reloaded on every hint; the others' newest pick shows for a moment. Hints come in
+  // bursts, so only the newest reload counts: an older answer arriving late never undoes a newer one.
+  const previousCarts = useRef<GuestCart[] | null>(null);
+  const reloads = useRef(0);
+  const reloadOrder = useCallback(async () => {
+    const reload = ++reloads.current;
+    const loaded = await getTableOrder(tableKey);
+    if (reload !== reloads.current) {
+      return;
+    }
+
+    if (loaded.kind === "forbidden") {
+      setSeat("needsCode");
+      return;
+    }
+
+    if (loaded.kind !== "ok") {
+      return;
+    }
+
+    const pick = previousCarts.current && newestPick(previousCarts.current, loaded.value.carts);
+    previousCarts.current = loaded.value.carts;
+    if (pick) {
+      setLatestPick({ ...pick, at: Date.now() });
+    }
+
+    setOrder(loaded.value);
+  }, [tableKey]);
+
+  useEffect(() => {
+    if (!latestPick) {
+      return;
+    }
+
+    const hide = setTimeout(() => setLatestPick(null), PICK_STRIP_MS);
+
+    return () => clearTimeout(hide);
+  }, [latestPick]);
+
+  // Live updates: the hub only says the Table's Order changed; the phone reloads it, also on every (re)connect,
+  // when it publishes its Cart again too, should a publish have been lost while it was away. The live client loads
+  // after the first screen, so it never weighs on it.
+  useEffect(() => {
+    if (seat !== "joined") {
+      return;
+    }
+
+    let disposed = false;
+    let stop = () => {};
+
+    void reloadOrder();
+    void import("@microsoft/signalr").then(({ HubConnectionBuilder, HubConnectionState }) => {
+      if (disposed) {
+        return;
+      }
+
+      const hub = new HubConnectionBuilder()
+        .withUrl(LIVE_HUB_PATH, { headers: deviceTokenHeaders() })
+        .withAutomaticReconnect()
+        .build();
+
+      const watch = async () => {
+        await hub.invoke("WatchTable", tableKey);
+        if (!disposed) {
+          void reloadOrder();
+        }
+      };
+      const rewatch = async () => {
+        await watch();
+        if (!disposed) {
+          republish();
+        }
+      };
+
+      hub.on("changed", () => !disposed && void reloadOrder());
+      hub.onreconnected(() => void rewatch().catch(() => {}));
+      hub.start().then(watch).catch(() => {});
+
+      stop = () => {
+        if (hub.state !== HubConnectionState.Disconnected) {
+          void hub.stop();
+        }
+      };
+    });
+
+    return () => {
+      disposed = true;
+      stop();
+    };
+  }, [seat, tableKey, reloadOrder, republish]);
 
   // After the first render, so the server's HTML (in the Restaurant's default language) matches.
   useEffect(() => {
@@ -232,6 +467,16 @@ export function TableOrdering({ tableKey, menu }: TableOrderingProps) {
   const openDetail = (id: string) => {
     history.pushState(null, "", `?item=${encodeURIComponent(id)}`);
     setOpenItemId(id);
+    setTab("menu");
+    scrollTo(0, 0);
+  };
+
+  const showTab = (next: Tab) => {
+    if (openItemId) {
+      history.back();
+    }
+
+    setTab(next);
     scrollTo(0, 0);
   };
 
@@ -249,6 +494,17 @@ export function TableOrdering({ tableKey, menu }: TableOrderingProps) {
   const count = cart.reduce((sum, l) => sum + l.quantity, 0);
   const total = cart.reduce((sum, l) => sum + unitPrice(l) * l.quantity, 0);
 
+  const others = order?.carts ?? [];
+  const rounds = order?.rounds ?? [];
+
+  /** Who else at the Table has a Menu Item in their Cart. */
+  const pickedBy = (menuItemId: string) =>
+    [...new Set(others.filter((c) => c.lines.some((l) => l.menuItemId === menuItemId)).map((c) => c.guest))];
+
+  /** How many of a Menu Item the Table's Rounds hold already. */
+  const alreadyOrdered = (menuItemId: string) =>
+    rounds.flatMap((r) => r.lines).filter((l) => l.menuItemId === menuItemId).reduce((sum, l) => sum + l.quantity, 0);
+
   /** Adds `delta` to the line with these picks and note, starting it if it isn't in the Cart yet. */
   const changeLine = (menuItemId: string, optionIds: string[], note: string | null, delta: number) => {
     setState({ kind: "idle" });
@@ -265,20 +521,22 @@ export function TableOrdering({ tableKey, menu }: TableOrderingProps) {
     });
   };
 
+  /** "Me too": another Guest's unsent pick, with its Options, into this phone's Cart; their note stays theirs. */
+  const meToo = (line: LineRequest) => changeLine(line.menuItemId, line.optionIds, null, 1);
+
   const send = async () => {
     const roundId = pendingRoundId ?? crypto.randomUUID();
     setPendingRoundId(roundId);
     setState({ kind: "sending" });
 
-    const lines = cart.map(({ menuItemId, quantity, optionIds, note }) => ({ menuItemId, quantity, optionIds, note }));
-
-    const outcome = await sendRound(tableKey, roundId, lines);
+    const outcome = await sendRound(tableKey, roundId, cart.map(toRequest));
 
     switch (outcome.kind) {
       case "ok":
         setCart([]);
         setPendingRoundId(null);
         setState({ kind: "sent" });
+        void reloadOrder();
         break;
       case "unreachable":
         // It may have arrived: Retry sends the same id, so the kitchen gets it once.
@@ -331,6 +589,11 @@ export function TableOrdering({ tableKey, menu }: TableOrderingProps) {
     );
   };
 
+  const latestItem = latestPick && items.get(latestPick.menuItemId);
+
+  // The Cart, its status and Send belong with the Menu and the Order; the Bill tab has none of them.
+  const ordering = tab !== "bill";
+
   return (
     <main lang={language}>
       <header className="top">
@@ -345,12 +608,28 @@ export function TableOrdering({ tableKey, menu }: TableOrderingProps) {
         </button>
       </header>
 
-      {openItem ? (
+      {tab === "order" ? (
+        <OrderTab
+          table={menu.table}
+          others={others}
+          rounds={rounds}
+          items={items}
+          language={language}
+          words={words}
+          onMeToo={meToo}
+        />
+      ) : tab === "bill" ? (
+        <section className="tab-page">
+          <h2>{words.billTab}</h2>
+          <p className="muted">{words.billLater}</p>
+        </section>
+      ) : openItem ? (
         <ItemDetail
           key={openItem.id}
           item={openItem}
           language={language}
           words={words}
+          alreadyOrdered={alreadyOrdered(openItem.id)}
           onAdd={(optionIds, note) => {
             changeLine(openItem.id, optionIds, note, 1);
             history.back();
@@ -385,20 +664,25 @@ export function TableOrdering({ tableKey, menu }: TableOrderingProps) {
             <section key={category.id} id={`c-${category.id}`} className="category">
               <h2>{t(category.name)}</h2>
 
-              {items.map((item) => (
-                <div className={canOrder(item) ? "item" : "item greyed"} key={item.id} data-testid="menu-item">
-                  <button type="button" className="open" onClick={() => openDetail(item.id)}>
-                    <b>{t(item.name)}</b>
-                    {t(item.shortDescription) && <span className="short">{t(item.shortDescription)}</span>}
-                    <Labels item={item} language={language} words={words} />
-                    <span className="meta">
-                      {servesLabel(item, language) && <span>{servesLabel(item, language)}</span>}
-                      <span className="price">{formatTaka(item.pricePoisha)}</span>
-                    </span>
-                  </button>
-                  {rowControl(item)}
-                </div>
-              ))}
+              {items.map((item) => {
+                const by = pickedBy(item.id);
+
+                return (
+                  <div className={canOrder(item) ? "item" : "item greyed"} key={item.id} data-testid="menu-item">
+                    <button type="button" className="open" onClick={() => openDetail(item.id)}>
+                      <b>{t(item.name)}</b>
+                      {t(item.shortDescription) && <span className="short">{t(item.shortDescription)}</span>}
+                      <Labels item={item} language={language} words={words} />
+                      {by.length > 0 && <span className="picked-by">👀 {fill(words.pickedThis, { guests: by.join(", ") })}</span>}
+                      <span className="meta">
+                        {servesLabel(item, language) && <span>{servesLabel(item, language)}</span>}
+                        <span className="price">{formatTaka(item.pricePoisha)}</span>
+                      </span>
+                    </button>
+                    {rowControl(item)}
+                  </div>
+                );
+              })}
             </section>
           ))}
         </>
@@ -406,7 +690,14 @@ export function TableOrdering({ tableKey, menu }: TableOrderingProps) {
 
       <div className="cartbar">
         <div className="inner">
-          {cart.length > 0 && (
+          {latestPick && latestItem && tab !== "order" && (
+            <button type="button" className="pick-strip" onClick={() => showTab("order")}>
+              👀 {fill(words.justPicked, { guest: latestPick.guest, item: t(latestItem.name) })}
+              <small>{words.seeTablePicks}</small>
+            </button>
+          )}
+
+          {ordering && cart.length > 0 && (
             <section className="cart" aria-label={words.cart}>
               {cart.map((line) => {
                 const item = items.get(line.menuItemId);
@@ -435,12 +726,16 @@ export function TableOrdering({ tableKey, menu }: TableOrderingProps) {
                   </div>
                 );
               })}
+
+              {others.map((other) => (
+                <FoldedCart key={other.guestId} cart={other} items={items} language={language} words={words} onMeToo={meToo} />
+              ))}
             </section>
           )}
 
-          {state.kind === "sent" && <div className="status sent">{words.sent}</div>}
-          {state.kind === "unreachable" && <div className="status failed">{words.unreachable}</div>}
-          {state.kind === "rejected" && (
+          {ordering && state.kind === "sent" && <div className="status sent">{words.sent}</div>}
+          {ordering && state.kind === "unreachable" && <div className="status failed">{words.unreachable}</div>}
+          {ordering && state.kind === "rejected" && (
             <div className="status failed" role="alert">
               {words.rejected}
               {state.reason && <small lang="en">{state.reason}</small>}
@@ -450,13 +745,161 @@ export function TableOrdering({ tableKey, menu }: TableOrderingProps) {
           {seat === "needsCode" ? (
             <TableCodeEntry tableKey={tableKey} language={language} words={words} onJoined={() => setSeat("joined")} />
           ) : (
-            <button className="send" disabled={count === 0 || state.kind === "sending"} onClick={send}>
-              {sendLabel}
-            </button>
+            ordering && (
+              <button className="send" disabled={count === 0 || state.kind === "sending"} onClick={send}>
+                {sendLabel}
+              </button>
+            )
           )}
+
+          <nav className="tabs" role="tablist" aria-label={words.tabs}>
+            {(["menu", "order", "bill"] as const).map((name) => (
+              <button
+                key={name}
+                type="button"
+                role="tab"
+                aria-selected={tab === name}
+                onClick={() => showTab(name)}
+              >
+                {words[`${name}Tab`]}
+                {name === "order" && rounds.length > 0 && ` (${digits(rounds.length, language)})`}
+              </button>
+            ))}
+          </nav>
         </div>
       </div>
     </main>
+  );
+}
+
+/** Lines of another Guest's Cart, each with "Me too" to copy it, with its Options, into this phone's Cart. */
+function GuestCartLines({
+  cart,
+  items,
+  language,
+  words,
+  onMeToo,
+}: {
+  cart: GuestCart;
+  items: Map<string, MenuItem>;
+  language: Language;
+  words: Words;
+  onMeToo: (line: LineRequest) => void;
+}) {
+  return cart.lines.map((line, index) => {
+    const item = items.get(line.menuItemId);
+    if (!item) {
+      return null;
+    }
+
+    const name = inLanguage(item.name, language);
+    const options = picked(item, line.optionIds).options.map((o) => inLanguage(o.name, language));
+
+    return (
+      <div key={index} className="line">
+        <div>
+          <span>
+            {digits(line.quantity, language)}× {name}
+          </span>
+          {options.length > 0 && <small>{options.join(" · ")}</small>}
+        </div>
+        {canOrder(item) && (
+          <button type="button" className="add" aria-label={`Me too: ${name} (${cart.guest})`} onClick={() => onMeToo(line)}>
+            {words.meToo}
+          </button>
+        )}
+      </div>
+    );
+  });
+}
+
+/** Another Guest's Cart in the Cart review: one line, which opens on tap. */
+function FoldedCart(props: {
+  cart: GuestCart;
+  items: Map<string, MenuItem>;
+  language: Language;
+  words: Words;
+  onMeToo: (line: LineRequest) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const { cart, language, words } = props;
+  const count = cart.lines.reduce((sum, l) => sum + l.quantity, 0);
+
+  return (
+    <div className="folded" data-testid="folded-cart">
+      <button type="button" className="fold" aria-expanded={open} onClick={() => setOpen(!open)}>
+        <span>
+          👀 <b>{cart.guest}</b> · {fill(words.picked, { n: digits(count, language) })}
+        </span>
+        <span className="muted">{open ? words.hide : words.show}</span>
+      </button>
+      {open && <GuestCartLines {...props} />}
+    </div>
+  );
+}
+
+/** The Order tab: what the others are picking now, and every Round sent to the kitchen, by whom and where it is. */
+function OrderTab({
+  table,
+  others,
+  rounds,
+  items,
+  language,
+  words,
+  onMeToo,
+}: {
+  table: string;
+  others: GuestCart[];
+  rounds: OrderRound[];
+  items: Map<string, MenuItem>;
+  language: Language;
+  words: Words;
+  onMeToo: (line: LineRequest) => void;
+}) {
+  return (
+    <section className="tab-page">
+      <h2>{fill(words.ourOrder, { table })}</h2>
+      <p className="muted">{words.everyoneSees}</p>
+
+      {others.length > 0 && (
+        <>
+          <h3>{words.pickingNow}</h3>
+          {others.map((cart) => (
+            <div key={cart.guestId} className="card picking" data-testid="picking-now">
+              <div className="head">
+                <b>{cart.guest}</b>
+                <span className="pill">{words.notSentYet}</span>
+              </div>
+              <GuestCartLines cart={cart} items={items} language={language} words={words} onMeToo={onMeToo} />
+            </div>
+          ))}
+          <h3>{words.sentToKitchen}</h3>
+        </>
+      )}
+
+      {rounds.length === 0 && <p className="muted">{words.nothingSent}</p>}
+
+      {rounds.map((round, index) => (
+        <div key={round.id} className="card" data-testid="order-round">
+          <div className="head">
+            <b>{fill(words.round, { n: digits(index + 1, language) })}</b>
+            <span className={`pill ${round.status}`}>{words[round.status]}</span>
+          </div>
+          <small className="muted">{round.mine ? words.byYou : fill(words.by, { guest: round.by })}</small>
+          {round.lines.map((line, i) => (
+            <div key={i} className="line">
+              <div>
+                <span>
+                  {digits(line.quantity, language)}× {inLanguage(line.name, language)}
+                </span>
+                {line.options.length > 0 && <small>{line.options.map((o) => inLanguage(o, language)).join(" · ")}</small>}
+                {line.note && <small className="note">“{line.note}”</small>}
+              </div>
+            </div>
+          ))}
+        </div>
+      ))}
+    </section>
   );
 }
 
@@ -468,11 +911,14 @@ function ItemDetail({
   item,
   language,
   words,
+  alreadyOrdered,
   onAdd,
 }: {
   item: MenuItem;
   language: Language;
   words: Words;
+  /** How many of it the Table's Rounds hold already. */
+  alreadyOrdered: number;
   onAdd: (optionIds: string[], note: string | null) => void;
 }) {
   const [picks, setPicks] = useState<string[]>([]);
@@ -507,6 +953,7 @@ function ItemDetail({
         <b>{formatTaka(withPicks.unitPricePoisha)}</b>
         {serves && <span className="serves">{serves}</span>}
       </p>
+      {alreadyOrdered > 0 && <p className="already">{fill(words.alreadyOrdered, { n: digits(alreadyOrdered, language) })}</p>}
       {t(item.shortDescription) && <p className="short">{t(item.shortDescription)}</p>}
       {t(item.longDescription) && <p className="long">{t(item.longDescription)}</p>}
       {t(item.ingredients) && (
@@ -582,8 +1029,9 @@ function ItemDetail({
 }
 
 /**
- * Where a phone that hasn't joined the Table enters the Table Code Staff tell the Guests seated there. A wrong code
- * says how many tries are left; after 5, the phone waits 5 minutes.
+ * Where a phone that hasn't joined the Table enters the Table Code Staff tell the Guests seated there, with the
+ * name the others will see on its picks. A wrong code says how many tries are left; after 5, the phone waits 5
+ * minutes.
  */
 function TableCodeEntry({
   tableKey,
@@ -596,6 +1044,7 @@ function TableCodeEntry({
   words: Words;
   onJoined: () => void;
 }) {
+  const [name, setName] = useState("");
   const [code, setCode] = useState("");
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
@@ -605,7 +1054,7 @@ function TableCodeEntry({
     setBusy(true);
     setProblem(null);
 
-    const outcome = await joinTable(tableKey, code);
+    const outcome = await joinTable(tableKey, code, name.trim());
     setBusy(false);
 
     if (outcome.kind === "ok") {
@@ -618,9 +1067,7 @@ function TableCodeEntry({
       setProblem(words.lockedOut);
     } else if (outcome.kind === "rejected" && outcome.triesLeft !== null) {
       setProblem(
-        outcome.triesLeft === 1
-          ? words.wrongCodeOneLeft
-          : words.wrongCode.replace("{n}", language === "bn" ? toBanglaDigits(String(outcome.triesLeft)) : String(outcome.triesLeft)),
+        outcome.triesLeft === 1 ? words.wrongCodeOneLeft : words.wrongCode.replace("{n}", digits(outcome.triesLeft, language)),
       );
     } else if (outcome.kind === "unreachable") {
       setProblem(words.unreachable);
@@ -633,6 +1080,16 @@ function TableCodeEntry({
     <form className="table-code" onSubmit={join}>
       <b>{words.tableCode}</b>
       <small>{words.askStaff}</small>
+      <input
+        className="name"
+        aria-label={words.nameLabel}
+        placeholder={words.namePlaceholder}
+        autoComplete="given-name"
+        maxLength={MAX_NAME_LENGTH}
+        required
+        value={name}
+        onChange={(e) => setName(e.target.value)}
+      />
       <div className="row">
         <input
           aria-label={words.codeLabel}
@@ -644,7 +1101,7 @@ function TableCodeEntry({
           value={code}
           onChange={(e) => setCode(e.target.value.replace(/\D/g, ""))}
         />
-        <button className="send" type="submit" disabled={busy || code.length !== TABLE_CODE_LENGTH}>
+        <button className="send" type="submit" disabled={busy || code.length !== TABLE_CODE_LENGTH || !name.trim()}>
           {busy ? words.joining : words.join}
         </button>
       </div>

@@ -69,12 +69,12 @@ public sealed class KhaidaiApp : WebApplicationFactory<Program>, IAsyncLifetime
 
     /// <summary>
     /// A Guest's phone that has joined the Restaurant's Table: its Guest entered the Table Code a Staff member told
-    /// them.
+    /// them, picking <paramref name="name"/> to show the others at the Table.
     /// </summary>
-    public async Task<GuestPhone> SeatedGuestPhone(SeededRestaurant restaurant)
+    public async Task<GuestPhone> SeatedGuestPhone(SeededRestaurant restaurant, string name = "Asha")
     {
         var phone = NewGuestPhone();
-        (await phone.EnterTableCode(restaurant.TableKey, await TableCode(restaurant))).EnsureSuccessStatusCode();
+        (await phone.EnterTableCode(restaurant.TableKey, await TableCode(restaurant), name)).EnsureSuccessStatusCode();
 
         return phone;
     }
