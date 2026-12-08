@@ -8,6 +8,7 @@ import {
   type EditorCategory,
   type EditorItem,
   type EditorMenu,
+  type EditorOptionGroup,
   type Language,
   type MenuEdit,
   type MenuEditorApi,
@@ -298,9 +299,76 @@ const newItem = (categoryId: string): MenuItemDraft => ({
   servesMin: null,
   servesMax: null,
   hidden: false,
+  optionGroups: [],
 });
 
 const toNumber = (text: string) => (text.trim() === "" ? null : Number(text));
+
+/** "From" and the optional "to" of serves-N, as typed; one number alone means exactly that many. */
+const servesFields = (min: number | null, max: number | null) => ({
+  servesFrom: min?.toString() ?? "",
+  servesTo: max !== null && max !== min ? String(max) : "",
+});
+
+/** An Option as typed in the form: numbers stay text until saved. `key` tells rows apart before they have ids. */
+type OptionForm = { key: string; id: string | null; name: Bilingual; adds: string; servesFrom: string; servesTo: string };
+
+type GroupForm = {
+  key: string;
+  id: string | null;
+  name: Bilingual;
+  pickSeveral: boolean;
+  required: boolean;
+  maxPicks: string;
+  options: OptionForm[];
+};
+
+const newKey = () => crypto.randomUUID();
+
+const newOption = (): OptionForm => ({ key: newKey(), id: null, name: EMPTY, adds: "", servesFrom: "", servesTo: "" });
+
+const newGroup = (): GroupForm => ({
+  key: newKey(),
+  id: null,
+  name: EMPTY,
+  pickSeveral: false,
+  required: false,
+  maxPicks: "",
+  options: [newOption()],
+});
+
+const groupForms = (groups: EditorOptionGroup[]): GroupForm[] =>
+  groups.map((g) => ({
+    key: newKey(),
+    id: g.id,
+    name: g.name,
+    pickSeveral: g.pickSeveral,
+    required: g.required,
+    maxPicks: g.maxPicks?.toString() ?? "",
+    options: g.options.map((o) => ({
+      key: newKey(),
+      id: o.id,
+      name: o.name,
+      adds: o.priceAdditionPoisha ? String(takaFromPoisha(o.priceAdditionPoisha)) : "",
+      ...servesFields(o.servesMin, o.servesMax),
+    })),
+  }));
+
+const optionGroups = (forms: GroupForm[]): EditorOptionGroup[] =>
+  forms.map((g) => ({
+    id: g.id,
+    name: g.name,
+    pickSeveral: g.pickSeveral,
+    required: g.required,
+    maxPicks: g.pickSeveral ? toNumber(g.maxPicks) : null,
+    options: g.options.map((o) => ({
+      id: o.id,
+      name: o.name,
+      priceAdditionPoisha: poishaFromTaka(Number(o.adds || 0)),
+      servesMin: toNumber(o.servesFrom),
+      servesMax: toNumber(o.servesTo),
+    })),
+  }));
 
 function ItemForm({
   categories,
@@ -320,10 +388,9 @@ function ItemForm({
   const [draft, setDraft] = useState<MenuItemDraft>(initial);
   // The price is typed in taka; the API counts it in poisha.
   const [price, setPrice] = useState(initial.pricePoisha ? String(takaFromPoisha(initial.pricePoisha)) : "");
-  const [servesFrom, setServesFrom] = useState(initial.servesMin?.toString() ?? "");
-  const [servesTo, setServesTo] = useState(
-    initial.servesMax !== null && initial.servesMax !== initial.servesMin ? String(initial.servesMax) : "",
-  );
+  const [servesFrom, setServesFrom] = useState(servesFields(initial.servesMin, initial.servesMax).servesFrom);
+  const [servesTo, setServesTo] = useState(servesFields(initial.servesMin, initial.servesMax).servesTo);
+  const [groups, setGroups] = useState(() => groupForms(initial.optionGroups));
   const { error, busy, submit } = useSubmit();
 
   const change = (patch: Partial<MenuItemDraft>) => setDraft({ ...draft, ...patch });
@@ -338,6 +405,7 @@ function ItemForm({
           servesMin: toNumber(servesFrom),
           // Left empty, the API takes "serves N" as exactly N.
           servesMax: toNumber(servesTo),
+          optionGroups: optionGroups(groups),
         }),
       onSaved,
     );
@@ -385,6 +453,7 @@ function ItemForm({
         <input type="checkbox" checked={draft.hidden} onChange={(e) => change({ hidden: e.target.checked })} />
         Hidden: Guests don't see it
       </label>
+      <OptionGroupsFields groups={groups} onChange={setGroups} />
       <Problem error={error} />
       <div className="actions">
         <button type="submit" disabled={busy || (!draft.name.en?.trim() && !draft.name.bn?.trim())}>
@@ -395,6 +464,131 @@ function ItemForm({
         </button>
       </div>
     </form>
+  );
+}
+
+/**
+ * A Menu Item's Option Groups, such as Portion or Extras, each with its Options. Saved with the Menu Item: a group
+ * or Option removed here is removed from the Menu.
+ */
+function OptionGroupsFields({ groups, onChange }: { groups: GroupForm[]; onChange: (groups: GroupForm[]) => void }) {
+  const changeGroup = (key: string, patch: Partial<GroupForm>) =>
+    onChange(groups.map((g) => (g.key === key ? { ...g, ...patch } : g)));
+
+  return (
+    <fieldset className="option-groups">
+      <legend>Option Groups</legend>
+
+      {groups.map((group) => {
+        const changeOption = (key: string, patch: Partial<OptionForm>) =>
+          changeGroup(group.key, { options: group.options.map((o) => (o.key === key ? { ...o, ...patch } : o)) });
+
+        return (
+          <div key={group.key} className="option-group" data-testid="option-group">
+            <BilingualInputs label="Group name" value={group.name} onChange={(name) => changeGroup(group.key, { name })} />
+            <div className="pair">
+              <Field label="Guests pick">
+                <select
+                  value={group.pickSeveral ? "several" : "one"}
+                  onChange={(e) => changeGroup(group.key, { pickSeveral: e.target.value === "several" })}
+                >
+                  <option value="one">one</option>
+                  <option value="several">several</option>
+                </select>
+              </Field>
+              {group.pickSeveral && (
+                <Field label="At most (optional)">
+                  <input
+                    type="number"
+                    inputMode="numeric"
+                    min={1}
+                    step={1}
+                    value={group.maxPicks}
+                    onChange={(e) => changeGroup(group.key, { maxPicks: e.target.value })}
+                  />
+                </Field>
+              )}
+              <label className="check">
+                <input
+                  type="checkbox"
+                  checked={group.required}
+                  onChange={(e) => changeGroup(group.key, { required: e.target.checked })}
+                />
+                Required
+              </label>
+            </div>
+
+            <div className="options">
+              {group.options.map((option) => (
+                <div key={option.key} className="option" data-testid="option">
+                  <BilingualInputs
+                    label="Option name"
+                    value={option.name}
+                    onChange={(name) => changeOption(option.key, { name })}
+                  />
+                  <Field label="Adds (taka)">
+                    <input
+                      type="number"
+                      inputMode="numeric"
+                      min={0}
+                      step={1}
+                      value={option.adds}
+                      onChange={(e) => changeOption(option.key, { adds: e.target.value })}
+                    />
+                  </Field>
+                  <Field label="Serves instead">
+                    <input
+                      type="number"
+                      inputMode="numeric"
+                      min={1}
+                      step={1}
+                      value={option.servesFrom}
+                      onChange={(e) => changeOption(option.key, { servesFrom: e.target.value })}
+                    />
+                  </Field>
+                  <Field label="to (optional)">
+                    <input
+                      type="number"
+                      inputMode="numeric"
+                      min={1}
+                      step={1}
+                      value={option.servesTo}
+                      onChange={(e) => changeOption(option.key, { servesTo: e.target.value })}
+                    />
+                  </Field>
+                  <button
+                    type="button"
+                    className="link danger"
+                    onClick={() => changeGroup(group.key, { options: group.options.filter((o) => o.key !== option.key) })}
+                  >
+                    Remove Option
+                  </button>
+                </div>
+              ))}
+              <button
+                type="button"
+                className="link"
+                onClick={() => changeGroup(group.key, { options: [...group.options, newOption()] })}
+              >
+                + Add an Option
+              </button>
+            </div>
+
+            <button
+              type="button"
+              className="link danger"
+              onClick={() => onChange(groups.filter((g) => g.key !== group.key))}
+            >
+              Remove group
+            </button>
+          </div>
+        );
+      })}
+
+      <button type="button" className="link" onClick={() => onChange([...groups, newGroup()])}>
+        + Add an Option Group
+      </button>
+    </fieldset>
   );
 }
 

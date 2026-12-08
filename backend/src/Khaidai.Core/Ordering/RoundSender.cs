@@ -4,7 +4,8 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Khaidai.Core.Ordering;
 
-public sealed record LineToSend(Guid MenuItemId, int Quantity);
+/// <summary>A Cart line: a Menu Item with the Options picked for it, a quantity and an optional note.</summary>
+public sealed record LineToSend(Guid MenuItemId, int Quantity, IReadOnlyList<Guid> OptionIds, string? Note);
 
 /// <summary>A Round the Kitchen has; <paramref name="IsNew"/> is false when a retry finds it sent already.</summary>
 public sealed record SentRound(Round Round, bool IsNew);
@@ -43,12 +44,30 @@ public sealed class RoundSender(KhaidaiDb db, OrderableMenu orderable, TimeProvi
             return Refusal.Invalid("Every line needs a quantity of at least 1.");
         }
 
+        if (lines.Any(l => Note(l)?.Length > RoundLine.MaxNoteLength))
+        {
+            return Refusal.Invalid($"A note has at most {RoundLine.MaxNoteLength} characters.");
+        }
+
         var ids = lines.Select(l => l.MenuItemId).Distinct().ToList();
         var items = await orderable.Find(ids);
 
         if (items.Count != ids.Count)
         {
             return Refusal.Invalid("A line is not on this Restaurant's Menu.");
+        }
+
+        var frozen = new List<RoundLine>();
+        foreach (var line in lines)
+        {
+            switch (items[line.MenuItemId].Pick(line.OptionIds))
+            {
+                case Outcome<PickedItem>.Refused refused:
+                    return refused.Refusal;
+                case Outcome<PickedItem>.Done { Value: var picked }:
+                    frozen.Add(FreezeLine(picked, line, frozen.Count));
+                    break;
+            }
         }
 
         var now = clock.GetUtcNow();
@@ -58,7 +77,7 @@ public sealed class RoundSender(KhaidaiDb db, OrderableMenu orderable, TimeProvi
             RestaurantId = table.RestaurantId,
             DeviceToken = deviceToken,
             SentAt = now,
-            Lines = lines.Select((line, position) => FreezeLine(line, position, items[line.MenuItemId])).ToList(),
+            Lines = frozen,
         };
 
         // Two phones can send the first Round at the same moment, and a phone can retry a Round
@@ -94,17 +113,42 @@ public sealed class RoundSender(KhaidaiDb db, OrderableMenu orderable, TimeProvi
         }
     }
 
-    private static RoundLine FreezeLine(LineToSend line, int position, MenuItem item) => new()
+    /// <summary>The line as it stays: its texts and prices copied, so later Menu edits never reach it.</summary>
+    private static RoundLine FreezeLine(PickedItem picked, LineToSend line, int position)
     {
-        Id = Guid.CreateVersion7(),
-        RestaurantId = item.RestaurantId,
-        Position = position,
-        MenuItemId = item.Id,
-        NameEn = item.Name.En,
-        NameBn = item.Name.Bn,
-        UnitPricePoisha = item.PricePoisha,
-        Quantity = line.Quantity,
-    };
+        var item = picked.Item;
+        var id = Guid.CreateVersion7();
+
+        return new RoundLine
+        {
+            Id = id,
+            RestaurantId = item.RestaurantId,
+            Position = position,
+            MenuItemId = item.Id,
+            NameEn = item.Name.En,
+            NameBn = item.Name.Bn,
+            UnitPricePoisha = picked.UnitPricePoisha,
+            Quantity = line.Quantity,
+            Note = Note(line),
+            Options = picked.Options
+                .Select((option, optionPosition) => new RoundLineOption
+                {
+                    Id = Guid.CreateVersion7(),
+                    RestaurantId = item.RestaurantId,
+                    RoundLineId = id,
+                    Position = optionPosition,
+                    OptionId = option.Id,
+                    NameEn = option.Name.En,
+                    NameBn = option.Name.Bn,
+                    PriceAdditionPoisha = option.PriceAdditionPoisha,
+                })
+                .ToList(),
+        };
+    }
+
+    /// <summary>The note as the Guest meant it: trimmed, and a blank one is none.</summary>
+    private static string? Note(LineToSend line) =>
+        string.IsNullOrWhiteSpace(line.Note) ? null : line.Note.Trim();
 
     private async Task<Order> OpenOrderOf(Guid tableId, Guid restaurantId, DateTimeOffset now)
     {

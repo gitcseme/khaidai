@@ -37,3 +37,19 @@ button { font: inherit; cursor: pointer; border: 0; }
 .detail .long { white-space: pre-line; }
 .back { justify-self: start; background: none; color: var(--brand); font-weight: 700; padding: 4px 0; }
 .buy { display: flex; justify-content: space-between; align-items: center; margin-top: 12px; font-size: 17px; }
+.group { border: 1px solid var(--line); border-radius: 10px; padding: 8px 12px 10px; margin: 8px 0 0; display: grid; gap: 4px; }
+.group legend { font-weight: 700; padding: 0 4px; }
+.group legend small { font-weight: 400; color: var(--mute); margin-left: 6px; }
+.pick { display: flex; align-items: center; gap: 10px; padding: 6px 0; }
+.pick input { width: 18px; height: 18px; accent-color: var(--brand); }
+.pick .extra { margin-left: auto; color: var(--mute); }
+.pick:has(input:disabled) { opacity: .5; }
+.note-field { display: grid; gap: 4px; margin-top: 8px; font-size: 14px; color: var(--mute); }
+.note-field textarea { font: inherit; color: var(--ink); border: 1px solid var(--line); border-radius: 8px; padding: 8px; resize: vertical; }
+.detail .send { margin-top: 8px; }
+.cart { max-height: 35vh; overflow-y: auto; margin-bottom: 8px; border-bottom: 1px solid var(--line); }
+.cart .line { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 6px 0; }
+.cart .line div { display: grid; min-width: 0; }
+.cart .line small { color: var(--mute); font-size: 12px; }
+.cart .line .note { font-style: italic; }
+.detail .price { margin: 0; display: flex; gap: 10px; align-items: baseline; font-size: 17px; }

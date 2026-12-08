@@ -19,7 +19,50 @@ public sealed record MenuItemRequest(
     long PricePoisha,
     int? ServesMin,
     int? ServesMax,
-    bool Hidden);
+    bool Hidden,
+    IReadOnlyList<OptionGroupRequest>? OptionGroups = null);
+
+/// <param name="Id">An Option Group the Menu Item has already, to keep; null for a new one.</param>
+/// <param name="MaxPicks">Pick-several only: at most this many Options; null for no maximum.</param>
+public sealed record OptionGroupRequest(
+    Guid? Id,
+    Bilingual Name,
+    bool PickSeveral,
+    bool Required,
+    int? MaxPicks,
+    IReadOnlyList<OptionRequest> Options);
+
+/// <param name="Id">An Option the group has already, to keep; null for a new one.</param>
+/// <param name="PriceAdditionPoisha">Added to the Menu Item's price; whole taka, in poisha.</param>
+/// <param name="ServesMin">Overrides the Menu Item's serves-N when picked; null to leave it.</param>
+public sealed record OptionRequest(
+    Guid? Id,
+    Bilingual Name,
+    long PriceAdditionPoisha,
+    int? ServesMin = null,
+    int? ServesMax = null);
+
+public sealed record OptionGroupDto(
+    Guid Id,
+    Bilingual Name,
+    bool PickSeveral,
+    bool Required,
+    int? MaxPicks,
+    IReadOnlyList<OptionDto> Options)
+{
+    /// <summary>The group as the editor sends it back unchanged, ids and all.</summary>
+    public OptionGroupRequest AsRequest() => new(
+        Id,
+        Name,
+        PickSeveral,
+        Required,
+        MaxPicks,
+        Options.Select(o => new OptionRequest(o.Id, o.Name, o.PriceAdditionPoisha, o.ServesMin, o.ServesMax)).ToList());
+
+    public OptionDto Option(string nameEn) => Options.Single(o => o.Name.En == nameEn);
+}
+
+public sealed record OptionDto(Guid Id, Bilingual Name, long PriceAdditionPoisha, int? ServesMin, int? ServesMax);
 
 public sealed record OrderRequest(IReadOnlyList<Guid> Ids);
 
@@ -39,7 +82,24 @@ public sealed record EditorItemDto(
     long PricePoisha,
     int? ServesMin,
     int? ServesMax,
-    bool Hidden);
+    bool Hidden,
+    IReadOnlyList<OptionGroupDto> OptionGroups)
+{
+    public OptionGroupDto Group(string nameEn) => OptionGroups.Single(g => g.Name.En == nameEn);
+
+    /// <summary>The Menu Item as the editor sends it back unchanged, ids and all.</summary>
+    public MenuItemRequest AsRequest() => new(
+        CategoryId,
+        Name,
+        ShortDescription,
+        LongDescription,
+        Ingredients,
+        PricePoisha,
+        ServesMin,
+        ServesMax,
+        Hidden,
+        OptionGroups.Select(g => g.AsRequest()).ToList());
+}
 
 /// <param name="Editor">"Staff" or "KhaidaiAdmin".</param>
 public sealed record MenuEditDto(DateTimeOffset At, string Editor, string By, string What);

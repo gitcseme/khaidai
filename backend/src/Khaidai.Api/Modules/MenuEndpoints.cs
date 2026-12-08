@@ -23,7 +23,21 @@ public static class MenuEndpoints
         Bilingual Ingredients,
         long PricePoisha,
         int? ServesMin,
-        int? ServesMax);
+        int? ServesMax,
+        IReadOnlyList<OptionGroupDto> OptionGroups);
+
+    /// <param name="MaxPicks">Pick-several only: at most this many Options; null for no maximum.</param>
+    public sealed record OptionGroupDto(
+        Guid Id,
+        Bilingual Name,
+        bool PickSeveral,
+        bool Required,
+        int? MaxPicks,
+        IReadOnlyList<OptionDto> Options);
+
+    /// <param name="PriceAdditionPoisha">Added to the Menu Item's price when picked.</param>
+    /// <param name="ServesMin">With <paramref name="ServesMax"/>, the serves-N picking it gives; null leaves the Menu Item's.</param>
+    public sealed record OptionDto(Guid Id, Bilingual Name, long PriceAdditionPoisha, int? ServesMin, int? ServesMax);
 
     public static void MapMenu(this IEndpointRouteBuilder app)
     {
@@ -47,5 +61,20 @@ public static class MenuEndpoints
         m.Ingredients,
         m.PricePoisha,
         m.ServesMin,
-        m.ServesMax);
+        m.ServesMax,
+        ToDto(m.OptionGroups));
+
+    /// <summary>A Menu Item's Option Groups, the same for Guests and the Menu editor.</summary>
+    public static IReadOnlyList<OptionGroupDto> ToDto(IEnumerable<OptionGroup> groups) =>
+        groups
+            .Select(g => new OptionGroupDto(
+                g.Id,
+                g.Name,
+                g.PickSeveral,
+                g.Required,
+                g.MaxPicks,
+                g.Options
+                    .Select(o => new OptionDto(o.Id, o.Name, o.PriceAdditionPoisha, o.ServesMin, o.ServesMax))
+                    .ToList()))
+            .ToList();
 }

@@ -77,3 +77,10 @@ h1 { font-size: 20px; margin: 0 0 12px; }
 .item-form .actions { display: flex; gap: 16px; align-items: center; }
 .history ul { margin: 8px 0 0; padding-left: 18px; display: grid; gap: 4px; font-size: 14px; color: #adb5bd; }
 .history summary { cursor: pointer; font-weight: 700; }
+.round .line .options { font-size: 15px; color: #495057; }
+.round .line .note { font-size: 15px; font-style: italic; color: #c92a2a; }
+.option-groups { display: grid; gap: 12px; border: 1px solid #343a40; border-radius: 8px; padding: 12px; }
+.option-groups legend { color: #adb5bd; padding: 0 4px; }
+.option-group { display: grid; gap: 8px; padding: 12px; border-radius: 8px; background: #1a1d21; }
+.option-group .options { display: grid; gap: 8px; padding-left: 12px; border-left: 2px solid #343a40; }
+.option { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 8px; align-items: end; }

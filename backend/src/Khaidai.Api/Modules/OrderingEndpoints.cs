@@ -6,7 +6,9 @@ namespace Khaidai.Api.Modules;
 
 public static class OrderingEndpoints
 {
-    public sealed record LineRequest(Guid MenuItemId, int Quantity);
+    /// <param name="OptionIds">The Options picked for this line; none when left out.</param>
+    /// <param name="Note">The Guest's note for the Kitchen, up to 100 characters.</param>
+    public sealed record LineRequest(Guid MenuItemId, int Quantity, IReadOnlyList<Guid>? OptionIds, string? Note);
 
     public sealed record RoundRequest(Guid Id, IReadOnlyList<LineRequest> Lines);
 
@@ -30,7 +32,7 @@ public static class OrderingEndpoints
         LiveHints hints)
     {
         var lines = (request.Lines ?? [])
-            .Select(l => new LineToSend(l.MenuItemId, l.Quantity))
+            .Select(l => new LineToSend(l.MenuItemId, l.Quantity, l.OptionIds ?? [], l.Note))
             .ToList();
 
         var outcome = await sender.Send(tableKey, request.Id, http.DeviceToken(), lines);

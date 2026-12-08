@@ -8,7 +8,8 @@ public sealed record MenuSection(Category Category, IReadOnlyList<MenuItem> Item
 
 /// <summary>
 /// The Menu as a Guest can order from it now. Whether a Menu Item can be ordered is decided here only: Hidden
-/// today; Sold Out, Serving Hours and Option Groups next. The unit of work is scoped to the Restaurant already.
+/// today; Sold Out and Serving Hours next. Which Options a Guest may pick is the Menu Item's own rule
+/// (<see cref="MenuItem.Pick"/>). The unit of work is scoped to the Restaurant already.
 /// </summary>
 public sealed class OrderableMenu(KhaidaiDb db)
 {
@@ -22,7 +23,7 @@ public sealed class OrderableMenu(KhaidaiDb db)
 
     /// <summary>The orderable Menu Items among these ids; an id missing from the answer can't be ordered now.</summary>
     public async Task<IReadOnlyDictionary<Guid, MenuItem>> Find(IReadOnlyCollection<Guid> ids) =>
-        await Orderable.Where(m => ids.Contains(m.Id)).ToDictionaryAsync(m => m.Id);
+        await Orderable.WithOptionGroups().Where(m => ids.Contains(m.Id)).ToDictionaryAsync(m => m.Id);
 
     private IQueryable<MenuItem> Orderable => db.MenuItems.Where(m => !m.Hidden);
 }
@@ -34,8 +35,16 @@ internal static class MenuSections
     public static async Task<IReadOnlyList<MenuSection>> Load(KhaidaiDb db, IQueryable<MenuItem> items)
     {
         var categories = await db.Categories.OrderBy(c => c.Position).ToListAsync();
-        var itemsByCategory = (await items.OrderBy(m => m.Position).ToListAsync()).ToLookup(m => m.CategoryId);
+        var itemsByCategory = (await items.WithOptionGroups().OrderBy(m => m.Position).ToListAsync())
+            .ToLookup(m => m.CategoryId);
 
         return categories.Select(c => new MenuSection(c, itemsByCategory[c.Id].ToList())).ToList();
     }
+
+    /// <summary>The Menu Items with their Option Groups and Options, each in order.</summary>
+    public static IQueryable<MenuItem> WithOptionGroups(this IQueryable<MenuItem> items) =>
+        items
+            .Include(m => m.OptionGroups.OrderBy(g => g.Position))
+            .ThenInclude(g => g.Options.OrderBy(o => o.Position))
+            .AsSplitQuery();
 }
