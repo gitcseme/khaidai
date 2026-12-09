@@ -3,7 +3,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import {
   canOrder,
+  copyRound,
   deviceTokenHeaders,
+  meTooFromRound,
   picked,
   formatTaka,
   getJoined,
@@ -22,12 +24,14 @@ import {
   TABLE_CODE_LENGTH,
   tagLabel,
   type Bilingual,
+  type CopiedPicks,
   type GuestCart,
   type Language,
   type LineRequest,
   type MenuItem,
   type OptionGroup,
   type OrderRound,
+  type Outcome,
   type TableMenu,
   type TableOrder,
 } from "@khaidai/api-client";
@@ -77,8 +81,17 @@ const PUBLISH_DELAY_MS = 300;
 /** How long a notice about a Round ("Round 1 is Ready") stays up. */
 const NOTICE_MS = 8000;
 
-/** A notice about what the Kitchen did to a Round, told to every phone at the Table. */
-type Notice = { words: "acceptedNotice" | "etaNotice" | "readyNotice" | "voidedNotice"; round: number; minutes: number | null; at: number };
+/**
+ * A notice about what the Kitchen or Staff did to a Round, told to every phone at the Table; `item` names the item
+ * Staff Voided.
+ */
+type Notice = {
+  words: "acceptedNotice" | "etaNotice" | "readyNotice" | "voidedNotice" | "itemVoidedNotice";
+  round: number;
+  minutes: number | null;
+  item?: Bilingual;
+  at: number;
+};
 
 /** Minutes left of a cooking Round's ETA, `elapsedMs` after it was read; 0 or less once the ETA has run out. */
 const minutesLeft = (round: OrderRound, elapsedMs: number) =>
@@ -113,6 +126,11 @@ function roundNotice(before: OrderRound[], after: OrderRound[]): Notice | null {
       notice = { words: "readyNotice", round: index + 1, minutes: null, at };
     } else if (round.status === "Voided" && was.status !== "Voided") {
       notice = { words: "voidedNotice", round: index + 1, minutes: null, at };
+    }
+
+    const voided = round.lines.find((l) => l.voided && !was.lines.find((w) => w.id === l.id)?.voided);
+    if (voided && round.status !== "Voided") {
+      notice = { words: "itemVoidedNotice", round: index + 1, minutes: null, item: voided.name, at };
     }
   });
 
@@ -199,6 +217,18 @@ const WORDS = {
     etaNotice: "Round {round} has a new ETA · ~{n} min",
     readyNotice: "Round {round} is Ready",
     voidedNotice: "Round {round} was removed by Staff",
+    itemVoidedNotice: "{item} was removed by Staff",
+    byStaff: "by Staff",
+    removedByStaff: "removed by Staff",
+    copyPicks: "Copy {guest}'s picks to my Cart",
+    copyMyPicks: "Copy my picks to my Cart",
+    copyStaffPicks: "Copy these picks to my Cart",
+    copied: "Added to your Cart. Change anything before you send.",
+    skipped: "Not added: {items}.",
+    skippedVoided: "{item} (removed by Staff)",
+    skippedSoldOut: "{item} (sold out)",
+    skippedNotOrderable: "{item} (can't be ordered now)",
+    copyFailed: "Couldn't copy. Check your connection and try again.",
     alreadyOrdered: "Your Table has already ordered {n}× of this.",
     billLater: "The Bill will show here as your Table orders.",
   },
@@ -268,6 +298,18 @@ const WORDS = {
     etaNotice: "রাউন্ড {round}-এর নতুন সময় · ~{n} মিনিট",
     readyNotice: "রাউন্ড {round} তৈরি",
     voidedNotice: "রাউন্ড {round} স্টাফ সরিয়ে দিয়েছেন",
+    itemVoidedNotice: "{item} স্টাফ সরিয়ে দিয়েছেন",
+    byStaff: "স্টাফ পাঠিয়েছেন",
+    removedByStaff: "স্টাফ সরিয়ে দিয়েছেন",
+    copyPicks: "{guest}-এর পছন্দ আমার কার্টে নিন",
+    copyMyPicks: "আমার পছন্দ আবার কার্টে নিন",
+    copyStaffPicks: "এই পছন্দগুলো আমার কার্টে নিন",
+    copied: "আপনার কার্টে যোগ হয়েছে। পাঠানোর আগে বদলাতে পারেন।",
+    skipped: "যোগ হয়নি: {items}।",
+    skippedVoided: "{item} (স্টাফ সরিয়ে দিয়েছেন)",
+    skippedSoldOut: "{item} (আজ শেষ)",
+    skippedNotOrderable: "{item} (এখন অর্ডার করা যাবে না)",
+    copyFailed: "নেওয়া যায়নি। সংযোগ দেখে আবার চেষ্টা করুন।",
     alreadyOrdered: "আপনার টেবিল এটি আগেই {n}টি অর্ডার করেছে।",
     billLater: "আপনার টেবিল অর্ডার করলে বিল এখানে দেখা যাবে।",
   },
@@ -370,6 +412,8 @@ export function TableOrdering({ tableKey, menu }: TableOrderingProps) {
   const [order, setOrder] = useState<TableOrder | null>(null);
   const [latestPick, setLatestPick] = useState<LatestPick | null>(null);
   const [notice, setNotice] = useState<Notice | null>(null);
+  // What copying from a sent Round did: added to the Cart, and what it left out.
+  const [copyNote, setCopyNote] = useState<string | null>(null);
   const [orderReadAt, setOrderReadAt] = useState(0);
   const now = useNow(10_000);
 
@@ -480,6 +524,16 @@ export function TableOrdering({ tableKey, menu }: TableOrderingProps) {
 
     return () => clearTimeout(hide);
   }, [notice]);
+
+  useEffect(() => {
+    if (!copyNote) {
+      return;
+    }
+
+    const hide = setTimeout(() => setCopyNote(null), NOTICE_MS);
+
+    return () => clearTimeout(hide);
+  }, [copyNote]);
 
   // Live updates: the hub only says the Table's Order changed; the phone reloads it, also on every (re)connect,
   // when it publishes its Cart again too, should a publish have been lost while it was away. The live client loads
@@ -597,11 +651,13 @@ export function TableOrdering({ tableKey, menu }: TableOrderingProps) {
   const pickedBy = (menuItemId: string) =>
     [...new Set(others.filter((c) => c.lines.some((l) => l.menuItemId === menuItemId)).map((c) => c.guest))];
 
-  /** How many of a Menu Item the Table's Rounds hold already; a Round Staff removed holds none. */
+  /** How many of a Menu Item the Table's Rounds hold already; a Round or an item Staff removed holds none. */
   const alreadyOrdered = (menuItemId: string) =>
     rounds
       .filter((r) => r.status !== "Voided")
-      .flatMap((r) => r.lines).filter((l) => l.menuItemId === menuItemId).reduce((sum, l) => sum + l.quantity, 0);
+      .flatMap((r) => r.lines)
+      .filter((l) => l.menuItemId === menuItemId && !l.voided)
+      .reduce((sum, l) => sum + l.quantity, 0);
 
   /** Adds `delta` to the line with these picks and note, starting it if it isn't in the Cart yet. */
   const changeLine = (menuItemId: string, optionIds: string[], note: string | null, delta: number) => {
@@ -621,6 +677,26 @@ export function TableOrdering({ tableKey, menu }: TableOrderingProps) {
 
   /** "Me too": another Guest's unsent pick, with its Options, into this phone's Cart; their note stays theirs. */
   const meToo = (line: LineRequest) => changeLine(line.menuItemId, line.optionIds, null, 1);
+
+  /**
+   * Copying from a sent Round ("+ Me too" on a line, or a whole Round): the server says what can be ordered now, it
+   * goes into this phone's Cart, and the Guest lands back on the Menu, told what was left out.
+   */
+  const copyFromRound = async (copying: Promise<Outcome<CopiedPicks>>) => {
+    const outcome = await copying;
+    if (outcome.kind !== "ok") {
+      setCopyNote(words.copyFailed);
+      return;
+    }
+
+    const { lines, skipped } = outcome.value;
+    lines.forEach((l) => changeLine(l.menuItemId, l.optionIds, l.note, l.quantity));
+    const left = skipped
+      .map((s) => fill(words[`skipped${s.reason}`], { item: t(s.name) }))
+      .join(", ");
+    setCopyNote([lines.length > 0 ? words.copied : "", left ? fill(words.skipped, { items: left }) : ""].filter(Boolean).join(" "));
+    showTab("menu");
+  };
 
   const send = async () => {
     const roundId = pendingRoundId ?? crypto.randomUUID();
@@ -716,6 +792,8 @@ export function TableOrdering({ tableKey, menu }: TableOrderingProps) {
           language={language}
           words={words}
           onMeToo={meToo}
+          onMeTooFromRound={(roundId, lineId) => void copyFromRound(meTooFromRound(tableKey, roundId, lineId))}
+          onCopyRound={(roundId) => void copyFromRound(copyRound(tableKey, roundId))}
         />
       ) : tab === "bill" ? (
         <section className="tab-page">
@@ -794,7 +872,14 @@ export function TableOrdering({ tableKey, menu }: TableOrderingProps) {
               {fill(words[notice.words], {
                 round: digits(notice.round, language),
                 n: notice.minutes === null ? "" : digits(notice.minutes, language),
+                item: notice.item ? t(notice.item) : "",
               })}
+            </div>
+          )}
+
+          {copyNote && (
+            <div className="notice copied" role="status">
+              {copyNote}
             </div>
           )}
 
@@ -956,6 +1041,8 @@ function OrderTab({
   language,
   words,
   onMeToo,
+  onMeTooFromRound,
+  onCopyRound,
 }: {
   table: string;
   others: GuestCart[];
@@ -966,6 +1053,10 @@ function OrderTab({
   language: Language;
   words: Words;
   onMeToo: (line: LineRequest) => void;
+  /** "+ Me too" on a line of a sent Round. */
+  onMeTooFromRound: (roundId: string, lineId: string) => void;
+  /** "Copy <Guest>'s picks to my Cart": a whole sent Round. */
+  onCopyRound: (roundId: string) => void;
 }) {
   return (
     <section className="tab-page">
@@ -998,18 +1089,39 @@ function OrderTab({
               {statusWords(round, elapsedMs, language, words)}
             </span>
           </div>
-          <small className="muted">{round.mine ? words.byYou : fill(words.by, { guest: round.by })}</small>
-          {round.lines.map((line, i) => (
-            <div key={i} className="line">
-              <div>
-                <span>
-                  {digits(line.quantity, language)}× {inLanguage(line.name, language)}
-                </span>
-                {line.options.length > 0 && <small>{line.options.map((o) => inLanguage(o, language)).join(" · ")}</small>}
-                {line.note && <small className="note">“{line.note}”</small>}
+          <small className="muted">
+            {round.byStaff ? words.byStaff : round.mine ? words.byYou : fill(words.by, { guest: round.by })}
+          </small>
+          {round.lines.map((line) => {
+            const name = inLanguage(line.name, language);
+            const quantityAndName = `${digits(line.quantity, language)}× ${name}`;
+
+            return (
+              <div key={line.id} className={line.voided ? "line voided" : "line"} data-testid="round-line">
+                <div>
+                  <span>{line.voided ? <s>{quantityAndName}</s> : quantityAndName}</span>
+                  {line.voided && <small className="removed">{words.removedByStaff}</small>}
+                  {line.options.length > 0 && <small>{line.options.map((o) => inLanguage(o, language)).join(" · ")}</small>}
+                  {line.note && <small className="note">“{line.note}”</small>}
+                </div>
+                {!line.voided && round.status !== "Voided" && (
+                  <button
+                    type="button"
+                    className="add"
+                    aria-label={`Me too: ${name} (${fill(words.round, { n: digits(index + 1, language) })})`}
+                    onClick={() => onMeTooFromRound(round.id, line.id)}
+                  >
+                    {words.meToo}
+                  </button>
+                )}
               </div>
-            </div>
-          ))}
+            );
+          })}
+          {round.status !== "Voided" && round.lines.some((l) => !l.voided) && (
+            <button type="button" className="copy" onClick={() => onCopyRound(round.id)}>
+              {round.byStaff ? words.copyStaffPicks : round.mine ? words.copyMyPicks : fill(words.copyPicks, { guest: round.by })}
+            </button>
+          )}
         </div>
       ))}
     </section>

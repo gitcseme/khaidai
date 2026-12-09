@@ -36,7 +36,7 @@ test("a Manager sets up a Table and prints its QR card; a Guest joins it with th
 
   const code = (await row.getByLabel(`Table Code for Table ${label}`).textContent())!.trim();
   expect(code).toMatch(/^\d{4}$/);
-  const shortUrl = (await row.getByRole("link").textContent())!.trim();
+  const shortUrl = (await row.getByRole("link", { name: /^http/ }).textContent())!.trim();
   expect(shortUrl).toMatch(/^http:\/\/localhost:3000\/t\/[a-z0-9]+$/);
 
   const download = manager.waitForEvent("download");
@@ -80,7 +80,7 @@ test("a deleted Table's QR code tells the Guest the table no longer exists", asy
   await manager.getByLabel("Table label").fill(label);
   await manager.getByRole("button", { name: "Add Table" }).click();
   const row = manager.getByTestId("table").filter({ hasText: `Table ${label}` });
-  const shortUrl = (await row.getByRole("link").textContent())!.trim();
+  const shortUrl = (await row.getByRole("link", { name: /^http/ }).textContent())!.trim();
 
   await row.getByRole("button", { name: "Delete" }).click();
   await row.getByRole("button", { name: `Delete Table ${label}: its QR code stops working` }).click();

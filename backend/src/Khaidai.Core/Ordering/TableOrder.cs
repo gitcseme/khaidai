@@ -1,4 +1,5 @@
 using Khaidai.Core.Data;
+using Khaidai.Core.Tenancy;
 using Microsoft.EntityFrameworkCore;
 
 namespace Khaidai.Core.Ordering;
@@ -14,10 +15,14 @@ public sealed record TableOrderView(string Me, IReadOnlyList<GuestCart> Carts, I
 public sealed record GuestCart(Guid GuestId, string Guest, IReadOnlyList<CartLine> Lines);
 
 /// <summary>
-/// A sent Round as the Table sees it; <paramref name="Mine"/> when the phone looking sent it. While it is cooking,
-/// <paramref name="ReadyInSeconds"/> is how long until its ETA runs out.
+/// A sent Round as the Table sees it; <paramref name="By"/> is its Guest's display name (empty when Staff sent it),
+/// and <paramref name="Mine"/> when the phone looking sent it. While it is cooking, <paramref name="ReadyInSeconds"/>
+/// is how long until its ETA runs out.
 /// </summary>
 public sealed record OrderRound(Round Round, string By, bool Mine, int? ReadyInSeconds);
+
+/// <summary>A Table and every Round of its open Order, oldest first, as Staff see them.</summary>
+public sealed record StaffTableView(Table Table, IReadOnlyList<Round> Rounds);
 
 /// <summary>The Table's visit, whose phones are told live when something in it changes.</summary>
 public sealed record TableVisit(Guid VisitId);
@@ -43,13 +48,7 @@ public sealed class TableOrder(KhaidaiDb db, TableJoining joining, TimeProvider 
             .ToListAsync();
 
         var now = clock.GetUtcNow();
-        var rounds = await (
-                from round in db.Rounds.Include(r => r.Lines).ThenInclude(l => l.Options).AsSplitQuery()
-                join order in db.Orders on round.OrderId equals order.Id
-                where order.TableId == table.Id && order.ClosedAt == null
-                orderby round.SentAt
-                select round)
-            .ToListAsync();
+        var rounds = await OpenRounds(table.Id);
 
         return new TableOrderView(
             me.Name,
@@ -65,6 +64,30 @@ public sealed class TableOrder(KhaidaiDb db, TableJoining joining, TimeProvider 
                     r.ReadyInSeconds(now)))
                 .ToList());
     }
+
+    /// <summary>
+    /// The Table's open Order as Staff see it, to send Rounds for its Guests and correct it; no Table with this id:
+    /// not found.
+    /// </summary>
+    public async Task<Outcome<StaffTableView>> ForStaff(Guid tableId)
+    {
+        if (await db.Tables.SingleOrDefaultAsync(t => t.Id == tableId && t.DeletedAt == null) is not { } table)
+        {
+            return Refusal.NotFound();
+        }
+
+        return new StaffTableView(table, await OpenRounds(table.Id));
+    }
+
+    /// <summary>Every Round of the Table's open Order, oldest first, with its lines; none when none is open.</summary>
+    private Task<List<Round>> OpenRounds(Guid tableId) =>
+        (
+            from round in db.Rounds.Include(r => r.Lines).ThenInclude(l => l.Options).AsSplitQuery()
+            join order in db.Orders on round.OrderId equals order.Id
+            where order.TableId == tableId && order.ClosedAt == null
+            orderby round.SentAt
+            select round)
+        .ToListAsync();
 
     /// <summary>
     /// Publishes this phone's Cart, as it is now on the phone, for the rest of the Table to see; it replaces what

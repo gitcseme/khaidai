@@ -62,7 +62,7 @@ public sealed class ManagerAlerts(KhaidaiDb db, TimeProvider clock)
         return new AlertsView(
             raised
                 .Where(r => r.Round.Status == RoundStatus.WaitingForKitchen)
-                .Select(r => new LateRound(r.Round.Id, r.Round.OrderId, r.Table, r.Round.GuestName ?? "", r.Round.SentAt))
+                .Select(r => new LateRound(r.Round.Id, r.Round.OrderId, r.Table, r.Round.SenderName, r.Round.SentAt))
                 .ToList(),
             idle);
     }

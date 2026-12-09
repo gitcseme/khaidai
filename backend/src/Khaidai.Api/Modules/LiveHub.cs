@@ -31,6 +31,14 @@ public sealed class LiveHub(KhaidaiDb db, TableJoining joining, TableSetup table
     public Task WatchAlerts() =>
         Groups.AddToGroupAsync(Context.ConnectionId, AlertsGroup(Context.User!.StaffRestaurantId()));
 
+    /// <summary>The Staff screens of one Restaurant showing a Table's Order.</summary>
+    public static string TableOrdersGroup(Guid restaurantId) => $"table-orders:{restaurantId}";
+
+    /// <summary>Joins the hints that the Rounds of the signed-in Staff member's Restaurant changed.</summary>
+    [Authorize(Policy = nameof(StaffPermission.SubmitRoundsForGuests))]
+    public Task WatchTableOrders() =>
+        Groups.AddToGroupAsync(Context.ConnectionId, TableOrdersGroup(Context.User!.StaffRestaurantId()));
+
     /// <summary>
     /// Joins the hints of the Table with this key, for its current visit: only a phone that entered the Table Code
     /// hears what its Table is picking and sending.

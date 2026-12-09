@@ -461,7 +461,6 @@ namespace Khaidai.Core.Data.Migrations
                         .HasColumnType("uuid");
 
                     b.Property<string>("DeviceToken")
-                        .IsRequired()
                         .HasColumnType("text");
 
                     b.Property<DateTimeOffset?>("EscalatedAt")
@@ -479,6 +478,12 @@ namespace Khaidai.Core.Data.Migrations
 
                     b.Property<DateTimeOffset>("SentAt")
                         .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("SentByStaffId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("SentByStaffName")
+                        .HasColumnType("text");
 
                     b.Property<string>("VoidReason")
                         .HasColumnType("text");
@@ -557,6 +562,18 @@ namespace Khaidai.Core.Data.Migrations
 
                     b.Property<long>("UnitPricePoisha")
                         .HasColumnType("bigint");
+
+                    b.Property<string>("VoidReason")
+                        .HasColumnType("text");
+
+                    b.Property<DateTimeOffset?>("VoidedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("VoidedById")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("VoidedByName")
+                        .HasColumnType("text");
 
                     b.HasKey("Id");
 

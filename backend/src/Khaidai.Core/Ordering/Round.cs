@@ -10,10 +10,23 @@ public sealed class Round : Entity, IRestaurantOwned
 
     public Guid OrderId { get; set; }
 
-    public required string DeviceToken { get; set; }
+    /// <summary>The phone that sent it; null when Staff sent it for the Guests.</summary>
+    public string? DeviceToken { get; set; }
 
     /// <summary>The display name of the Guest who sent it, as it was when it arrived.</summary>
     public string? GuestName { get; set; }
+
+    /// <summary>The Staff member who sent it for Guests without a phone; null when a Guest's phone sent it.</summary>
+    public Guid? SentByStaffId { get; set; }
+
+    /// <summary>That Staff member's name when they sent it.</summary>
+    public string? SentByStaffName { get; set; }
+
+    /// <summary>Whether Staff sent it for the Guests: phones show it "by Staff".</summary>
+    public bool ByStaff => SentByStaffId is not null;
+
+    /// <summary>Who sent it: the Guest's display name, or the Staff member's name.</summary>
+    public string SenderName => (ByStaff ? SentByStaffName : GuestName) ?? "";
 
     public DateTimeOffset SentAt { get; set; }
 
@@ -186,6 +199,25 @@ public sealed class Round : Entity, IRestaurantOwned
         return null;
     }
 
+    /// <summary>
+    /// Staff take one item off the Order, at any status until the Bill is paid; it stays on the Round, crossed out
+    /// for Guests as removed by Staff, and never counts toward the Bill. A sent Round is never edited otherwise.
+    /// </summary>
+    public Refusal? VoidItem(Guid lineId, VoidReason reason, StaffHand by, DateTimeOffset now)
+    {
+        if (Status == RoundStatus.Voided)
+        {
+            return Voided;
+        }
+
+        if (Lines.SingleOrDefault(l => l.Id == lineId) is not { } line)
+        {
+            return Refusal.NotFound();
+        }
+
+        return line.Void(reason, by, now);
+    }
+
     private static readonly Refusal Voided = Refusal.Conflict("This Round was Voided.");
 
     private Refusal? WhyNotCooking() => Status switch
@@ -247,6 +279,33 @@ public sealed class RoundLine : Entity, IRestaurantOwned
 
     /// <summary>The Options picked, in Menu order, as they were when the Round arrived.</summary>
     public List<RoundLineOption> Options { get; set; } = [];
+
+    /// <summary>When Staff Voided this item; null while it stands. A Voided item counts toward nothing.</summary>
+    public DateTimeOffset? VoidedAt { get; set; }
+
+    public VoidReason? VoidReason { get; set; }
+
+    public Guid? VoidedById { get; set; }
+
+    /// <summary>The Staff member's name when they Voided it.</summary>
+    public string? VoidedByName { get; set; }
+
+    public bool Voided => VoidedAt is not null;
+
+    internal Refusal? Void(VoidReason reason, StaffHand by, DateTimeOffset now)
+    {
+        if (Voided)
+        {
+            return Refusal.Conflict("This item was Voided already.");
+        }
+
+        VoidedAt = now;
+        VoidReason = reason;
+        VoidedById = by.StaffMemberId;
+        VoidedByName = by.Name;
+
+        return null;
+    }
 }
 
 /// <summary>An Option picked on a sent line, frozen: removing or renaming the Option later changes nothing here.</summary>

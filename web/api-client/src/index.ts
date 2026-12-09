@@ -165,12 +165,15 @@ export type RoundSent = {
 
 /** A sent line, as it was when the Round arrived. */
 export type KitchenLine = {
+  id: string;
   name: string;
   quantity: number;
   unitPricePoisha: number;
   /** The picked Options' names, in Menu order. */
   options: string[];
   note: string | null;
+  /** When Staff Voided the item, why; null while it stands. */
+  voidReason: VoidReason | null;
 };
 
 /** What a Kitchen screen may undo of a Round now: its last step, for `secondsLeft` more (null: a Manager, any time). */
@@ -194,8 +197,9 @@ export type KitchenRound = {
   id: string;
   orderId: string;
   table: string;
-  /** The display name of the Guest who sent it. */
+  /** The display name of the Guest who sent it, or of the Staff member who sent it for the Guests. */
   by: string;
+  byStaff: boolean;
   sentAt: string;
   status: RoundStatus;
   /** While Cooking, the ETA last given. */
@@ -289,17 +293,24 @@ export type RoundStatus = "WaitingForKitchen" | "Cooking" | "Ready" | "Voided";
 
 /** A sent line, frozen as it was when the Round arrived. */
 export type OrderLine = {
+  id: string;
   menuItemId: string;
   name: Bilingual;
   quantity: number;
   options: Bilingual[];
   note: string | null;
+  /** Staff Voided it: it stays on the list crossed out, "removed by Staff", and counts toward nothing. */
+  voided: boolean;
 };
 
-/** A sent Round: `by` is its Guest's display name; `mine` when this phone sent it. */
+/**
+ * A sent Round: `by` is its Guest's display name, or empty when Staff sent it (`byStaff`, shown "by Staff"); `mine`
+ * when this phone sent it.
+ */
 export type OrderRound = {
   id: string;
   by: string;
+  byStaff: boolean;
   mine: boolean;
   sentAt: string;
   status: RoundStatus;
@@ -319,6 +330,25 @@ export const getTableOrder = (tableKey: string) => request<TableOrder>(`${tableP
 /** Publishes this phone's whole Cart for the rest of the Table; it replaces what the phone published before. */
 export const publishCart = (tableKey: string, lines: LineRequest[]) =>
   request<void>(`${tablePath(tableKey)}/cart`, { method: "PUT", body: JSON.stringify({ lines }) });
+
+/** Why a sent line wasn't copied: Voided, Sold Out, or NotOrderable (Hidden, outside Serving Hours, Options changed). */
+export type SkipReason = "Voided" | "SoldOut" | "NotOrderable";
+
+/** Picks copied from a sent Round, for this phone's Cart, and the lines left out by their sent names. */
+export type CopiedPicks = { lines: LineRequest[]; skipped: { name: Bilingual; reason: SkipReason }[] };
+
+/**
+ * "Copy <Guest>'s picks to my Cart": every line of a Round the kitchen has received, with its quantity, Options and
+ * note, by the Menu as it is now. Only while the Order is open (notFound after).
+ */
+export const copyRound = (tableKey: string, roundId: string) =>
+  request<CopiedPicks>(`${tablePath(tableKey)}/rounds/${encodeURIComponent(roundId)}/picks`);
+
+/** "+ Me too" on one line of a sent Round: once, with its Options, not its Guest's note. */
+export const meTooFromRound = (tableKey: string, roundId: string, lineId: string) =>
+  request<CopiedPicks>(
+    `${tablePath(tableKey)}/rounds/${encodeURIComponent(roundId)}/lines/${encodeURIComponent(lineId)}/picks`,
+  );
 
 /** The Kitchen queue of the signed-in Staff member's own Restaurant. */
 export const getKitchenRounds = () => request<KitchenRound[]>("/api/kitchen/rounds");
@@ -342,6 +372,44 @@ export const undoRound = (roundId: string) => kitchenStep(roundId, "undo");
 
 /** Voids a whole Round before it is Accepted. A sensitive action: step up with the PIN first (403 without it). */
 export const voidRound = (roundId: string, reason: VoidReason) => kitchenStep(roundId, "void", { reason });
+
+/**
+ * Voids one item, at any status until the Bill is paid (Kitchen, Cashier, Manager, Owner). A sensitive action:
+ * step up with the PIN first (403 without it).
+ */
+export const voidItem = (roundId: string, lineId: string, reason: VoidReason) =>
+  request<void>(`/api/staff/rounds/${encodeURIComponent(roundId)}/lines/${encodeURIComponent(lineId)}/void`, {
+    method: "POST",
+    body: JSON.stringify({ reason }),
+  });
+
+// ---- A Table's Order on the Staff app: Rounds sent for Guests without a phone, and Voids ----
+
+/** A Round as Staff see it at a Table: `by` is the Guest, or the Staff member who sent it for them. */
+export type StaffRound = {
+  id: string;
+  by: string;
+  byStaff: boolean;
+  sentAt: string;
+  status: RoundStatus;
+  lines: KitchenLine[];
+};
+
+/**
+ * A Table and every Round of its open Order, oldest first; none when no Order is open. `key` opens the Table's Menu
+ * (getTableMenu), which Staff order from.
+ */
+export type StaffTableOrder = { tableId: string; table: string; key: string; rounds: StaffRound[] };
+
+export const getStaffTableOrder = (tableId: string) =>
+  request<StaffTableOrder>(`/api/staff/tables/${encodeURIComponent(tableId)}/order`);
+
+/** A Round for the Table's Guests (Waiter, Cashier, Manager, Owner); `roundId` makes a retry never duplicate it. */
+export const sendRoundForGuests = (tableId: string, roundId: string, lines: LineRequest[]) =>
+  request<RoundSent>(`/api/staff/tables/${encodeURIComponent(tableId)}/rounds`, {
+    method: "POST",
+    body: JSON.stringify({ id: roundId, lines }),
+  });
 
 /** The Menu as Kitchen marks it Sold Out: every Menu Item Guests see, by Category. */
 export type SoldOutCategory = { id: string; name: Bilingual; items: { id: string; name: Bilingual; soldOut: boolean }[] };

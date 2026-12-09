@@ -65,7 +65,8 @@ public sealed record RoundRequest(Guid Id, IReadOnlyList<LineRequest> Lines);
 
 public sealed record RoundSent(Guid RoundId, Guid OrderId);
 
-/// <param name="By">The display name of the Guest who sent it.</param>
+/// <param name="By">The display name of the Guest who sent it, or of the Staff member who sent it for Guests.</param>
+/// <param name="ByStaff">Whether a Staff member sent it for the Guests.</param>
 /// <param name="Status">"WaitingForKitchen", "Cooking", "Ready" or "Voided".</param>
 /// <param name="EtaMinutes">While Cooking, the ETA last given.</param>
 /// <param name="ReadyInSeconds">While Cooking, how long until the ETA runs out, when this was read.</param>
@@ -76,6 +77,7 @@ public sealed record KitchenRoundDto(
     Guid OrderId,
     string Table,
     string By,
+    bool ByStaff,
     DateTimeOffset SentAt,
     string Status,
     int? EtaMinutes,
@@ -85,12 +87,15 @@ public sealed record KitchenRoundDto(
     IReadOnlyList<KitchenLineDto> Lines);
 
 /// <param name="Options">The picked Options' names, as they were when the Round arrived.</param>
+/// <param name="VoidReason">When Staff Voided the item, why; null while it stands.</param>
 public sealed record KitchenLineDto(
+    Guid Id,
     string Name,
     int Quantity,
     long UnitPricePoisha,
     IReadOnlyList<string> Options,
-    string? Note);
+    string? Note,
+    string? VoidReason);
 
 public sealed record SoldOutRequest(bool SoldOut);
 

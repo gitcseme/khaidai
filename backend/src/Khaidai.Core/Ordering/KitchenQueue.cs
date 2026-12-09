@@ -3,7 +3,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Khaidai.Core.Ordering;
 
-/// <param name="By">The display name of the Guest who sent it.</param>
+/// <param name="By">Who sent it: the Guest's display name, or the Staff member's name.</param>
 /// <param name="ReadyInSeconds">While Cooking, how long until its ETA runs out.</param>
 /// <param name="Undo">What the Staff member looking may undo now; null when nothing.</param>
 public sealed record QueuedRound(
@@ -11,6 +11,7 @@ public sealed record QueuedRound(
     Guid OrderId,
     string Table,
     string By,
+    bool ByStaff,
     DateTimeOffset SentAt,
     RoundStatus Status,
     int? EtaMinutes,
@@ -21,12 +22,30 @@ public sealed record QueuedRound(
 
 /// <param name="Options">The picked Options' names, in Menu order, as they were when the Round arrived.</param>
 /// <param name="Note">The Guest's note, such as "less oil"; null when there is none.</param>
+/// <param name="VoidReason">When Staff Voided the item, why; null while it stands.</param>
 public sealed record QueuedLine(
+    Guid Id,
     string Name,
     int Quantity,
     long UnitPricePoisha,
     IReadOnlyList<string> Options,
-    string? Note);
+    string? Note,
+    VoidReason? VoidReason)
+{
+    /// <summary>The Round's lines as Staff read them, in the order they were sent.</summary>
+    public static IReadOnlyList<QueuedLine> Of(Round round) =>
+        round.Lines
+            .OrderBy(l => l.Position)
+            .Select(l => new QueuedLine(
+                l.Id,
+                l.Name.Display,
+                l.Quantity,
+                l.UnitPricePoisha,
+                l.Options.OrderBy(o => o.Position).Select(o => o.Name.Display).ToList(),
+                l.Note,
+                l.VoidReason))
+            .ToList();
+}
 
 /// <summary>
 /// What the Kitchen screen shows: every Round of the Restaurant's open Orders, oldest first, each with where it is.
@@ -53,29 +72,18 @@ public sealed class KitchenQueue(KhaidaiDb db, TimeProvider clock)
             .ToList();
     }
 
-    private static QueuedRound ToDto(Round round, string tableLabel, KitchenHand hand, DateTimeOffset now)
-    {
-        var lines = round.Lines
-            .OrderBy(l => l.Position)
-            .Select(l => new QueuedLine(
-                l.Name.Display,
-                l.Quantity,
-                l.UnitPricePoisha,
-                l.Options.OrderBy(o => o.Position).Select(o => o.Name.Display).ToList(),
-                l.Note))
-            .ToList();
-
-        return new QueuedRound(
+    private static QueuedRound ToDto(Round round, string tableLabel, KitchenHand hand, DateTimeOffset now) =>
+        new(
             round.Id,
             round.OrderId,
             tableLabel,
-            round.GuestName ?? "",
+            round.SenderName,
+            round.ByStaff,
             round.SentAt,
             round.Status,
             round.EtaMinutes,
             round.ReadyInSeconds(now),
             round.UndoFor(hand, now),
             round.VoidReason,
-            lines);
-    }
+            QueuedLine.Of(round));
 }

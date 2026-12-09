@@ -52,22 +52,33 @@ public sealed class OrderableMenu(KhaidaiDb db, TimeProvider clock)
     /// </summary>
     public async Task<Outcome<IReadOnlyDictionary<Guid, MenuItem>>> FindOrderable(IReadOnlyCollection<Guid> ids)
     {
-        var now = clock.GetUtcNow();
-        var items = await Shown.WithOptionGroups().Where(m => ids.Contains(m.Id)).ToListAsync();
+        var items = await AsGuestsSeeNow(ids);
         if (items.Count != ids.Distinct().Count())
         {
             return Refusal.Invalid("A line is not on this Restaurant's Menu.");
         }
 
-        var categoryIds = items.Select(i => i.CategoryId).Distinct().ToList();
-        var categories = await db.Categories.Where(c => categoryIds.Contains(c.Id)).ToDictionaryAsync(c => c.Id);
-
-        if (items.Select(i => AsGuestSees(i, categories[i.CategoryId], now)).FirstOrDefault(i => !i.CanOrder) is { } not)
+        if (items.Values.FirstOrDefault(i => !i.CanOrder) is { } not)
         {
             return Refusal.Invalid(not.WhyNot!);
         }
 
-        return items.ToDictionary(i => i.Id);
+        return items.Values.ToDictionary(i => i.Item.Id, i => i.Item);
+    }
+
+    /// <summary>
+    /// Each of the Menu Items with these ids as Guests see it now, with its Option Groups; one that isn't shown
+    /// (Hidden, or not on the Menu) is left out.
+    /// </summary>
+    public async Task<IReadOnlyDictionary<Guid, GuestItem>> AsGuestsSeeNow(IReadOnlyCollection<Guid> ids)
+    {
+        var now = clock.GetUtcNow();
+        var items = await Shown.WithOptionGroups().Where(m => ids.Contains(m.Id)).ToListAsync();
+
+        var categoryIds = items.Select(i => i.CategoryId).Distinct().ToList();
+        var categories = await db.Categories.Where(c => categoryIds.Contains(c.Id)).ToDictionaryAsync(c => c.Id);
+
+        return items.ToDictionary(i => i.Id, i => AsGuestSees(i, categories[i.CategoryId], now));
     }
 
     private IQueryable<MenuItem> Shown => ShownIn(db);

@@ -9,6 +9,7 @@ import {
 } from "@khaidai/api-client";
 import { Field, Problem, useSubmit } from "./forms";
 import { Loaded, useScreenData } from "./outcomes";
+import { pathOf } from "./routes";
 
 /**
  * The Tables screen at /tables: every Role reads each Table's current Table Code, to tell the Guests seated there.
@@ -17,6 +18,8 @@ import { Loaded, useScreenData } from "./outcomes";
 export function Tables({ me }: { me: StaffMe }) {
   const { state, reload } = useScreenData(getTables);
   const manages = me.permissions.includes("RunTheRestaurant");
+  // Waiters, Cashiers, Managers and Owners open a Table's Order, to send Rounds for its Guests.
+  const serves = me.permissions.includes("SubmitRoundsForGuests");
 
   return (
     <Loaded state={state} loading="Loading the Tables…">
@@ -43,7 +46,7 @@ export function Tables({ me }: { me: StaffMe }) {
           ) : (
             <ul className="table-codes">
               {tables.map((table) => (
-                <TableRow key={table.id} table={table} manages={manages} onDeleted={reload} />
+                <TableRow key={table.id} table={table} manages={manages} serves={serves} onDeleted={reload} />
               ))}
             </ul>
           )}
@@ -80,13 +83,33 @@ function AddTable({ onAdded }: { onAdded: () => Promise<void> }) {
   );
 }
 
-function TableRow({ table, manages, onDeleted }: { table: StaffTable; manages: boolean; onDeleted: () => Promise<void> }) {
+function TableRow({
+  table,
+  manages,
+  serves,
+  onDeleted,
+}: {
+  table: StaffTable;
+  manages: boolean;
+  serves: boolean;
+  onDeleted: () => Promise<void>;
+}) {
   const [confirming, setConfirming] = useState(false);
   const { error, busy, run } = useSubmit();
 
   return (
     <li className="table-code" data-testid="table">
-      <span className="label">Table {table.label}</span>
+      <span className="label">
+        Table {table.label}
+        {serves && (
+          <>
+            {" · "}
+            <a href={pathOf({ name: "tableOrder", tableId: table.id })} aria-label={`Order at Table ${table.label}`}>
+              Order
+            </a>
+          </>
+        )}
+      </span>
       <span className="code" aria-label={`Table Code for Table ${table.label}`}>
         {table.code}
       </span>

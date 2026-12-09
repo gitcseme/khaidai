@@ -12,7 +12,8 @@ namespace Khaidai.Api.Modules;
 /// </summary>
 public static class KitchenEndpoints
 {
-    /// <param name="By">The display name of the Guest who sent it.</param>
+    /// <param name="By">Who sent it: the Guest's display name, or the Staff member's name.</param>
+    /// <param name="ByStaff">Whether a Staff member sent it for the Guests.</param>
     /// <param name="Status">"WaitingForKitchen", "Cooking", "Ready" or "Voided".</param>
     /// <param name="EtaMinutes">While Cooking, the ETA last given.</param>
     /// <param name="ReadyInSeconds">While Cooking, how long until the ETA runs out; below 0 when late.</param>
@@ -23,6 +24,7 @@ public static class KitchenEndpoints
         Guid OrderId,
         string Table,
         string By,
+        bool ByStaff,
         DateTimeOffset SentAt,
         string Status,
         int? EtaMinutes,
@@ -36,12 +38,15 @@ public static class KitchenEndpoints
     public sealed record KitchenUndoDto(string Step, int? SecondsLeft);
 
     /// <param name="Options">The picked Options' names, in Menu order, as they were when the Round arrived.</param>
+    /// <param name="VoidReason">When Staff Voided the item, why; null while it stands.</param>
     public sealed record KitchenLineDto(
+        Guid Id,
         string Name,
         int Quantity,
         long UnitPricePoisha,
         IReadOnlyList<string> Options,
-        string? Note);
+        string? Note,
+        string? VoidReason);
 
     public sealed record EtaRequest(int EtaMinutes);
 
@@ -95,35 +100,45 @@ public static class KitchenEndpoints
     private static async Task<IResult> Told(Task<Outcome<TableVisit>> change, KhaidaiDb db, LiveHints hints) =>
         (await Notified(change, db, hints)).Answer(_ => Results.NoContent());
 
-    /// <summary>
-    /// Once a Round changed, every Kitchen screen of the Restaurant and every phone at its Table reload, and so do
-    /// Manager screens, which raise a Round only while it waits for the Kitchen.
-    /// </summary>
-    private static async Task<Outcome<TableVisit>> Notified(Task<Outcome<TableVisit>> change, KhaidaiDb db, LiveHints hints)
+    /// <summary>Once a Round changed, everyone who shows it is told (<see cref="LiveHints.RoundChanged"/>).</summary>
+    internal static async Task<Outcome<TableVisit>> Notified(
+        Task<Outcome<TableVisit>> change,
+        KhaidaiDb db,
+        LiveHints hints)
     {
         var outcome = await change;
         if (outcome is Outcome<TableVisit>.Done { Value: var visit })
         {
-            await hints.KitchenRoundsChanged(db.RestaurantId);
-            await hints.TableChanged(visit);
-            await hints.AlertsChanged(db.RestaurantId);
+            await hints.RoundChanged(db.RestaurantId, visit);
         }
 
         return outcome;
     }
+
+    /// <summary>A Round's lines as Staff read them, the same on the Kitchen screen and a Table's Order.</summary>
+    internal static IReadOnlyList<KitchenLineDto> ToDto(IEnumerable<QueuedLine> lines) =>
+        lines
+            .Select(l => new KitchenLineDto(
+                l.Id,
+                l.Name,
+                l.Quantity,
+                l.UnitPricePoisha,
+                l.Options,
+                l.Note,
+                l.VoidReason?.ToString()))
+            .ToList();
 
     private static KitchenRoundDto ToDto(QueuedRound round) => new(
         round.Id,
         round.OrderId,
         round.Table,
         round.By,
+        round.ByStaff,
         round.SentAt,
         round.Status.ToString(),
         round.EtaMinutes,
         round.ReadyInSeconds,
         round.Undo is { } undo ? new KitchenUndoDto(undo.Step.ToString(), undo.SecondsLeft) : null,
         round.VoidReason?.ToString(),
-        round.Lines
-            .Select(l => new KitchenLineDto(l.Name, l.Quantity, l.UnitPricePoisha, l.Options, l.Note))
-            .ToList());
+        ToDto(round.Lines));
 }

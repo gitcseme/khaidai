@@ -26,7 +26,10 @@ public sealed record LineToSend(Guid MenuItemId, int Quantity, IReadOnlyList<Gui
 /// </summary>
 public sealed record SentRound(Round Round, bool IsNew, TableVisit Visit);
 
-/// <summary>Receives a Round from a Guest phone at a Table.</summary>
+/// <summary>
+/// Receives a Round for a Table: from a Guest phone seated there, or from Staff for Guests without a phone. Either
+/// way the same rules hold, and the unit of work is scoped to the Table's Restaurant already.
+/// </summary>
 public sealed class RoundSender(KhaidaiDb db, OrderableMenu orderable, TableJoining joining, TimeProvider clock)
 {
     private const int MaxSaveAttempts = 5;
@@ -35,7 +38,7 @@ public sealed class RoundSender(KhaidaiDb db, OrderableMenu orderable, TableJoin
 
     private const string UsedRoundId = "That Round id was already used.";
 
-    /// <summary>Sends a Round from the Table with this key; the unit of work is scoped to its Restaurant already.</summary>
+    /// <summary>Sends a Round from a Guest phone at the Table with this key.</summary>
     public async Task<Outcome<SentRound>> Send(
         string tableKey,
         Guid roundId,
@@ -56,6 +59,68 @@ public sealed class RoundSender(KhaidaiDb db, OrderableMenu orderable, TableJoin
             return TableJoining.NotJoined;
         }
 
+        return await Receive(
+            table,
+            roundId,
+            lines,
+            round =>
+            {
+                round.DeviceToken = deviceToken;
+                round.GuestName = phone.Name;
+            },
+            async () =>
+            {
+                // What the phone was picking is now this Round: the rest of the Table sees it move over at once.
+                // After a retry clears what was tracked, the phone is read again.
+                phone = await joining.PhoneAt(table, deviceToken) ?? phone;
+                phone.Cart = [];
+            });
+    }
+
+    /// <summary>
+    /// Sends a Round from the Staff app to a Table of the Restaurant, for its Guests without a phone or data; the
+    /// phones show it "by Staff". No Table with this id: not found.
+    /// </summary>
+    public async Task<Outcome<SentRound>> SendForGuests(
+        Guid tableId,
+        Guid roundId,
+        StaffHand by,
+        IReadOnlyList<LineToSend> lines)
+    {
+        if (await db.Tables.SingleOrDefaultAsync(t => t.Id == tableId && t.DeletedAt == null) is not { } table)
+        {
+            return Refusal.NotFound();
+        }
+
+        var existing = await FindRound(roundId);
+        if (existing is not null)
+        {
+            return AlreadySent(existing, table);
+        }
+
+        return await Receive(
+            table,
+            roundId,
+            lines,
+            round =>
+            {
+                round.SentByStaffId = by.StaffMemberId;
+                round.SentByStaffName = by.Name;
+            },
+            () => Task.CompletedTask);
+    }
+
+    /// <summary>
+    /// Freezes the lines into a new Round from <paramref name="sentBy"/>, opening the Table's Order if none is open.
+    /// <paramref name="alsoSave"/> adds what changes with it; it runs again on every attempt.
+    /// </summary>
+    private async Task<Outcome<SentRound>> Receive(
+        Table table,
+        Guid roundId,
+        IReadOnlyList<LineToSend> lines,
+        Action<Round> sentBy,
+        Func<Task> alsoSave)
+    {
         if (lines.Count == 0)
         {
             return Refusal.Invalid("A Round needs at least one line.");
@@ -97,11 +162,10 @@ public sealed class RoundSender(KhaidaiDb db, OrderableMenu orderable, TableJoin
         {
             Id = roundId,
             RestaurantId = table.RestaurantId,
-            DeviceToken = deviceToken,
-            GuestName = phone.Name,
             SentAt = now,
             Lines = frozen,
         };
+        sentBy(round);
 
         // Two phones can send the first Round at the same moment, and a phone can retry a Round
         // before the first attempt has answered; unique indexes settle both, and we try again.
@@ -114,11 +178,7 @@ public sealed class RoundSender(KhaidaiDb db, OrderableMenu orderable, TableJoin
             // The Table has ordered again: the Order is no longer Idle, and the idle limit counts from now.
             order.FlaggedIdleAt = null;
             db.Rounds.Add(round);
-
-            // What the phone was picking is now this Round: the rest of the Table sees it move over at once.
-            // After a retry clears what was tracked, the phone is read again.
-            phone = await joining.PhoneAt(table, deviceToken) ?? phone;
-            phone.Cart = [];
+            await alsoSave();
 
             try
             {
@@ -130,7 +190,7 @@ public sealed class RoundSender(KhaidaiDb db, OrderableMenu orderable, TableJoin
             {
                 db.ChangeTracker.Clear();
 
-                existing = await FindRound(roundId);
+                var existing = await FindRound(roundId);
                 if (existing is not null)
                 {
                     return AlreadySent(existing, table);

@@ -25,6 +25,20 @@ public sealed class LiveHints(IHubContext<LiveHub> hub)
             .Group(LiveHub.AlertsGroup(restaurantId))
             .SendAsync("changed", new Hint("manager.alerts"));
 
+    /// <summary>
+    /// A Round arrived or changed: every Kitchen screen of the Restaurant, every Staff screen on a Table's Order and
+    /// every phone at its Table reload, and so do Manager screens, which raise a Round only while it waits.
+    /// </summary>
+    public async Task RoundChanged(Guid restaurantId, TableVisit visit)
+    {
+        await KitchenRoundsChanged(restaurantId);
+        await hub.Clients
+            .Group(LiveHub.TableOrdersGroup(restaurantId))
+            .SendAsync("changed", new Hint("staff.table-orders"));
+        await TableChanged(visit);
+        await AlertsChanged(restaurantId);
+    }
+
     /// <summary>Something in the Order a Table's phones share changed: a Cart, or a new Round.</summary>
     public Task TableChanged(TableVisit visit) =>
         hub.Clients

@@ -222,6 +222,7 @@ public sealed class KhaidaiDb(DbContextOptions<KhaidaiDb> options) : DbContext(o
                 .HasForeignKey(l => l.MenuItemId)
                 .OnDelete(DeleteBehavior.Restrict);
             e.HasMany(l => l.Options).WithOne().HasForeignKey(o => o.RoundLineId);
+            e.Property(l => l.VoidReason).HasConversion<string>();
         });
 
         // No reference to the Option: it is frozen as it was, and the Option may be changed or removed since.
