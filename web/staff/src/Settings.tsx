@@ -1,11 +1,24 @@
 import { useState } from "react";
-import { changeSettings, getSettings, type RestaurantSettings } from "@khaidai/api-client";
+import {
+  changeBillSettings,
+  changeSettings,
+  getBillSettings,
+  getSettings,
+  MAX_SERVICE_CHARGE_PERCENT,
+  VAT_RATES,
+  type BillSettings,
+  type RestaurantSettings,
+} from "@khaidai/api-client";
 import { Field, Problem, useSubmit } from "./forms";
 import { Loaded, useScreenData } from "./outcomes";
 
-/** The Settings screen at /settings, for Managers and Owners: when the server raises things on the Alerts screen. */
+/**
+ * The Settings screen at /settings, for Managers and Owners: when the server raises things on the Alerts screen, and
+ * how Bills are worked out.
+ */
 export function Settings() {
   const { state, reload } = useScreenData(getSettings);
+  const bill = useScreenData(getBillSettings);
 
   return (
     <main className="settings">
@@ -13,7 +26,79 @@ export function Settings() {
       <Loaded state={state} loading="Loading the settings…">
         {(settings) => <SettingsForm settings={settings} onSaved={reload} />}
       </Loaded>
+
+      <h2>Bill</h2>
+      <Loaded state={bill.state} loading="Loading the Bill settings…">
+        {(settings) => <BillForm settings={settings} onSaved={bill.reload} />}
+      </Loaded>
     </main>
+  );
+}
+
+/** The VAT rate, whether Menu prices include VAT, and the service charge, which every Bill shows as its own lines. */
+function BillForm({ settings, onSaved }: { settings: BillSettings; onSaved: () => Promise<void> }) {
+  const [vat, setVat] = useState(String(settings.vatPercent));
+  const [included, setIncluded] = useState(settings.pricesIncludeVat);
+  const [serviceCharge, setServiceCharge] = useState(String(settings.serviceChargePercent));
+  const [saved, setSaved] = useState(false);
+  const { error, busy, submit } = useSubmit();
+
+  return (
+    <form
+      className="panel"
+      onSubmit={(e) =>
+        void submit(
+          e,
+          () => {
+            setSaved(false);
+
+            return changeBillSettings({
+              vatPercent: Number(vat),
+              pricesIncludeVat: included,
+              serviceChargePercent: Number(serviceCharge),
+            });
+          },
+          async () => {
+            setSaved(true);
+            await onSaved();
+          },
+        )
+      }
+    >
+      <Field label="VAT rate">
+        <select value={vat} onChange={(e) => setVat(e.target.value)}>
+          {VAT_RATES.map((rate) => (
+            <option key={rate} value={rate}>
+              {rate === 0 ? "None" : `${rate}%`}
+            </option>
+          ))}
+        </select>
+      </Field>
+      <label className="check">
+        <input type="checkbox" checked={included} onChange={(e) => setIncluded(e.target.checked)} />
+        Menu prices include VAT: the Bill shows the VAT inside them instead of adding it
+      </label>
+      <Field label="Service charge (%) of the subtotal">
+        <input
+          type="number"
+          inputMode="numeric"
+          min={0}
+          max={MAX_SERVICE_CHARGE_PERCENT}
+          required
+          value={serviceCharge}
+          onChange={(e) => setServiceCharge(e.target.value)}
+        />
+      </Field>
+      <Problem error={error} />
+      {saved && (
+        <p className="done" role="status">
+          Bill settings saved
+        </p>
+      )}
+      <button type="submit" disabled={busy}>
+        Save Bill settings
+      </button>
+    </form>
   );
 }
 

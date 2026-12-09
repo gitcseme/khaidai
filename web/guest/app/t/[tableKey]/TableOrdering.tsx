@@ -2,8 +2,10 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import {
+  askForTheBill,
   canOrder,
   copyRound,
+  getBill,
   deviceTokenHeaders,
   meTooFromRound,
   picked,
@@ -24,6 +26,7 @@ import {
   TABLE_CODE_LENGTH,
   tagLabel,
   type Bilingual,
+  type Bill,
   type CopiedPicks,
   type GuestCart,
   type Language,
@@ -231,6 +234,18 @@ const WORDS = {
     copyFailed: "Couldn't copy. Check your connection and try again.",
     alreadyOrdered: "Your Table has already ordered {n}× of this.",
     billLater: "The Bill will show here as your Table orders.",
+    billEveryone: "Everyone at this Table sees the same Bill.",
+    subtotal: "Subtotal",
+    serviceCharge: "Service charge {n}%",
+    vat: "VAT {n}%",
+    vatIncluded: "VAT {n}% (included in prices)",
+    rounding: "Rounding",
+    total: "Total",
+    askForBill: "Ask for the Bill",
+    asking: "Asking…",
+    askFailed: "Couldn't ask. Check your connection and try again.",
+    staffComing: "Staff are coming with your Bill",
+    payAtCounter: "Pay at the counter in cash or by card. You can still order more until it's paid.",
   },
   bn: {
     table: "টেবিল",
@@ -312,6 +327,18 @@ const WORDS = {
     copyFailed: "নেওয়া যায়নি। সংযোগ দেখে আবার চেষ্টা করুন।",
     alreadyOrdered: "আপনার টেবিল এটি আগেই {n}টি অর্ডার করেছে।",
     billLater: "আপনার টেবিল অর্ডার করলে বিল এখানে দেখা যাবে।",
+    billEveryone: "এই টেবিলের সবাই একই বিল দেখে।",
+    subtotal: "উপমোট",
+    serviceCharge: "সার্ভিস চার্জ {n}%",
+    vat: "ভ্যাট {n}%",
+    vatIncluded: "ভ্যাট {n}% (দামের মধ্যে ধরা)",
+    rounding: "রাউন্ডিং",
+    total: "মোট",
+    askForBill: "বিল চান",
+    asking: "চাওয়া হচ্ছে…",
+    askFailed: "চাওয়া যায়নি। সংযোগ দেখে আবার চেষ্টা করুন।",
+    staffComing: "স্টাফ আপনার বিল নিয়ে আসছেন",
+    payAtCounter: "কাউন্টারে নগদ বা কার্ডে পরিশোধ করুন। পরিশোধের আগ পর্যন্ত আরও অর্ডার করতে পারেন।",
   },
 } satisfies Record<Language, Record<string, string>>;
 
@@ -410,6 +437,7 @@ export function TableOrdering({ tableKey, menu }: TableOrderingProps) {
   const [filters, setFilters] = useState<Filters>({ vegetarian: false, noBeef: false });
   const [tab, setTab] = useState<Tab>("menu");
   const [order, setOrder] = useState<TableOrder | null>(null);
+  const [bill, setBill] = useState<Bill | null>(null);
   const [latestPick, setLatestPick] = useState<LatestPick | null>(null);
   const [notice, setNotice] = useState<Notice | null>(null);
   // What copying from a sent Round did: added to the Cart, and what it left out.
@@ -474,9 +502,14 @@ export function TableOrdering({ tableKey, menu }: TableOrderingProps) {
   const reloads = useRef(0);
   const reloadOrder = useCallback(async () => {
     const reload = ++reloads.current;
-    const loaded = await getTableOrder(tableKey);
+    // The Bill follows the Order: every Round, Void and request for it changes both.
+    const [loaded, billLoaded] = await Promise.all([getTableOrder(tableKey), getBill(tableKey)]);
     if (reload !== reloads.current) {
       return;
+    }
+
+    if (billLoaded.kind === "ok") {
+      setBill(billLoaded.value);
     }
 
     if (loaded.kind === "forbidden") {
@@ -796,10 +829,7 @@ export function TableOrdering({ tableKey, menu }: TableOrderingProps) {
           onCopyRound={(roundId) => void copyFromRound(copyRound(tableKey, roundId))}
         />
       ) : tab === "bill" ? (
-        <section className="tab-page">
-          <h2>{words.billTab}</h2>
-          <p className="muted">{words.billLater}</p>
-        </section>
+        <BillTab tableKey={tableKey} bill={bill} language={language} words={words} onAsked={() => void reloadOrder()} />
       ) : openItem ? (
         <ItemDetail
           key={openItem.id}
@@ -867,6 +897,12 @@ export function TableOrdering({ tableKey, menu }: TableOrderingProps) {
 
       <div className="cartbar">
         <div className="inner">
+          {bill?.billRequested && (
+            <div className="notice staffComing" role="status">
+              {words.staffComing}
+            </div>
+          )}
+
           {notice && (
             <div className={`notice ${notice.words}`} role="status">
               {fill(words[notice.words], {
@@ -1028,6 +1064,106 @@ function FoldedCart(props: {
       </button>
       {open && <GuestCartLines {...props} />}
     </div>
+  );
+}
+
+/** Taka as the Guest reads it: Bangla digits in Bangla. */
+const money = (poisha: number, language: Language) =>
+  language === "bn" ? toBanglaDigits(formatTaka(poisha)) : formatTaka(poisha);
+
+/**
+ * The Bill tab: every item not Voided, then subtotal, service charge, VAT, rounding and the total, the same on every
+ * phone at the Table. Any phone can ask for the Bill; every phone then shows that Staff are coming.
+ */
+function BillTab({
+  tableKey,
+  bill,
+  language,
+  words,
+  onAsked,
+}: {
+  tableKey: string;
+  bill: Bill | null;
+  language: Language;
+  words: Words;
+  onAsked: () => void;
+}) {
+  const [asking, setAsking] = useState(false);
+  const [failed, setFailed] = useState(false);
+
+  if (!bill || bill.lines.length === 0) {
+    return (
+      <section className="tab-page">
+        <h2>{words.billTab}</h2>
+        <p className="muted">{words.billLater}</p>
+      </section>
+    );
+  }
+
+  const ask = async () => {
+    setAsking(true);
+    setFailed(false);
+    const outcome = await askForTheBill(tableKey);
+    setAsking(false);
+
+    if (outcome.kind === "ok") {
+      onAsked();
+    } else {
+      setFailed(true);
+    }
+  };
+
+  const percent = (n: number) => digits(n, language);
+  const sums: { label: string; poisha: number; className?: string }[] = [
+    { label: words.subtotal, poisha: bill.subtotalPoisha },
+    { label: fill(words.serviceCharge, { n: percent(bill.serviceChargePercent) }), poisha: bill.serviceChargePoisha },
+    {
+      label: fill(bill.pricesIncludeVat ? words.vatIncluded : words.vat, { n: percent(bill.vatPercent) }),
+      poisha: bill.vatPoisha,
+    },
+    { label: words.rounding, poisha: bill.roundingPoisha },
+    { label: words.total, poisha: bill.totalPoisha, className: "total" },
+  ];
+
+  return (
+    <section className="tab-page" aria-label={words.billTab}>
+      <h2>{words.billTab}</h2>
+      <p className="muted">{words.billEveryone}</p>
+
+      <div className="bill-lines">
+        {bill.lines.map((line, index) => (
+          <div key={index} className="row" data-testid="bill-line">
+            <span>
+              {digits(line.quantity, language)}× {inLanguage(line.name, language)}
+              {line.options.length > 0 && <small>{line.options.map((o) => inLanguage(o, language)).join(" · ")}</small>}
+            </span>
+            <span>{money(line.totalPoisha, language)}</span>
+          </div>
+        ))}
+      </div>
+
+      <div className="bill-sums">
+        {sums.map((sum) => (
+          <div key={sum.label} className={sum.className ? `row ${sum.className}` : "row"} data-testid="bill-sum">
+            <span>{sum.label}</span>
+            <span>{sum.poisha < 0 ? `−${money(-sum.poisha, language)}` : money(sum.poisha, language)}</span>
+          </div>
+        ))}
+      </div>
+
+      {bill.billRequested ? (
+        <p className="muted">{words.payAtCounter}</p>
+      ) : (
+        <button type="button" className="send ask-bill" disabled={asking} onClick={() => void ask()}>
+          {asking ? words.asking : words.askForBill}
+        </button>
+      )}
+      {failed && (
+        <div className="status failed" role="alert">
+          {words.askFailed}
+        </div>
+      )}
+    </section>
   );
 }
 
