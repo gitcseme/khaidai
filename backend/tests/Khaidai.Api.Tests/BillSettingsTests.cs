@@ -66,4 +66,18 @@ public sealed class BillSettingsTests(KhaidaiApp app)
         Assert.Equal(why, await refused.ProblemDetail());
         Assert.Equal(new BillSettingsDto(0, false, 0), await manager.BillSettings());
     }
+
+    [Fact]
+    public async Task The_Restaurants_BIN_for_its_paid_Bills_is_9_or_13_digits()
+    {
+        var star = await app.Arrange.Restaurant();
+        var manager = await app.SignedInStaff(star, StaffRole.Manager);
+
+        var refused = await manager.ChangeBillSettings(15, pricesIncludeVat: false, 0, bin: "BIN-12");
+        (await manager.ChangeBillSettings(15, pricesIncludeVat: false, 0, bin: " 0001234560101 ")).EnsureSuccessStatusCode();
+
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, refused.StatusCode);
+        Assert.Equal("The Restaurant's BIN is 9 or 13 digits.", await refused.ProblemDetail());
+        Assert.Equal(new BillSettingsDto(15, false, 0, "0001234560101"), await manager.BillSettings());
+    }
 }

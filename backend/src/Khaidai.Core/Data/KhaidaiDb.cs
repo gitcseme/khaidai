@@ -1,6 +1,7 @@
 using System.Data;
 using System.Linq.Expressions;
 using Khaidai.Core.Admin;
+using Khaidai.Core.Billing;
 using Khaidai.Core.Menu;
 using Khaidai.Core.Ordering;
 using Khaidai.Core.Sessions;
@@ -43,6 +44,8 @@ public sealed class KhaidaiDb(DbContextOptions<KhaidaiDb> options) : DbContext(o
     public DbSet<Round> Rounds => Set<Round>();
 
     public DbSet<JoinedPhone> JoinedPhones => Set<JoinedPhone>();
+
+    public DbSet<Payment> Payments => Set<Payment>();
 
     public DbSet<TableCodeGuesses> TableCodeGuesses => Set<TableCodeGuesses>();
 
@@ -127,6 +130,7 @@ public sealed class KhaidaiDb(DbContextOptions<KhaidaiDb> options) : DbContext(o
         {
             e.HasIndex(r => r.Slug).IsUnique();
             e.Property(r => r.DefaultLanguage).HasConversion<string>();
+            e.Property(r => r.Bin).HasMaxLength(13);
         });
 
         model.Entity<Category>(e =>
@@ -203,6 +207,22 @@ public sealed class KhaidaiDb(DbContextOptions<KhaidaiDb> options) : DbContext(o
             e.HasIndex(o => o.TableId)
                 .IsUnique()
                 .HasFilter("\"ClosedAt\" IS NULL");
+
+            // Bill numbers are a gapless serial per Restaurant: no two paid Bills share one.
+            e.HasIndex(o => new { o.RestaurantId, o.BillNumber })
+                .IsUnique()
+                .HasFilter("\"BillNumber\" IS NOT NULL");
+            e.Property(o => o.PaidRestaurantBin).HasMaxLength(13);
+            e.Property(o => o.VatChallanNumber).HasMaxLength(BillPayments.MaxVatChallanLength);
+            e.Property(o => o.BuyerName).HasMaxLength(BillPayments.MaxBuyerNameLength);
+            e.Property(o => o.BuyerBin).HasMaxLength(13);
+        });
+
+        model.Entity<Payment>(e =>
+        {
+            e.HasOne<Order>().WithMany().HasForeignKey(p => p.OrderId);
+            e.HasIndex(p => p.OrderId);
+            e.Property(p => p.Method).HasConversion<string>().HasMaxLength(10);
         });
 
         model.Entity<Round>(e =>

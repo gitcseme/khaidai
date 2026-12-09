@@ -21,9 +21,10 @@ const noRequests = async () => ({ kind: "ok" as const, value: [] as BillRequest[
 
 /**
  * The Tables asking for the Bill, for those who answer them (Waiters, Cashiers, Managers, Owners), kept live: the hub
- * only says something changed, and the list reloads then and on every (re)connect.
+ * only says something changed, and the list reloads then and on every (re)connect. So do the Tables' codes
+ * (`onChanged`): paying a Bill closes its Order and gives the Table a new Table Code.
  */
-function useBillRequests(answers: boolean) {
+function useBillRequests(answers: boolean, onChanged: () => Promise<void>) {
   const { state, reload } = useOutcome(answers ? getBillRequests : noRequests);
 
   useEffect(() => {
@@ -37,10 +38,16 @@ function useBillRequests(answers: boolean) {
       await hub.invoke("WatchBillRequests");
       if (!disposed) {
         void reload();
+        void onChanged();
       }
     };
 
-    hub.on("changed", () => !disposed && void reload());
+    hub.on("changed", () => {
+      if (!disposed) {
+        void reload();
+        void onChanged();
+      }
+    });
     hub.onreconnected(() => void watch().catch(() => {}));
     hub.start().then(watch).catch(() => {});
 
@@ -50,7 +57,7 @@ function useBillRequests(answers: boolean) {
         void hub.stop();
       }
     };
-  }, [answers, reload]);
+  }, [answers, reload, onChanged]);
 
   return state.kind === "ok" ? state.value : [];
 }
@@ -65,7 +72,7 @@ export function Tables({ me }: { me: StaffMe }) {
   const manages = me.permissions.includes("RunTheRestaurant");
   // Waiters, Cashiers, Managers and Owners open a Table's Order, to send Rounds for its Guests.
   const serves = me.permissions.includes("SubmitRoundsForGuests");
-  const requests = useBillRequests(me.permissions.includes("WaiterCalls"));
+  const requests = useBillRequests(me.permissions.includes("WaiterCalls"), reload);
 
   return (
     <Loaded state={state} loading="Loading the Tables…">

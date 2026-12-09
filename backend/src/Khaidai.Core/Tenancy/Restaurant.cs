@@ -45,6 +45,15 @@ public sealed partial class Restaurant : Entity
     /// <summary>The service charge its Bills add, in percent of the subtotal.</summary>
     public int ServiceChargePercent { get; set; }
 
+    /// <summary>The Restaurant's own VAT Business Identification Number, printed on its paid Bills; null until set.</summary>
+    public string? Bin { get; set; }
+
+    /// <summary>
+    /// The number of its latest paid Bill: the counter behind its gapless Bill numbers, locked by the paying
+    /// transaction while it takes the next one.
+    /// </summary>
+    public int LastBillNumber { get; set; }
+
     /// <summary>Restaurants are in Bangladesh, which keeps one offset from UTC all year.</summary>
     public static readonly TimeSpan LocalOffset = TimeSpan.FromHours(6);
 

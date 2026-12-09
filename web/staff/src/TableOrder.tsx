@@ -19,6 +19,7 @@ import {
 import { Problem, useSubmit } from "./forms";
 import { Loaded, useScreenData } from "./outcomes";
 import { pathOf } from "./routes";
+import { SettleBill } from "./Payments";
 import { sentBy, SentLines } from "./Voids";
 
 const STATUS_WORDS = { WaitingForKitchen: "Waiting for kitchen", Cooking: "Cooking", Ready: "Ready", Voided: "Voided" };
@@ -26,12 +27,14 @@ const STATUS_WORDS = { WaitingForKitchen: "Waiting for kitchen", Cooking: "Cooki
 /**
  * A Table's Order at /tables/:id, for Waiters, Cashiers, Managers and Owners: every Round of its open Order, by whom,
  * and where it is; a Round sent from here for Guests without a phone or data, which the phones show "by Staff";
- * and, for those whose Roles allow it, Void on each item. The server checks each again.
+ * and, for those whose Roles allow it, Void on each item and the Payments that settle the Bill. The server checks
+ * each again.
  */
 export function TableOrderScreen({ tableId, me }: { tableId: string; me: StaffMe }) {
   const load = useCallback(() => getStaffTableOrder(tableId), [tableId]);
   const { state, reload } = useScreenData(load);
   const canVoid = me.permissions.includes("VoidItems");
+  const takesPayments = me.permissions.includes("PaymentsAndPhones");
 
   // Live updates: the hub only says the Restaurant's Rounds changed; the page reloads, also on every (re)connect.
   useEffect(() => {
@@ -83,6 +86,8 @@ export function TableOrderScreen({ tableId, me }: { tableId: string; me: StaffMe
               ))}
             </ul>
           )}
+
+          {takesPayments && <SettleBill order={order} />}
 
           <RoundForGuests order={order} onSent={reload} />
         </main>

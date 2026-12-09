@@ -6,6 +6,7 @@ import {
   canOrder,
   copyRound,
   getBill,
+  getPaidBill,
   deviceTokenHeaders,
   meTooFromRound,
   picked,
@@ -35,6 +36,7 @@ import {
   type OptionGroup,
   type OrderRound,
   type Outcome,
+  type PaidBill,
   type TableMenu,
   type TableOrder,
 } from "@khaidai/api-client";
@@ -57,7 +59,8 @@ type SendState =
   | { kind: "unreachable" };
 
 // Whether this phone has joined the Table: unknown until the API says (or can't be reached; sending then tells).
-type Seat = "unknown" | "joined" | "needsCode";
+// "paid" once the Bill of the visit it joined was paid: the Order closed, and the phone only shows the paid Bill.
+type Seat = "unknown" | "joined" | "needsCode" | "paid";
 
 type Tab = "menu" | "order" | "bill";
 
@@ -246,6 +249,15 @@ const WORDS = {
     askFailed: "Couldn't ask. Check your connection and try again.",
     staffComing: "Staff are coming with your Bill",
     payAtCounter: "Pay at the counter in cash or by card. You can still order more until it's paid.",
+    paidThanks: "Paid, thank you",
+    billNumber: "Bill No. {n}",
+    restaurantBin: "BIN {bin}",
+    vatChallan: "VAT challan {n}",
+    buyer: "Buyer: {name} · BIN {bin}",
+    lineVat: "{price} each before VAT · VAT {rate}% {vat} · {total} with VAT",
+    paidCash: "Cash",
+    paidCard: "Card",
+    orderAgain: "To order again, scan the QR code and enter your Table's new Table Code.",
   },
   bn: {
     table: "টেবিল",
@@ -339,6 +351,15 @@ const WORDS = {
     askFailed: "চাওয়া যায়নি। সংযোগ দেখে আবার চেষ্টা করুন।",
     staffComing: "স্টাফ আপনার বিল নিয়ে আসছেন",
     payAtCounter: "কাউন্টারে নগদ বা কার্ডে পরিশোধ করুন। পরিশোধের আগ পর্যন্ত আরও অর্ডার করতে পারেন।",
+    paidThanks: "পরিশোধ হয়েছে, ধন্যবাদ",
+    billNumber: "বিল নং {n}",
+    restaurantBin: "বিআইএন {bin}",
+    vatChallan: "ভ্যাট চালান {n}",
+    buyer: "ক্রেতা: {name} · বিআইএন {bin}",
+    lineVat: "প্রতিটি ভ্যাট ছাড়া {price} · ভ্যাট {rate}% {vat} · ভ্যাটসহ {total}",
+    paidCash: "নগদ",
+    paidCard: "কার্ড",
+    orderAgain: "আবার অর্ডার করতে QR কোড স্ক্যান করে আপনার টেবিলের নতুন টেবিল কোড দিন।",
   },
 } satisfies Record<Language, Record<string, string>>;
 
@@ -438,6 +459,7 @@ export function TableOrdering({ tableKey, menu }: TableOrderingProps) {
   const [tab, setTab] = useState<Tab>("menu");
   const [order, setOrder] = useState<TableOrder | null>(null);
   const [bill, setBill] = useState<Bill | null>(null);
+  const [paidBill, setPaidBill] = useState<PaidBill | null>(null);
   const [latestPick, setLatestPick] = useState<LatestPick | null>(null);
   const [notice, setNotice] = useState<Notice | null>(null);
   // What copying from a sent Round did: added to the Cart, and what it left out.
@@ -513,7 +535,21 @@ export function TableOrdering({ tableKey, menu }: TableOrderingProps) {
     }
 
     if (loaded.kind === "forbidden") {
-      setSeat("needsCode");
+      // The phone's link to the Table ended: if its visit's Bill was paid, it keeps that Bill until it leaves the
+      // page; otherwise it needs the Table Code (again).
+      const paid = await getPaidBill(tableKey);
+      if (reload !== reloads.current) {
+        return;
+      }
+
+      if (paid.kind === "ok") {
+        setPaidBill(paid.value);
+        setCart([]);
+        setSeat("paid");
+      } else {
+        setSeat("needsCode");
+      }
+
       return;
     }
 
@@ -801,19 +837,33 @@ export function TableOrdering({ tableKey, menu }: TableOrderingProps) {
   // The Cart, its status and Send belong with the Menu and the Order; the Bill tab has none of them.
   const ordering = tab !== "bill";
 
+  const header = (
+    <header className="top">
+      <div>
+        <h1>{t(menu.restaurant)}</h1>
+        <p>
+          {words.table} {menu.table}
+        </p>
+      </div>
+      <button type="button" className="lang" lang={language === "en" ? "bn" : "en"} onClick={switchLanguage}>
+        {words.switchTo}
+      </button>
+    </header>
+  );
+
+  // The Order closed: the phone keeps its paid Bill, read-only, until the Guest leaves the page.
+  if (seat === "paid" && paidBill) {
+    return (
+      <main lang={language}>
+        {header}
+        <PaidBillPage bill={paidBill} language={language} words={words} />
+      </main>
+    );
+  }
+
   return (
     <main lang={language}>
-      <header className="top">
-        <div>
-          <h1>{t(menu.restaurant)}</h1>
-          <p>
-            {words.table} {menu.table}
-          </p>
-        </div>
-        <button type="button" className="lang" lang={language === "en" ? "bn" : "en"} onClick={switchLanguage}>
-          {words.switchTo}
-        </button>
-      </header>
+      {header}
 
       {tab === "order" ? (
         <OrderTab
@@ -1070,6 +1120,93 @@ function FoldedCart(props: {
 /** Taka as the Guest reads it: Bangla digits in Bangla. */
 const money = (poisha: number, language: Language) =>
   language === "bn" ? toBanglaDigits(formatTaka(poisha)) : formatTaka(poisha);
+
+/**
+ * The paid Bill, read-only, as the phone keeps it after the Order closed: its number, date and time, the Restaurant
+ * and its BIN, the buyer, each item with its VAT, the sums and the Payments that settled it.
+ */
+function PaidBillPage({ bill, language, words }: { bill: PaidBill; language: Language; words: Words }) {
+  const percent = (n: number) => digits(n, language);
+  const paidAt = new Date(bill.paidAt).toLocaleString(language === "bn" ? "bn-BD" : "en-GB", {
+    timeZone: "Asia/Dhaka",
+    dateStyle: "medium",
+    timeStyle: "short",
+  });
+  const sums: { label: string; poisha: number; className?: string }[] = [
+    { label: words.subtotal, poisha: bill.subtotalPoisha },
+    { label: fill(words.serviceCharge, { n: percent(bill.serviceChargePercent) }), poisha: bill.serviceChargePoisha },
+    {
+      label: fill(bill.pricesIncludeVat ? words.vatIncluded : words.vat, { n: percent(bill.vatPercent) }),
+      poisha: bill.vatPoisha,
+    },
+    { label: words.rounding, poisha: bill.roundingPoisha },
+    { label: words.total, poisha: bill.totalPoisha, className: "total" },
+  ];
+
+  return (
+    <section className="tab-page paid-bill" aria-label={words.billTab}>
+      <p className="paid-thanks" role="status">
+        {words.paidThanks}
+      </p>
+      <h2>{fill(words.billNumber, { n: digits(bill.number, language) })}</h2>
+      <p className="muted">
+        {inLanguage(bill.restaurant, language)}
+        {bill.restaurantBin && <> · {fill(words.restaurantBin, { bin: bill.restaurantBin })}</>}
+        <br />
+        {paidAt}
+        {bill.vatChallanNumber && <> · {fill(words.vatChallan, { n: bill.vatChallanNumber })}</>}
+        {bill.buyerName && (
+          <>
+            <br />
+            {fill(words.buyer, { name: bill.buyerName, bin: bill.buyerBin ?? "" })}
+          </>
+        )}
+      </p>
+
+      <div className="bill-lines">
+        {bill.lines.map((line, index) => (
+          <div key={index} className="row" data-testid="bill-line">
+            <span>
+              {digits(line.quantity, language)}× {inLanguage(line.name, language)}
+              {line.options.length > 0 && <small>{line.options.map((o) => inLanguage(o, language)).join(" · ")}</small>}
+              {line.vatPercent > 0 && (
+                <small>
+                  {fill(words.lineVat, {
+                    price: money(line.unitPriceBeforeVatPoisha, language),
+                    rate: percent(line.vatPercent),
+                    vat: money(line.vatPoisha, language),
+                    total: money(line.totalWithVatPoisha, language),
+                  })}
+                </small>
+              )}
+            </span>
+            <span>{money(line.unitPricePoisha * line.quantity, language)}</span>
+          </div>
+        ))}
+      </div>
+
+      <div className="bill-sums">
+        {sums.map((sum) => (
+          <div key={sum.label} className={sum.className ? `row ${sum.className}` : "row"} data-testid="bill-sum">
+            <span>{sum.label}</span>
+            <span>{sum.poisha < 0 ? `−${money(-sum.poisha, language)}` : money(sum.poisha, language)}</span>
+          </div>
+        ))}
+      </div>
+
+      <div className="bill-sums">
+        {bill.payments.map((payment, index) => (
+          <div key={index} className="row" data-testid="bill-payment">
+            <span>{payment.method === "Cash" ? words.paidCash : words.paidCard}</span>
+            <span>{money(payment.amountPoisha, language)}</span>
+          </div>
+        ))}
+      </div>
+
+      <p className="muted">{words.orderAgain}</p>
+    </section>
+  );
+}
 
 /**
  * The Bill tab: every item not Voided, then subtotal, service charge, VAT, rounding and the total, the same on every

@@ -451,8 +451,16 @@ export const VAT_RATES = [0, 5, 15] as const;
 /** The highest service charge, in percent of the subtotal. */
 export const MAX_SERVICE_CHARGE_PERCENT = 20;
 
-/** How a Restaurant's Bills are worked out; with `pricesIncludeVat`, VAT is extracted from Menu prices, not added. */
-export type BillSettings = { vatPercent: number; pricesIncludeVat: boolean; serviceChargePercent: number };
+/**
+ * How a Restaurant's Bills are worked out; with `pricesIncludeVat`, VAT is extracted from Menu prices, not added.
+ * `bin` is the Restaurant's VAT Business Identification Number (9 or 13 digits) on its paid Bills; null until set.
+ */
+export type BillSettings = {
+  vatPercent: number;
+  pricesIncludeVat: boolean;
+  serviceChargePercent: number;
+  bin: string | null;
+};
 
 export const getBillSettings = () => request<BillSettings>("/api/staff/settings/bill");
 
@@ -496,6 +504,86 @@ export const askForTheBill = (tableKey: string) =>
 export type BillRequest = { tableId: string; table: string; billRequestedAt: string };
 
 export const getBillRequests = () => request<BillRequest[]>("/api/staff/bill-requests");
+
+// ---- Settling the Bill: Payments at the counter, the Bill number, and the paid Bill the phones keep ----
+
+export type PaymentMethod = "Cash" | "Card";
+
+/** One amount taken at the counter toward a Bill; `by` is the Staff member who took it. */
+export type Payment = { method: PaymentMethod; amountPoisha: number; paidAt: string; by: string };
+
+/** The open Order's Bill at the counter: what it comes to, what was paid toward it, and what is still owed. */
+export type StaffBill = {
+  bill: Bill;
+  payments: Payment[];
+  paidPoisha: number;
+  owedPoisha: number;
+  /** The Bill is over Tk 25,000: the buyer's name and BIN are required to settle it. */
+  buyerRequired: boolean;
+};
+
+/** Cashiers, Managers and Owners only. An empty Bill while the Table has no open Order. */
+export const getStaffBill = (tableId: string) =>
+  request<StaffBill>(`/api/staff/tables/${encodeURIComponent(tableId)}/bill`);
+
+/** A Payment as the Cashier enters it; the challan number and the buyer go on the Bill. */
+export type PaymentRequest = {
+  method: PaymentMethod;
+  amountPoisha: number;
+  vatChallanNumber: string | null;
+  buyerName: string | null;
+  buyerBin: string | null;
+};
+
+/** `paid` when it settled the Bill: the Bill has its number, and the Table its new Table Code. */
+export type PaymentResult = { paid: boolean; owedPoisha: number; billNumber: number | null; newTableCode: string | null };
+
+/**
+ * Records a Payment; rejected (422) when it is more than what is still owed, or settles a Bill over Tk 25,000 without
+ * the buyer, and (409) when the Table has no open Order.
+ */
+export const recordPayment = (tableId: string, payment: PaymentRequest) =>
+  request<PaymentResult>(`/api/staff/tables/${encodeURIComponent(tableId)}/payments`, {
+    method: "POST",
+    body: JSON.stringify(payment),
+  });
+
+/** A line of a paid Bill, with its VAT the way the official VAT form lists it per line. */
+export type PaidBillLine = {
+  name: Bilingual;
+  options: Bilingual[];
+  quantity: number;
+  unitPricePoisha: number;
+  unitPriceBeforeVatPoisha: number;
+  vatPercent: number;
+  vatPoisha: number;
+  totalWithVatPoisha: number;
+};
+
+/** A paid Bill: its number, the Restaurant that issued it, the buyer, and the Payments that settled it. */
+export type PaidBill = {
+  number: number;
+  paidAt: string;
+  restaurant: Bilingual;
+  restaurantBin: string | null;
+  vatChallanNumber: string | null;
+  buyerName: string | null;
+  buyerBin: string | null;
+  lines: PaidBillLine[];
+  subtotalPoisha: number;
+  serviceChargePercent: number;
+  serviceChargePoisha: number;
+  vatPercent: number;
+  pricesIncludeVat: boolean;
+  vatPoisha: number;
+  roundingPoisha: number;
+  totalPoisha: number;
+  /** The Payments that settled it; the phones never see which Staff member took them. */
+  payments: Omit<Payment, "by">[];
+};
+
+/** The paid Bill of the visit this phone was at; not found while its Order is open or if it never joined. */
+export const getPaidBill = (tableKey: string) => request<PaidBill>(`${tablePath(tableKey)}/paid-bill`);
 
 // ---- Staff sign-in: phone number + 4-digit PIN, a server-side session in an httpOnly cookie ----
 

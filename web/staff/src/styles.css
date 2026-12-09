@@ -163,3 +163,8 @@ h1 { font-size: 20px; margin: 0 0 12px; }
 /* A Table whose Guests asked for the Bill lights up on the Tables screen until the Order closes. */
 .table-code.lit { background: #5c3d00; outline: 2px solid #fab005; }
 .table-code .asked { grid-column: 1 / -1; color: #fab005; font-weight: 700; }
+.settle-bill { margin: 16px 0; }
+.settle-bill .methods { display: flex; gap: 16px; border: 0; padding: 0; margin: 0; }
+.settle-bill .methods label { display: flex; align-items: center; gap: 6px; }
+.settle-bill .bill-total { font-weight: 700; }
+.settle-bill .payments { margin: 0 0 12px; padding-left: 18px; color: #adb5bd; }

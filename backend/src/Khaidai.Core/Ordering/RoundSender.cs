@@ -74,7 +74,8 @@ public sealed class RoundSender(KhaidaiDb db, OrderableMenu orderable, TableJoin
                 // After a retry clears what was tracked, the phone is read again.
                 phone = await joining.PhoneAt(table, deviceToken) ?? phone;
                 phone.Cart = [];
-            });
+            },
+            whenVisitMoved: TableJoining.NotJoined);
     }
 
     /// <summary>
@@ -107,19 +108,23 @@ public sealed class RoundSender(KhaidaiDb db, OrderableMenu orderable, TableJoin
                 round.SentByStaffId = by.StaffMemberId;
                 round.SentByStaffName = by.Name;
             },
-            () => Task.CompletedTask);
+            () => Task.CompletedTask,
+            whenVisitMoved: null);
     }
 
     /// <summary>
     /// Freezes the lines into a new Round from <paramref name="sentBy"/>, opening the Table's Order if none is open.
     /// <paramref name="alsoSave"/> adds what changes with it; it runs again on every attempt.
+    /// Should the Table have moved on to a new visit meanwhile (its Bill was paid), it is refused with
+    /// <paramref name="whenVisitMoved"/>, or, with none, lands on the new visit.
     /// </summary>
     private async Task<Outcome<SentRound>> Receive(
         Table table,
         Guid roundId,
         IReadOnlyList<LineToSend> lines,
         Action<Round> sentBy,
-        Func<Task> alsoSave)
+        Func<Task> alsoSave,
+        Refusal? whenVisitMoved)
     {
         if (lines.Count == 0)
         {
@@ -172,7 +177,17 @@ public sealed class RoundSender(KhaidaiDb db, OrderableMenu orderable, TableJoin
         // Each retry sees the winner's Order or Round, so it settles within a couple of attempts.
         for (var attempt = 1; ; attempt++)
         {
-            var order = await OpenOrderOf(table.Id, table.RestaurantId, now);
+            // Paying the Bill locks the Table too: a Round lands on the Order before its Bill is worked out, or after
+            // it closed, on the Table's next visit; never on an Order being paid.
+            await using var transaction = await db.Database.BeginTransactionAsync();
+            await db.Tables.Lock(t => t.Id, table.Id);
+            var visitId = await db.Tables.Where(t => t.Id == table.Id).Select(t => t.VisitId).SingleAsync();
+            if (visitId != table.VisitId && whenVisitMoved is not null)
+            {
+                return whenVisitMoved;
+            }
+
+            var order = await OpenOrderOf(table, visitId, now);
             round.OrderId = order.Id;
 
             // The Table has ordered again: the Order is no longer Idle, and the idle limit counts from now.
@@ -183,11 +198,14 @@ public sealed class RoundSender(KhaidaiDb db, OrderableMenu orderable, TableJoin
             try
             {
                 await db.SaveChangesAsync();
+                await transaction.CommitAsync();
 
-                return new SentRound(round, IsNew: true, new TableVisit(table.VisitId));
+                return new SentRound(round, IsNew: true, new TableVisit(visitId));
             }
             catch (DbUpdateException e) when (e.UniqueViolation() is { } unique && attempt < MaxSaveAttempts)
             {
+                // The failed save ended the transaction's use; what follows reads outside it.
+                await transaction.RollbackAsync();
                 db.ChangeTracker.Clear();
 
                 var existing = await FindRound(roundId);
@@ -238,9 +256,10 @@ public sealed class RoundSender(KhaidaiDb db, OrderableMenu orderable, TableJoin
         };
     }
 
-    private async Task<Order> OpenOrderOf(Guid tableId, Guid restaurantId, DateTimeOffset now)
+    /// <summary>The Table's open Order; with none open, a new one on its current visit.</summary>
+    private async Task<Order> OpenOrderOf(Table table, Guid visitId, DateTimeOffset now)
     {
-        var order = await db.Orders.SingleOrDefaultAsync(o => o.TableId == tableId && o.ClosedAt == null);
+        var order = await db.Orders.SingleOrDefaultAsync(o => o.TableId == table.Id && o.ClosedAt == null);
         if (order is not null)
         {
             return order;
@@ -249,8 +268,9 @@ public sealed class RoundSender(KhaidaiDb db, OrderableMenu orderable, TableJoin
         order = new Order
         {
             Id = Guid.CreateVersion7(),
-            RestaurantId = restaurantId,
-            TableId = tableId,
+            RestaurantId = table.RestaurantId,
+            TableId = table.Id,
+            VisitId = visitId,
             OpenedAt = now,
         };
 
