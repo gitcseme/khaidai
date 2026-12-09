@@ -27,7 +27,7 @@ dotnet ef migrations add <Name> --project backend/src/Khaidai.Core # migrations 
 ## Architecture
 
 - **Backend (`backend/`)** is an ASP.NET Core modular monolith.
-  - `Khaidai.Core` holds the domain and the data layer, one folder per module (`Tenancy`, `Staff`, `Admin`, `Menu`, `Ordering`) plus the EF Core `Data` folder and `Sessions`: the session token, server-session and lockout-counter plumbing that Staff and Khaidai Admin sign-in share, each keeping its own limits and rules (ADR 0004). Both the API and the worker host it through `AddKhaidaiCore`.
+  - `Khaidai.Core` holds the domain and the data layer, one folder per module (`Tenancy`, `Staff`, `Admin`, `Menu`, `Ordering`, `Billing`) plus the EF Core `Data` folder and `Sessions`: the session token, server-session and lockout-counter plumbing that Staff and Khaidai Admin sign-in share, each keeping its own limits and rules (ADR 0004). Both the API and the worker host it through `AddKhaidaiCore`.
   - `Khaidai.Api/Modules/*Endpoints.cs` are minimal-API endpoint groups. They keep their request/response records next to them and call into the Core services. Keep constants and enums inside their module; there is no shared kernel.
   - A Core service that can say no returns `Outcome<T>`: done, or a `Refusal` of some kind with its message, which lives next to its rule in the module (`Core/Outcome.cs` is plumbing only). Endpoints answer with `.Answer(...)`; `Api/Modules/Answers.cs` is the one place that maps a refusal's kind to an HTTP status and ProblemDetails.
   - `Khaidai.Worker` is the future home of scheduled jobs and media processing.
