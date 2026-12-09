@@ -22,13 +22,17 @@ public sealed record GuestCartDto(Guid GuestId, string Guest, IReadOnlyList<Cart
 
 /// <param name="By">The display name of the Guest who sent it.</param>
 /// <param name="Mine">Whether this phone sent it.</param>
-/// <param name="Status">"WaitingForKitchen" once it has arrived.</param>
+/// <param name="Status">"WaitingForKitchen" once it has arrived, then "Cooking" and "Ready"; or "Voided".</param>
+/// <param name="EtaMinutes">While Cooking, the ETA the Kitchen gave.</param>
+/// <param name="ReadyInSeconds">While Cooking, how long until the ETA runs out, when this was read.</param>
 public sealed record OrderRoundDto(
     Guid Id,
     string By,
     bool Mine,
     DateTimeOffset SentAt,
     string Status,
+    int? EtaMinutes,
+    int? ReadyInSeconds,
     IReadOnlyList<OrderLineDto> Lines);
 
 /// <param name="Options">The picked Options' names, as they were when the Round arrived.</param>

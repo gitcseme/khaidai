@@ -18,6 +18,193 @@ public sealed class Round : Entity, IRestaurantOwned
     public DateTimeOffset SentAt { get; set; }
 
     public List<RoundLine> Lines { get; set; } = [];
+
+    /// <summary>The ETAs the Kitchen may give, in minutes.</summary>
+    public static readonly IReadOnlyList<int> EtaPresets = [10, 15, 20, 30, 45];
+
+    private static readonly Refusal NotAPreset =
+        Refusal.Invalid($"An ETA is {string.Join(", ", EtaPresets.SkipLast(1))} or {EtaPresets[^1]} minutes.");
+
+    private static Refusal? WhyNotAPreset(int etaMinutes) => EtaPresets.Contains(etaMinutes) ? null : NotAPreset;
+
+    /// <summary>What the Kitchen did to it, oldest first, undone steps included.</summary>
+    public List<KitchenStep> Steps { get; set; } = [];
+
+    private IEnumerable<KitchenStep> LiveSteps => Steps.Where(s => s.UndoneAt is null);
+
+    /// <summary>When Staff Voided the whole Round; null while it stands.</summary>
+    public DateTimeOffset? VoidedAt { get; set; }
+
+    public VoidReason? VoidReason { get; set; }
+
+    public Guid? VoidedById { get; set; }
+
+    /// <summary>The Staff member's name when they Voided it.</summary>
+    public string? VoidedByName { get; set; }
+
+    public RoundStatus Status =>
+        VoidedAt is not null ? RoundStatus.Voided
+        : LiveSteps.LastOrDefault()?.Kind switch
+        {
+            null => RoundStatus.WaitingForKitchen,
+            KitchenStepKind.Ready => RoundStatus.Ready,
+            _ => RoundStatus.Cooking,
+        };
+
+    /// <summary>The step whose ETA counts down now; null unless Cooking.</summary>
+    private KitchenStep? EtaStep => Status == RoundStatus.Cooking ? LiveSteps.Last(s => s.EtaMinutes is not null) : null;
+
+    /// <summary>While Cooking, the ETA last given.</summary>
+    public int? EtaMinutes => EtaStep?.EtaMinutes;
+
+    /// <summary>While Cooking, how many seconds are left of the ETA at <paramref name="now"/>; below 0 when late.</summary>
+    public int? ReadyInSeconds(DateTimeOffset now) =>
+        EtaStep is { } step
+            ? (int)Math.Ceiling((step.At + TimeSpan.FromMinutes(step.EtaMinutes!.Value) - now).TotalSeconds)
+            : null;
+
+    /// <summary>The Kitchen takes on the Round, giving an ETA from the presets.</summary>
+    public Refusal? Accept(int etaMinutes, KitchenHand by, DateTimeOffset now)
+    {
+        if (WhyNotAPreset(etaMinutes) is { } notAPreset)
+        {
+            return notAPreset;
+        }
+
+        switch (Status)
+        {
+            case RoundStatus.Voided:
+                return Voided;
+            case not RoundStatus.WaitingForKitchen:
+                return Refusal.Conflict("This Round was Accepted already.");
+        }
+
+        AddStep(KitchenStepKind.Accepted, etaMinutes, by, now);
+
+        return null;
+    }
+
+    /// <summary>The Kitchen gives a cooking Round a new ETA, counted from now.</summary>
+    public Refusal? ChangeEta(int etaMinutes, KitchenHand by, DateTimeOffset now)
+    {
+        if (WhyNotAPreset(etaMinutes) is { } notAPreset)
+        {
+            return notAPreset;
+        }
+
+        if (WhyNotCooking() is { } notCooking)
+        {
+            return notCooking;
+        }
+
+        AddStep(KitchenStepKind.EtaChanged, etaMinutes, by, now);
+
+        return null;
+    }
+
+    /// <summary>The Kitchen has finished a cooking Round.</summary>
+    public Refusal? MarkReady(KitchenHand by, DateTimeOffset now)
+    {
+        if (WhyNotCooking() is { } notCooking)
+        {
+            return notCooking;
+        }
+
+        AddStep(KitchenStepKind.Ready, etaMinutes: null, by, now);
+
+        return null;
+    }
+
+    /// <summary>How long the Kitchen may undo its last step; after that only a Manager changes it.</summary>
+    public static readonly TimeSpan UndoTime = TimeSpan.FromSeconds(10);
+
+    /// <summary>What <paramref name="by"/> may undo now: the last step, for so many seconds more; null when nothing.</summary>
+    public KitchenUndo? UndoFor(KitchenHand by, DateTimeOffset now)
+    {
+        if (LiveSteps.LastOrDefault() is not { } last)
+        {
+            return null;
+        }
+
+        if (by.MayChangeLater)
+        {
+            return new KitchenUndo(last.Kind, SecondsLeft: null);
+        }
+
+        var left = last.At + UndoTime - now;
+
+        return left > TimeSpan.Zero ? new KitchenUndo(last.Kind, (int)Math.Ceiling(left.TotalSeconds)) : null;
+    }
+
+    /// <summary>Takes back the last step: within the undo time for the Kitchen, at any time for a Manager.</summary>
+    public Refusal? Undo(KitchenHand by, DateTimeOffset now)
+    {
+        if (LiveSteps.LastOrDefault() is null)
+        {
+            return Refusal.Conflict("There is nothing to undo.");
+        }
+
+        if (UndoFor(by, now) is null)
+        {
+            return Refusal.NotAllowed("It's too late to undo. Ask a Manager.");
+        }
+
+        var last = Steps.FindLastIndex(s => s.UndoneAt is null);
+        Steps =
+        [
+            .. Steps.Select((step, i) => i == last ? step with { UndoneAt = now, UndoneById = by.StaffMemberId } : step),
+        ];
+
+        return null;
+    }
+
+    /// <summary>
+    /// Staff take the whole Round off the Order before the Kitchen Accepts it, such as a prank Round; Guests see it
+    /// removed by Staff, and it never counts toward the Bill.
+    /// </summary>
+    public Refusal? Void(VoidReason reason, KitchenHand by, DateTimeOffset now)
+    {
+        switch (Status)
+        {
+            case RoundStatus.Voided:
+                return Voided;
+            case not RoundStatus.WaitingForKitchen:
+                return Refusal.Conflict("A whole Round is Voided only before it is Accepted.");
+        }
+
+        VoidedAt = now;
+        VoidReason = reason;
+        VoidedById = by.StaffMemberId;
+        VoidedByName = by.Name;
+
+        return null;
+    }
+
+    private static readonly Refusal Voided = Refusal.Conflict("This Round was Voided.");
+
+    private Refusal? WhyNotCooking() => Status switch
+    {
+        RoundStatus.Cooking => null,
+        RoundStatus.WaitingForKitchen => Refusal.Conflict("Accept this Round first."),
+        RoundStatus.Ready => Refusal.Conflict("This Round is Ready already."),
+        _ => Voided,
+    };
+
+    // Steps is stored as one JSON column; EF Core sees a change to it by a new list, so steps are never changed in
+    // place: adding or undoing one builds the list anew.
+    private void AddStep(KitchenStepKind kind, int? etaMinutes, KitchenHand by, DateTimeOffset now) =>
+        Steps =
+        [
+            .. Steps,
+            new KitchenStep
+            {
+                Kind = kind,
+                EtaMinutes = etaMinutes,
+                At = now,
+                StaffMemberId = by.StaffMemberId,
+                StaffName = by.Name,
+            },
+        ];
 }
 
 /// <summary>

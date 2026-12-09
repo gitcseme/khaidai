@@ -61,7 +61,7 @@ public sealed class StaffPermissionTests(KhaidaiApp app)
         new[]
         {
             "Kitchen", "VoidItems", "TableCodesAndMessages", "WaiterCalls", "SubmitRoundsForGuests",
-            "PaymentsAndPhones", "RunTheRestaurant", "ManageStaff", "OrdersList",
+            "PaymentsAndPhones", "RunTheRestaurant", "ManageStaff", "OrdersList", "ChangeRoundsLater",
         },
         new[] { "Kitchen", "Waiter", "Cashier" })]
     [InlineData(
@@ -70,6 +70,7 @@ public sealed class StaffPermissionTests(KhaidaiApp app)
         {
             "Kitchen", "VoidItems", "TableCodesAndMessages", "WaiterCalls", "SubmitRoundsForGuests",
             "PaymentsAndPhones", "RunTheRestaurant", "ManageStaff", "ManageManagersAndOwners", "OrdersList",
+            "ChangeRoundsLater",
         },
         new[] { "Kitchen", "Waiter", "Cashier", "Manager", "Owner" })]
     public async Task Me_tells_the_Staff_app_what_each_Role_may_do_and_whom_it_manages(

@@ -3,16 +3,25 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Khaidai.Core.Ordering;
 
-public sealed record KitchenRoundDto(
+/// <param name="By">The display name of the Guest who sent it.</param>
+/// <param name="ReadyInSeconds">While Cooking, how long until its ETA runs out.</param>
+/// <param name="Undo">What the Staff member looking may undo now; null when nothing.</param>
+public sealed record QueuedRound(
     Guid Id,
     Guid OrderId,
     string Table,
+    string By,
     DateTimeOffset SentAt,
-    IReadOnlyList<KitchenLineDto> Lines);
+    RoundStatus Status,
+    int? EtaMinutes,
+    int? ReadyInSeconds,
+    KitchenUndo? Undo,
+    VoidReason? VoidReason,
+    IReadOnlyList<QueuedLine> Lines);
 
 /// <param name="Options">The picked Options' names, in Menu order, as they were when the Round arrived.</param>
 /// <param name="Note">The Guest's note, such as "less oil"; null when there is none.</param>
-public sealed record KitchenLineDto(
+public sealed record QueuedLine(
     string Name,
     int Quantity,
     long UnitPricePoisha,
@@ -20,12 +29,13 @@ public sealed record KitchenLineDto(
     string? Note);
 
 /// <summary>
-/// What the Kitchen screen shows: every Round of the Restaurant's open Orders, oldest first. The unit of work is
-/// scoped to that Restaurant already.
+/// What the Kitchen screen shows: every Round of the Restaurant's open Orders, oldest first, each with where it is.
+/// The unit of work is scoped to that Restaurant already.
 /// </summary>
-public sealed class KitchenQueue(KhaidaiDb db)
+public sealed class KitchenQueue(KhaidaiDb db, TimeProvider clock)
 {
-    public async Task<IReadOnlyList<KitchenRoundDto>> Rounds()
+    /// <summary>The queue as <paramref name="hand"/> sees it: what they may undo depends on their Roles.</summary>
+    public async Task<IReadOnlyList<QueuedRound>> Rounds(KitchenHand hand)
     {
         var rows = await (
                 from round in db.Rounds.Include(r => r.Lines).ThenInclude(l => l.Options).AsSplitQuery()
@@ -36,16 +46,18 @@ public sealed class KitchenQueue(KhaidaiDb db)
                 select new { Round = round, TableLabel = table.Label })
             .ToListAsync();
 
+        var now = clock.GetUtcNow();
+
         return rows
-            .Select(row => ToDto(row.Round, row.TableLabel))
+            .Select(row => ToDto(row.Round, row.TableLabel, hand, now))
             .ToList();
     }
 
-    private static KitchenRoundDto ToDto(Round round, string tableLabel)
+    private static QueuedRound ToDto(Round round, string tableLabel, KitchenHand hand, DateTimeOffset now)
     {
         var lines = round.Lines
             .OrderBy(l => l.Position)
-            .Select(l => new KitchenLineDto(
+            .Select(l => new QueuedLine(
                 l.Name.Display,
                 l.Quantity,
                 l.UnitPricePoisha,
@@ -53,6 +65,17 @@ public sealed class KitchenQueue(KhaidaiDb db)
                 l.Note))
             .ToList();
 
-        return new KitchenRoundDto(round.Id, round.OrderId, tableLabel, round.SentAt, lines);
+        return new QueuedRound(
+            round.Id,
+            round.OrderId,
+            tableLabel,
+            round.GuestName ?? "",
+            round.SentAt,
+            round.Status,
+            round.EtaMinutes,
+            round.ReadyInSeconds(now),
+            round.UndoFor(hand, now),
+            round.VoidReason,
+            lines);
     }
 }

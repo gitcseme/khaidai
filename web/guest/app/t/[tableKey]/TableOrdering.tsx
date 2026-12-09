@@ -74,6 +74,64 @@ const PICK_STRIP_MS = 8000;
 /** How long the phone waits for picking to settle before it publishes its Cart to the Table. */
 const PUBLISH_DELAY_MS = 300;
 
+/** How long a notice about a Round ("Round 1 is Ready") stays up. */
+const NOTICE_MS = 8000;
+
+/** A notice about what the Kitchen did to a Round, told to every phone at the Table. */
+type Notice = { words: "acceptedNotice" | "etaNotice" | "readyNotice" | "voidedNotice"; round: number; minutes: number | null; at: number };
+
+/** Minutes left of a cooking Round's ETA, `elapsedMs` after it was read; 0 or less once the ETA has run out. */
+const minutesLeft = (round: OrderRound, elapsedMs: number) =>
+  round.readyInSeconds === null ? 0 : Math.ceil((round.readyInSeconds - elapsedMs / 1000) / 60);
+
+/** A Round's status in words; a cooking Round past its ETA says so instead of counting on. */
+function statusWords(round: OrderRound, elapsedMs: number, language: Language, words: Words) {
+  const left = minutesLeft(round, elapsedMs);
+
+  return round.status === "Cooking" && left <= 0
+    ? words.CookingLate
+    : fill(words[round.status], { n: digits(left, language) });
+}
+
+/** What changed for the Table between two reads of its Rounds, as a notice; the newest change wins. */
+function roundNotice(before: OrderRound[], after: OrderRound[]): Notice | null {
+  let notice: Notice | null = null;
+
+  after.forEach((round, index) => {
+    const was = before.find((r) => r.id === round.id);
+    if (!was) {
+      return;
+    }
+
+    const at = Date.now();
+    const minutes = round.etaMinutes;
+    if (round.status === "Cooking" && was.status === "WaitingForKitchen") {
+      notice = { words: "acceptedNotice", round: index + 1, minutes, at };
+    } else if (round.status === "Cooking" && was.status === "Cooking" && round.etaMinutes !== was.etaMinutes) {
+      notice = { words: "etaNotice", round: index + 1, minutes, at };
+    } else if (round.status === "Ready" && was.status !== "Ready") {
+      notice = { words: "readyNotice", round: index + 1, minutes: null, at };
+    } else if (round.status === "Voided" && was.status !== "Voided") {
+      notice = { words: "voidedNotice", round: index + 1, minutes: null, at };
+    }
+  });
+
+  return notice;
+}
+
+/** Now, by this phone's clock, moving on every `everyMs`: enough for minute countdowns. */
+function useNow(everyMs: number) {
+  const [now, setNow] = useState(() => Date.now());
+
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), everyMs);
+
+    return () => clearInterval(timer);
+  }, [everyMs]);
+
+  return now;
+}
+
 const WORDS = {
   en: {
     table: "Table",
@@ -133,6 +191,14 @@ const WORDS = {
     byYou: "by you",
     by: "by {guest}",
     WaitingForKitchen: "Waiting for kitchen",
+    Cooking: "Cooking · ~{n} min",
+    CookingLate: "Cooking · taking a little longer",
+    Ready: "Ready",
+    Voided: "Removed by Staff",
+    acceptedNotice: "Round {round} is cooking · ~{n} min",
+    etaNotice: "Round {round} has a new ETA · ~{n} min",
+    readyNotice: "Round {round} is Ready",
+    voidedNotice: "Round {round} was removed by Staff",
     alreadyOrdered: "Your Table has already ordered {n}× of this.",
     billLater: "The Bill will show here as your Table orders.",
   },
@@ -194,6 +260,14 @@ const WORDS = {
     byYou: "আপনি পাঠিয়েছেন",
     by: "{guest} পাঠিয়েছেন",
     WaitingForKitchen: "রান্নাঘরের অপেক্ষায়",
+    Cooking: "রান্না হচ্ছে · ~{n} মিনিট",
+    CookingLate: "রান্না হচ্ছে · একটু বেশি সময় লাগছে",
+    Ready: "তৈরি",
+    Voided: "স্টাফ সরিয়ে দিয়েছেন",
+    acceptedNotice: "রাউন্ড {round} রান্না হচ্ছে · ~{n} মিনিট",
+    etaNotice: "রাউন্ড {round}-এর নতুন সময় · ~{n} মিনিট",
+    readyNotice: "রাউন্ড {round} তৈরি",
+    voidedNotice: "রাউন্ড {round} স্টাফ সরিয়ে দিয়েছেন",
     alreadyOrdered: "আপনার টেবিল এটি আগেই {n}টি অর্ডার করেছে।",
     billLater: "আপনার টেবিল অর্ডার করলে বিল এখানে দেখা যাবে।",
   },
@@ -295,6 +369,9 @@ export function TableOrdering({ tableKey, menu }: TableOrderingProps) {
   const [tab, setTab] = useState<Tab>("menu");
   const [order, setOrder] = useState<TableOrder | null>(null);
   const [latestPick, setLatestPick] = useState<LatestPick | null>(null);
+  const [notice, setNotice] = useState<Notice | null>(null);
+  const [orderReadAt, setOrderReadAt] = useState(0);
+  const now = useNow(10_000);
 
   // The id of a Round that hasn't been confirmed yet; reused on Retry so the kitchen gets it once.
   const [pendingRoundId, setPendingRoundId] = useState<string | null>(null);
@@ -349,6 +426,7 @@ export function TableOrdering({ tableKey, menu }: TableOrderingProps) {
   // The Table's shared Order, reloaded on every hint; the others' newest pick shows for a moment. Hints come in
   // bursts, so only the newest reload counts: an older answer arriving late never undoes a newer one.
   const previousCarts = useRef<GuestCart[] | null>(null);
+  const previousRounds = useRef<OrderRound[] | null>(null);
   const reloads = useRef(0);
   const reloadOrder = useCallback(async () => {
     const reload = ++reloads.current;
@@ -372,7 +450,15 @@ export function TableOrdering({ tableKey, menu }: TableOrderingProps) {
       setLatestPick({ ...pick, at: Date.now() });
     }
 
+    // What the Kitchen did since the last read: Accepted, a new ETA, Ready, or removed.
+    const told = previousRounds.current && roundNotice(previousRounds.current, loaded.value.rounds);
+    previousRounds.current = loaded.value.rounds;
+    if (told) {
+      setNotice(told);
+    }
+
     setOrder(loaded.value);
+    setOrderReadAt(Date.now());
   }, [tableKey]);
 
   useEffect(() => {
@@ -384,6 +470,16 @@ export function TableOrdering({ tableKey, menu }: TableOrderingProps) {
 
     return () => clearTimeout(hide);
   }, [latestPick]);
+
+  useEffect(() => {
+    if (!notice) {
+      return;
+    }
+
+    const hide = setTimeout(() => setNotice(null), NOTICE_MS);
+
+    return () => clearTimeout(hide);
+  }, [notice]);
 
   // Live updates: the hub only says the Table's Order changed; the phone reloads it, also on every (re)connect,
   // when it publishes its Cart again too, should a publish have been lost while it was away. The live client loads
@@ -501,9 +597,11 @@ export function TableOrdering({ tableKey, menu }: TableOrderingProps) {
   const pickedBy = (menuItemId: string) =>
     [...new Set(others.filter((c) => c.lines.some((l) => l.menuItemId === menuItemId)).map((c) => c.guest))];
 
-  /** How many of a Menu Item the Table's Rounds hold already. */
+  /** How many of a Menu Item the Table's Rounds hold already; a Round Staff removed holds none. */
   const alreadyOrdered = (menuItemId: string) =>
-    rounds.flatMap((r) => r.lines).filter((l) => l.menuItemId === menuItemId).reduce((sum, l) => sum + l.quantity, 0);
+    rounds
+      .filter((r) => r.status !== "Voided")
+      .flatMap((r) => r.lines).filter((l) => l.menuItemId === menuItemId).reduce((sum, l) => sum + l.quantity, 0);
 
   /** Adds `delta` to the line with these picks and note, starting it if it isn't in the Cart yet. */
   const changeLine = (menuItemId: string, optionIds: string[], note: string | null, delta: number) => {
@@ -613,6 +711,7 @@ export function TableOrdering({ tableKey, menu }: TableOrderingProps) {
           table={menu.table}
           others={others}
           rounds={rounds}
+          elapsedMs={Math.max(0, now - orderReadAt)}
           items={items}
           language={language}
           words={words}
@@ -690,6 +789,15 @@ export function TableOrdering({ tableKey, menu }: TableOrderingProps) {
 
       <div className="cartbar">
         <div className="inner">
+          {notice && (
+            <div className={`notice ${notice.words}`} role="status">
+              {fill(words[notice.words], {
+                round: digits(notice.round, language),
+                n: notice.minutes === null ? "" : digits(notice.minutes, language),
+              })}
+            </div>
+          )}
+
           {latestPick && latestItem && tab !== "order" && (
             <button type="button" className="pick-strip" onClick={() => showTab("order")}>
               👀 {fill(words.justPicked, { guest: latestPick.guest, item: t(latestItem.name) })}
@@ -843,6 +951,7 @@ function OrderTab({
   table,
   others,
   rounds,
+  elapsedMs,
   items,
   language,
   words,
@@ -851,6 +960,8 @@ function OrderTab({
   table: string;
   others: GuestCart[];
   rounds: OrderRound[];
+  /** How long ago the Rounds were read, so cooking countdowns move on between reads. */
+  elapsedMs: number;
   items: Map<string, MenuItem>;
   language: Language;
   words: Words;
@@ -880,10 +991,12 @@ function OrderTab({
       {rounds.length === 0 && <p className="muted">{words.nothingSent}</p>}
 
       {rounds.map((round, index) => (
-        <div key={round.id} className="card" data-testid="order-round">
+        <div key={round.id} className={`card ${round.status}`} data-testid="order-round">
           <div className="head">
             <b>{fill(words.round, { n: digits(index + 1, language) })}</b>
-            <span className={`pill ${round.status}`}>{words[round.status]}</span>
+            <span className={`pill ${round.status}`}>
+              {statusWords(round, elapsedMs, language, words)}
+            </span>
           </div>
           <small className="muted">{round.mine ? words.byYou : fill(words.by, { guest: round.by })}</small>
           {round.lines.map((line, i) => (

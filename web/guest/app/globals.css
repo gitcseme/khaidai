@@ -102,3 +102,11 @@ button { font: inherit; cursor: pointer; border: 0; }
 .pill.WaitingForKitchen { background: #fff4e6; color: #e8590c; }
 .already { background: var(--brand2); color: var(--brand); padding: 8px; border-radius: 8px; font-size: 13px; }
 .table-code .name { font: inherit; border: 1px solid var(--line); border-radius: 10px; padding: 8px; margin-top: 4px; }
+.pill.Cooking { background: #e7f5ff; color: #1971c2; }
+.pill.Ready { background: #ebfbee; color: #2b8a3e; font-weight: 700; }
+.pill.Voided { background: #fff5f5; color: #c92a2a; }
+.card.Voided .line { text-decoration: line-through; color: var(--mute); }
+/* What the Kitchen just did to a Round, on every phone at the Table. */
+.notice { border-radius: 8px; padding: 8px 10px; margin-bottom: 8px; font-size: 14px; font-weight: 700; background: #e7f5ff; color: #1971c2; }
+.notice.readyNotice { background: #ebfbee; color: #2b8a3e; }
+.notice.voidedNotice { background: #fff5f5; color: #c92a2a; }

@@ -105,6 +105,11 @@ function Root() {
   }
 }
 
+// Installable as an app (PWA), so the Kitchen tablet opens straight into Kitchen mode.
+if ("serviceWorker" in navigator) {
+  void navigator.serviceWorker.register("/sw.js").catch(() => {});
+}
+
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
     <Root />

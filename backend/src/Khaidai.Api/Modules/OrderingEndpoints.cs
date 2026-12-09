@@ -37,13 +37,17 @@ public static class OrderingEndpoints
 
     /// <param name="By">The display name of the Guest who sent it.</param>
     /// <param name="Mine">Whether the phone asking sent it.</param>
-    /// <param name="Status">"WaitingForKitchen" once it has arrived.</param>
+    /// <param name="Status">"WaitingForKitchen" once it has arrived, then "Cooking" and "Ready"; or "Voided".</param>
+    /// <param name="EtaMinutes">While Cooking, the ETA the Kitchen gave.</param>
+    /// <param name="ReadyInSeconds">While Cooking, how long until the ETA runs out; below 0 when late.</param>
     public sealed record OrderRoundDto(
         Guid Id,
         string By,
         bool Mine,
         DateTimeOffset SentAt,
         string Status,
+        int? EtaMinutes,
+        int? ReadyInSeconds,
         IReadOnlyList<OrderLineDto> Lines);
 
     /// <param name="Options">The picked Options' names, as they were when the Round arrived.</param>
@@ -68,10 +72,7 @@ public static class OrderingEndpoints
             await order.View(tableKey, http.DeviceToken()).Answer(view => Results.Ok(ToDto(view))));
         table.MapPut("/cart", PublishCart);
 
-        // The signed-in Staff member's own Restaurant: the session decides, never the URL.
-        app.MapStaffGroup("/api/kitchen")
-            .MapGet("/rounds", async (KitchenQueue queue) => Results.Ok(await queue.Rounds()))
-            .RequirePermission(StaffPermission.Kitchen);
+        app.MapKitchen();
     }
 
     private static async Task<IResult> JoinTable(
@@ -138,7 +139,9 @@ public static class OrderingEndpoints
                 r.By,
                 r.Mine,
                 r.Round.SentAt,
-                r.Status.ToString(),
+                r.Round.Status.ToString(),
+                r.Round.EtaMinutes,
+                r.ReadyInSeconds,
                 r.Round.Lines
                     .OrderBy(l => l.Position)
                     .Select(l => new OrderLineDto(

@@ -104,3 +104,35 @@ h1 { font-size: 20px; margin: 0 0 12px; }
 .table-code .code { font-size: 28px; font-weight: 700; letter-spacing: 4px; font-variant-numeric: tabular-nums; }
 .table-code .actions { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 12px; align-items: center; font-size: 14px; }
 .table-code .actions a { color: #868e96; }
+
+/* Kitchen mode: a wall tablet read from across the kitchen. Banners are loud on purpose. */
+.kitchen .offline { display: block; width: calc(100% + 32px); font: inherit; font-size: 20px; font-weight: 700; border: 0; animation: alarm 1s steps(2) infinite; }
+.kitchen .offline.sound { background: #e8590c; cursor: pointer; }
+@keyframes alarm { 50% { filter: brightness(1.35); } }
+.kitchen-head { display: flex; align-items: center; gap: 16px; }
+.ringing { background: #fab005; color: #1d2330; font-weight: 700; padding: 4px 12px; border-radius: 999px; animation: alarm 1s steps(2) infinite; }
+.start-shift { background: #e8590c; animation: alarm 1s steps(2) infinite; border-radius: 12px; padding: 16px; margin-bottom: 16px; display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between; }
+.start-shift p { margin: 0; color: #fff; font-size: 18px; font-weight: 700; }
+.start-shift button { font: inherit; font-size: 20px; font-weight: 700; padding: 14px 28px; border: 0; border-radius: 12px; background: #2f9e44; color: #fff; cursor: pointer; }
+.round.WaitingForKitchen { outline: 4px solid #fab005; }
+.round.Ready, .round.Voided { opacity: 0.6; }
+.round.Voided .line { text-decoration: line-through; }
+.round .meta { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; margin-bottom: 6px; }
+.round .meta small { color: #495057; }
+.round .state { font-weight: 700; }
+.round .state.WaitingForKitchen { color: #e67700; }
+.round .state.Cooking { color: #1971c2; }
+.round .state.Ready { color: #2f9e44; }
+.round .state.Voided { color: #c92a2a; }
+.round .actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; align-items: center; }
+.round .actions button:not(.link), .round .undo { font: inherit; font-size: 15px; font-weight: 700; padding: 10px 12px; border: 0; border-radius: 8px; cursor: pointer; }
+.round .accept { background: #2f9e44; color: #fff; }
+.round .ready { background: #1971c2; color: #fff; }
+.round .eta { background: #e9ecef; color: #1d2330; }
+.round .actions .danger { background: #c92a2a; color: #fff; }
+.round .undo { margin-top: 10px; width: 100%; background: #fff3bf; color: #5c3d00; }
+.round .link { color: #1971c2; }
+.round .link.danger { color: #c92a2a; }
+.round form.void { display: grid; gap: 8px; margin-top: 10px; }
+.round form.void label { display: grid; gap: 4px; font-size: 14px; color: #495057; }
+.round form.void select, .round form.void input { font: inherit; padding: 8px 10px; border-radius: 8px; border: 1px solid #adb5bd; }
