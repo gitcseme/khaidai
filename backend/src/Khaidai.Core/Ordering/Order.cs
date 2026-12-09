@@ -12,4 +12,10 @@ public sealed class Order : Entity, IRestaurantOwned
     public DateTimeOffset OpenedAt { get; set; }
 
     public DateTimeOffset? ClosedAt { get; set; }
+
+    /// <summary>
+    /// When it was flagged as an Idle Order: open with no new Round for longer than the idle limit. A new Round
+    /// clears the flag; nothing closes the Order by itself.
+    /// </summary>
+    public DateTimeOffset? FlaggedIdleAt { get; set; }
 }

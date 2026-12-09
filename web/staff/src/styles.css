@@ -136,3 +136,9 @@ h1 { font-size: 20px; margin: 0 0 12px; }
 .round form.void { display: grid; gap: 8px; margin-top: 10px; }
 .round form.void label { display: grid; gap: 4px; font-size: 14px; color: #495057; }
 .round form.void select, .round form.void input { font: inherit; padding: 8px 10px; border-radius: 8px; border: 1px solid #adb5bd; }
+.alerts, .settings { display: grid; gap: 16px; max-width: 720px; }
+.alerts h2 { font-size: 17px; margin: 0 0 8px; }
+.alert-list { list-style: none; padding: 0; margin: 0; display: grid; gap: 8px; }
+.alert { border-radius: 12px; padding: 12px; display: grid; gap: 4px; }
+.alert.late { background: #c92a2a; color: #fff; }
+.alert.idle { background: #1d2330; border-left: 4px solid #ffa94d; }

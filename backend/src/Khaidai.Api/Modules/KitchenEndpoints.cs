@@ -95,7 +95,10 @@ public static class KitchenEndpoints
     private static async Task<IResult> Told(Task<Outcome<TableVisit>> change, KhaidaiDb db, LiveHints hints) =>
         (await Notified(change, db, hints)).Answer(_ => Results.NoContent());
 
-    /// <summary>Once a Round changed, every Kitchen screen of the Restaurant and every phone at its Table reload.</summary>
+    /// <summary>
+    /// Once a Round changed, every Kitchen screen of the Restaurant and every phone at its Table reload, and so do
+    /// Manager screens, which raise a Round only while it waits for the Kitchen.
+    /// </summary>
     private static async Task<Outcome<TableVisit>> Notified(Task<Outcome<TableVisit>> change, KhaidaiDb db, LiveHints hints)
     {
         var outcome = await change;
@@ -103,6 +106,7 @@ public static class KitchenEndpoints
         {
             await hints.KitchenRoundsChanged(db.RestaurantId);
             await hints.TableChanged(visit);
+            await hints.AlertsChanged(db.RestaurantId);
         }
 
         return outcome;

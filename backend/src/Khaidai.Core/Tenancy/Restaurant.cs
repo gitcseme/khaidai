@@ -23,6 +23,16 @@ public sealed partial class Restaurant : Entity
 
     public static readonly TimeOnly DefaultBusinessDayCutoff = new(4, 0);
 
+    /// <summary>How long a Round may wait for the Kitchen to Accept it before it is raised on Manager screens.</summary>
+    public TimeSpan EscalationTime { get; set; } = DefaultEscalationTime;
+
+    public static readonly TimeSpan DefaultEscalationTime = TimeSpan.FromMinutes(3);
+
+    /// <summary>How long an open Order may go without a new Round before it is flagged as an Idle Order.</summary>
+    public TimeSpan IdleLimit { get; set; } = DefaultIdleLimit;
+
+    public static readonly TimeSpan DefaultIdleLimit = TimeSpan.FromHours(3);
+
     /// <summary>Restaurants are in Bangladesh, which keeps one offset from UTC all year.</summary>
     public static readonly TimeSpan LocalOffset = TimeSpan.FromHours(6);
 

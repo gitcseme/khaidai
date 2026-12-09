@@ -3,10 +3,12 @@ import { createRoot } from "react-dom/client";
 import { getStaffMe, signOut, staffMenuEditor, type StaffPermission } from "@khaidai/api-client";
 import { AdminApp } from "./Admin";
 import { AdminSetup } from "./AdminSetup";
+import { Alerts } from "./Alerts";
 import { Kitchen } from "./Kitchen";
 import { MenuEditor } from "./MenuEditor";
 import { Loaded, NOT_ALLOWED, Session, useOutcome } from "./outcomes";
 import { pathOf, routeOf, type Route } from "./routes";
+import { Settings } from "./Settings";
 import { SignIn } from "./SignIn";
 import { Tables } from "./Tables";
 import { Team } from "./Team";
@@ -19,13 +21,15 @@ import "./styles.css";
 const SCREENS: { name: string; route: Route; needs: StaffPermission }[] = [
   { name: "Kitchen", route: { name: "kitchen" }, needs: "Kitchen" },
   { name: "Tables", route: { name: "tables" }, needs: "TableCodesAndMessages" },
+  { name: "Alerts", route: { name: "alerts" }, needs: "RunTheRestaurant" },
   { name: "Menu", route: { name: "menu" }, needs: "RunTheRestaurant" },
   { name: "Team", route: { name: "team" }, needs: "ManageStaff" },
+  { name: "Settings", route: { name: "settings" }, needs: "RunTheRestaurant" },
 ];
 
 /**
  * Everything in the Staff app is behind Staff sign-in: the Kitchen screen, the Table Codes and, for Managers and
- * Owners, setting up Tables, the Menu editor and the Team.
+ * Owners, the Alerts, setting up Tables, the Menu editor, the Team and the Settings.
  */
 function StaffApp({ route }: { route: Route }) {
   const { state: me, reload } = useOutcome(getStaffMe);
@@ -73,6 +77,10 @@ function StaffApp({ route }: { route: Route }) {
                 <Tables me={me} />
               ) : route.name === "menu" ? (
                 <MenuEditor api={staffMenuEditor} />
+              ) : route.name === "alerts" ? (
+                <Alerts />
+              ) : route.name === "settings" ? (
+                <Settings />
               ) : route.name === "team" ? (
                 <Team me={me} />
               ) : (

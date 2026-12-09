@@ -19,6 +19,12 @@ public sealed class LiveHints(IHubContext<LiveHub> hub)
             .Group(LiveHub.KitchenGroup(restaurantId))
             .SendAsync("changed", new Hint("kitchen.sold-out"));
 
+    /// <summary>Something Manager screens raise changed: a late Round, or an Idle Order.</summary>
+    public Task AlertsChanged(Guid restaurantId) =>
+        hub.Clients
+            .Group(LiveHub.AlertsGroup(restaurantId))
+            .SendAsync("changed", new Hint("manager.alerts"));
+
     /// <summary>Something in the Order a Table's phones share changed: a Cart, or a new Round.</summary>
     public Task TableChanged(TableVisit visit) =>
         hub.Clients

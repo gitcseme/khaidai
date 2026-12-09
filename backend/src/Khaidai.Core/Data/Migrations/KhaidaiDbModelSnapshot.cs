@@ -432,6 +432,9 @@ namespace Khaidai.Core.Data.Migrations
                     b.Property<DateTimeOffset?>("ClosedAt")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<DateTimeOffset?>("FlaggedIdleAt")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<DateTimeOffset>("OpenedAt")
                         .HasColumnType("timestamp with time zone");
 
@@ -460,6 +463,9 @@ namespace Khaidai.Core.Data.Migrations
                     b.Property<string>("DeviceToken")
                         .IsRequired()
                         .HasColumnType("text");
+
+                    b.Property<DateTimeOffset?>("EscalatedAt")
+                        .HasColumnType("timestamp with time zone");
 
                     b.Property<string>("GuestName")
                         .HasMaxLength(30)
@@ -740,6 +746,12 @@ namespace Khaidai.Core.Data.Migrations
                     b.Property<string>("DefaultLanguage")
                         .IsRequired()
                         .HasColumnType("text");
+
+                    b.Property<TimeSpan>("EscalationTime")
+                        .HasColumnType("interval");
+
+                    b.Property<TimeSpan>("IdleLimit")
+                        .HasColumnType("interval");
 
                     b.Property<string>("NameBn")
                         .IsRequired()

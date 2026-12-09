@@ -23,6 +23,12 @@ export default defineConfig({
       timeout: 180_000,
     },
     {
+      // The worker runs the scheduled jobs (Hangfire), such as raising Rounds the Kitchen hasn't Accepted in time.
+      command: "dotnet run --project ../../backend/src/Khaidai.Worker",
+      wait: { stdout: /Starting Hangfire Server/ },
+      timeout: 180_000,
+    },
+    {
       command: "npm run dev -w guest",
       cwd: "..",
       url: "http://localhost:3000/t/demo-7",
