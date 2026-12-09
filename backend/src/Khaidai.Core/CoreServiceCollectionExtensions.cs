@@ -70,6 +70,12 @@ public static class CoreServiceCollectionExtensions
         services.AddScoped<OrderableMenu>();
         services.AddScoped<GuestMenu>();
         services.AddScoped<SoldOutBoard>();
+        services.AddScoped<ManagerAlerts>();
+        services.AddScoped<RestaurantSettings>();
+
+        // What the worker runs on a schedule; tests run them on demand.
+        services.AddScoped<IScheduledJob, EscalateLateRounds>();
+        services.AddScoped<IScheduledJob, FlagIdleOrders>();
 
         return services;
     }

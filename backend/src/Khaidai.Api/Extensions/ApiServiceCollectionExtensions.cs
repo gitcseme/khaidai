@@ -52,6 +52,7 @@ public static class ApiServiceCollectionExtensions
     {
         services.AddSignalR();
         services.AddSingleton<LiveHints>();
+        services.AddHostedService<AlertRelay>();
 
         return services;
     }

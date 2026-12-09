@@ -352,6 +352,29 @@ export const getKitchenMenu = () => request<SoldOutCategory[]>("/api/kitchen/men
 export const setSoldOut = (menuItemId: string, soldOut: boolean) =>
   request<void>(`/api/kitchen/menu/${menuItemId}/sold-out`, { method: "PUT", body: JSON.stringify({ soldOut }) });
 
+// ---- Manager screens: what the server raises so nothing waits unnoticed, and when it raises it ----
+
+/** A Round the Kitchen hasn't Accepted within the escalation time; it stays raised until someone Accepts it. */
+export type LateRound = { id: string; orderId: string; table: string; by: string; sentAt: string };
+
+/** An open Order with no new Round for longer than the idle limit; flagged, never closed by itself. */
+export type IdleOrder = { id: string; table: string; lastRoundAt: string };
+
+export type ManagerAlerts = { lateRounds: LateRound[]; idleOrders: IdleOrder[] };
+
+/** The live hint Manager screens hear when something they raise changes. */
+export const ALERTS_HINT = "manager.alerts";
+
+export const getAlerts = () => request<ManagerAlerts>("/api/staff/alerts");
+
+/** When the server raises things: escalation time 1–30 minutes, idle limit 1–24 hours. */
+export type RestaurantSettings = { escalationMinutes: number; idleLimitHours: number };
+
+export const getSettings = () => request<RestaurantSettings>("/api/staff/settings");
+
+export const changeSettings = (settings: RestaurantSettings) =>
+  request<RestaurantSettings>("/api/staff/settings", { method: "PUT", body: JSON.stringify(settings) });
+
 // ---- Staff sign-in: phone number + 4-digit PIN, a server-side session in an httpOnly cookie ----
 
 const post = (path: string, body?: unknown, options?: CallOptions) =>

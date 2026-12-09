@@ -108,7 +108,11 @@ public sealed class RoundSender(KhaidaiDb db, OrderableMenu orderable, TableJoin
         // Each retry sees the winner's Order or Round, so it settles within a couple of attempts.
         for (var attempt = 1; ; attempt++)
         {
-            round.OrderId = (await OpenOrderOf(table.Id, table.RestaurantId, now)).Id;
+            var order = await OpenOrderOf(table.Id, table.RestaurantId, now);
+            round.OrderId = order.Id;
+
+            // The Table has ordered again: the Order is no longer Idle, and the idle limit counts from now.
+            order.FlaggedIdleAt = null;
             db.Rounds.Add(round);
 
             // What the phone was picking is now this Round: the rest of the Table sees it move over at once.

@@ -19,6 +19,12 @@ public sealed class Round : Entity, IRestaurantOwned
 
     public List<RoundLine> Lines { get; set; } = [];
 
+    /// <summary>
+    /// When the server raised it on Manager screens, because the Kitchen hadn't Accepted it within the escalation
+    /// time. It stays raised only while it still waits for the Kitchen.
+    /// </summary>
+    public DateTimeOffset? EscalatedAt { get; set; }
+
     /// <summary>The ETAs the Kitchen may give, in minutes.</summary>
     public static readonly IReadOnlyList<int> EtaPresets = [10, 15, 20, 30, 45];
 

@@ -96,6 +96,7 @@ public static class OrderingEndpoints
         {
             await hints.KitchenRoundsChanged(sent.Round.RestaurantId);
             await hints.TableChanged(sent.Visit);
+            await hints.AlertsChanged(sent.Round.RestaurantId);
         }
 
         return outcome.Answer(s => s.IsNew
