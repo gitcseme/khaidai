@@ -35,11 +35,15 @@ export function Settings() {
   );
 }
 
-/** The VAT rate, whether Menu prices include VAT, and the service charge, which every Bill shows as its own lines. */
+/**
+ * The VAT rate, whether Menu prices include VAT, and the service charge, which every Bill shows as its own lines; and
+ * the Restaurant's BIN, which its paid Bills carry.
+ */
 function BillForm({ settings, onSaved }: { settings: BillSettings; onSaved: () => Promise<void> }) {
   const [vat, setVat] = useState(String(settings.vatPercent));
   const [included, setIncluded] = useState(settings.pricesIncludeVat);
   const [serviceCharge, setServiceCharge] = useState(String(settings.serviceChargePercent));
+  const [bin, setBin] = useState(settings.bin ?? "");
   const [saved, setSaved] = useState(false);
   const { error, busy, submit } = useSubmit();
 
@@ -56,6 +60,7 @@ function BillForm({ settings, onSaved }: { settings: BillSettings; onSaved: () =
               vatPercent: Number(vat),
               pricesIncludeVat: included,
               serviceChargePercent: Number(serviceCharge),
+              bin: bin.trim() || null,
             });
           },
           async () => {
@@ -88,6 +93,9 @@ function BillForm({ settings, onSaved }: { settings: BillSettings; onSaved: () =
           value={serviceCharge}
           onChange={(e) => setServiceCharge(e.target.value)}
         />
+      </Field>
+      <Field label="Restaurant BIN, printed on paid Bills (9 or 13 digits)">
+        <input inputMode="numeric" pattern="[0-9]{9}([0-9]{4})?" value={bin} onChange={(e) => setBin(e.target.value)} />
       </Field>
       <Problem error={error} />
       {saved && (

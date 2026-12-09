@@ -122,3 +122,5 @@ button { font: inherit; cursor: pointer; border: 0; }
 .bill-sums .row.total { font-size: 17px; font-weight: 700; border-top: 1px solid #dee2e6; margin-top: 4px; padding-top: 8px; }
 .ask-bill { margin-top: 14px; }
 .notice.staffComing { background: #fff9db; color: #e67700; }
+.paid-thanks { margin: 4px 0 8px; padding: 10px 12px; border-radius: 10px; background: #ebfbee; color: #2b8a3e; font-weight: 700; }
+.bill-lines .row small { display: block; }

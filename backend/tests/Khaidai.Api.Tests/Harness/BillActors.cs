@@ -10,7 +10,8 @@ namespace Khaidai.Api.Tests.Harness;
 /// <param name="VatPercent">0 (none), 5 or 15.</param>
 /// <param name="PricesIncludeVat">Menu prices include VAT: it is extracted from them, not added.</param>
 /// <param name="ServiceChargePercent">0 to 20, of the subtotal.</param>
-public sealed record BillSettingsDto(int VatPercent, bool PricesIncludeVat, int ServiceChargePercent);
+/// <param name="Bin">The Restaurant's VAT Business Identification Number, on its paid Bills; null until set.</param>
+public sealed record BillSettingsDto(int VatPercent, bool PricesIncludeVat, int ServiceChargePercent, string? Bin = null);
 
 /// <summary>
 /// The Bill of the Table's open Order, in poisha. <paramref name="RoundingPoisha"/> takes the total down to whole
@@ -60,10 +61,11 @@ public static class BillWork
         this StaffDevice device,
         int vatPercent,
         bool pricesIncludeVat,
-        int serviceChargePercent) =>
+        int serviceChargePercent,
+        string? bin = null) =>
         device.Http.PutAsJsonAsync(
             BillSettingsPath,
-            new BillSettingsDto(vatPercent, pricesIncludeVat, serviceChargePercent));
+            new BillSettingsDto(vatPercent, pricesIncludeVat, serviceChargePercent, bin));
 
     /// <summary>The Restaurant's first Owner sets how its Bills are worked out.</summary>
     public static async Task BillSettings(

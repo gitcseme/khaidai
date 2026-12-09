@@ -99,6 +99,45 @@ namespace Khaidai.Core.Data.Migrations
                     b.ToTable("KhaidaiAdmins");
                 });
 
+            modelBuilder.Entity("Khaidai.Core.Billing.Payment", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<long>("AmountPoisha")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("Method")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)");
+
+                    b.Property<Guid>("OrderId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("PaidAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("RestaurantId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("StaffMemberId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("StaffName")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("OrderId");
+
+                    b.HasIndex("RestaurantId");
+
+                    b.ToTable("Payments");
+                });
+
             modelBuilder.Entity("Khaidai.Core.Menu.Category", b =>
                 {
                     b.Property<Guid>("Id")
@@ -429,8 +468,19 @@ namespace Khaidai.Core.Data.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
 
+                    b.Property<int?>("BillNumber")
+                        .HasColumnType("integer");
+
                     b.Property<DateTimeOffset?>("BillRequestedAt")
                         .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("BuyerBin")
+                        .HasMaxLength(13)
+                        .HasColumnType("character varying(13)");
+
+                    b.Property<string>("BuyerName")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
 
                     b.Property<DateTimeOffset?>("ClosedAt")
                         .HasColumnType("timestamp with time zone");
@@ -441,19 +491,44 @@ namespace Khaidai.Core.Data.Migrations
                     b.Property<DateTimeOffset>("OpenedAt")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<DateTimeOffset?>("PaidAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<bool?>("PaidPricesIncludeVat")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("PaidRestaurantBin")
+                        .HasMaxLength(13)
+                        .HasColumnType("character varying(13)");
+
+                    b.Property<int?>("PaidServiceChargePercent")
+                        .HasColumnType("integer");
+
+                    b.Property<int?>("PaidVatPercent")
+                        .HasColumnType("integer");
+
                     b.Property<Guid>("RestaurantId")
                         .HasColumnType("uuid");
 
                     b.Property<Guid>("TableId")
                         .HasColumnType("uuid");
 
-                    b.HasKey("Id");
+                    b.Property<string>("VatChallanNumber")
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)");
 
-                    b.HasIndex("RestaurantId");
+                    b.Property<Guid>("VisitId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
 
                     b.HasIndex("TableId")
                         .IsUnique()
                         .HasFilter("\"ClosedAt\" IS NULL");
+
+                    b.HasIndex("RestaurantId", "BillNumber")
+                        .IsUnique()
+                        .HasFilter("\"BillNumber\" IS NOT NULL");
 
                     b.ToTable("Orders");
                 });
@@ -760,6 +835,10 @@ namespace Khaidai.Core.Data.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
 
+                    b.Property<string>("Bin")
+                        .HasMaxLength(13)
+                        .HasColumnType("character varying(13)");
+
                     b.Property<TimeOnly>("BusinessDayCutoff")
                         .HasColumnType("time without time zone");
 
@@ -772,6 +851,9 @@ namespace Khaidai.Core.Data.Migrations
 
                     b.Property<TimeSpan>("IdleLimit")
                         .HasColumnType("interval");
+
+                    b.Property<int>("LastBillNumber")
+                        .HasColumnType("integer");
 
                     b.Property<string>("NameBn")
                         .IsRequired()
@@ -848,6 +930,21 @@ namespace Khaidai.Core.Data.Migrations
                     b.HasOne("Khaidai.Core.Admin.KhaidaiAdmin", null)
                         .WithMany()
                         .HasForeignKey("KhaidaiAdminId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Khaidai.Core.Billing.Payment", b =>
+                {
+                    b.HasOne("Khaidai.Core.Ordering.Order", null)
+                        .WithMany()
+                        .HasForeignKey("OrderId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("Khaidai.Core.Tenancy.Restaurant", null)
+                        .WithMany()
+                        .HasForeignKey("RestaurantId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });

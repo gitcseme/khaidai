@@ -13,6 +13,12 @@ public sealed record BillRules(int VatPercent, bool PricesIncludeVat, int Servic
         new(restaurant.VatPercent, restaurant.PricesIncludeVat, restaurant.ServiceChargePercent);
 }
 
+/// <summary>How a Restaurant's Bills are worked out, and the BIN its paid Bills carry (null until set).</summary>
+public sealed record BillSetup(BillRules Rules, string? Bin)
+{
+    public static BillSetup Of(Restaurant restaurant) => new(BillRules.Of(restaurant), restaurant.Bin);
+}
+
 /// <summary>
 /// How a Manager or Owner has their Restaurant's Bills worked out. The unit of work is scoped to the Restaurant
 /// already.
@@ -29,10 +35,13 @@ public sealed class BillingSettings(KhaidaiDb db)
     private static readonly Refusal BadServiceCharge =
         Refusal.Invalid($"The service charge is 0% to {MaxServiceChargePercent}%.");
 
-    public async Task<BillRules> Get() => BillRules.Of(await Restaurant());
+    private static readonly Refusal BadBin = Refusal.Invalid("The Restaurant's BIN is 9 or 13 digits.");
 
-    public async Task<Outcome<BillRules>> Change(BillRules rules)
+    public async Task<BillSetup> Get() => BillSetup.Of(await Restaurant());
+
+    public async Task<Outcome<BillSetup>> Change(BillSetup setup)
     {
+        var rules = setup.Rules;
         if (!VatRates.Contains(rules.VatPercent))
         {
             return BadVat;
@@ -43,13 +52,20 @@ public sealed class BillingSettings(KhaidaiDb db)
             return BadServiceCharge;
         }
 
+        var bin = string.IsNullOrWhiteSpace(setup.Bin) ? null : setup.Bin.Trim();
+        if (bin is not null && !BillPayments.IsWellFormedBin(bin))
+        {
+            return BadBin;
+        }
+
         var restaurant = await Restaurant();
         restaurant.VatPercent = rules.VatPercent;
         restaurant.PricesIncludeVat = rules.PricesIncludeVat;
         restaurant.ServiceChargePercent = rules.ServiceChargePercent;
+        restaurant.Bin = bin;
         await db.SaveChangesAsync();
 
-        return BillRules.Of(restaurant);
+        return BillSetup.Of(restaurant);
     }
 
     private Task<Restaurant> Restaurant() => db.Restaurants.SingleAsync(r => r.Id == db.RestaurantId);

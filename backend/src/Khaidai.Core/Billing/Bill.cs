@@ -3,10 +3,46 @@ using Khaidai.Core.Ordering;
 
 namespace Khaidai.Core.Billing;
 
-/// <summary>One item on the Bill: a sent line not Voided, at its frozen unit price.</summary>
-public sealed record BillLine(Bilingual Name, IReadOnlyList<Bilingual> Options, int Quantity, long UnitPricePoisha)
+/// <summary>
+/// One item on the Bill: a sent line not Voided, at its frozen unit price. Its VAT is also worked out the way the
+/// official VAT form lists it per line: the unit price before VAT, the line's VAT, and its total with VAT.
+/// </summary>
+public sealed record BillLine(
+    Bilingual Name,
+    IReadOnlyList<Bilingual> Options,
+    int Quantity,
+    long UnitPricePoisha,
+    long UnitPriceBeforeVatPoisha,
+    long VatPoisha,
+    long TotalWithVatPoisha)
 {
     public long TotalPoisha => UnitPricePoisha * Quantity;
+
+    /// <summary>A line at its frozen unit price, its VAT added to it or extracted from it by <paramref name="rules"/>.</summary>
+    public static BillLine Of(
+        Bilingual name,
+        IReadOnlyList<Bilingual> options,
+        int quantity,
+        long unitPricePoisha,
+        BillRules rules)
+    {
+        var total = unitPricePoisha * quantity;
+        if (rules.PricesIncludeVat)
+        {
+            return new BillLine(
+                name,
+                options,
+                quantity,
+                unitPricePoisha,
+                Bill.HalfUp(unitPricePoisha * 100m / (100 + rules.VatPercent)),
+                Bill.HalfUp(total * (decimal)rules.VatPercent / (100 + rules.VatPercent)),
+                total);
+        }
+
+        var vat = Bill.HalfUp(total * (decimal)rules.VatPercent / 100);
+
+        return new BillLine(name, options, quantity, unitPricePoisha, unitPricePoisha, vat, total + vat);
+    }
 }
 
 /// <summary>
@@ -38,11 +74,12 @@ public sealed record Bill(
             .Where(r => r.Status != RoundStatus.Voided)
             .SelectMany(r => r.Lines.OrderBy(l => l.Position))
             .Where(l => !l.Voided)
-            .Select(l => new BillLine(
+            .Select(l => BillLine.Of(
                 l.Name,
                 l.Options.OrderBy(o => o.Position).Select(o => o.Name).ToList(),
                 l.Quantity,
-                l.UnitPricePoisha))
+                l.UnitPricePoisha,
+                rules))
             .ToList();
 
         var subtotal = lines.Sum(l => l.TotalPoisha);
@@ -59,5 +96,6 @@ public sealed record Bill(
         return new Bill(lines, rules, subtotal, serviceCharge, vat, total - beforeRounding, total);
     }
 
-    private static long HalfUp(decimal poisha) => (long)Math.Round(poisha, MidpointRounding.AwayFromZero);
+    /// <summary>Poisha, a fraction of one rounded half up.</summary>
+    internal static long HalfUp(decimal poisha) => (long)Math.Round(poisha, MidpointRounding.AwayFromZero);
 }

@@ -77,6 +77,7 @@ public static class CoreServiceCollectionExtensions
         services.AddScoped<BillingSettings>();
         services.AddScoped<TableBill>();
         services.AddScoped<BillRequests>();
+        services.AddScoped<BillPayments>();
 
         // What the worker runs on a schedule; tests run them on demand.
         services.AddScoped<IScheduledJob, EscalateLateRounds>();

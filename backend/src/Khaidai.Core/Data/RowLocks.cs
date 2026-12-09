@@ -37,18 +37,34 @@ public static class RowLocks
             throw new InvalidOperationException("This row was loaded before it was locked; lock it first.");
         }
 
+        // Locks first, then loads through LINQ: EF doesn't read complex properties (such as a Lockout) mapped to
+        // their own column names back from raw SQL. Loaded after the lock, the row is the latest committed one.
+        await rows.Lock(column, value);
+
+        return await rows.SingleOrDefaultAsync(matches);
+    }
+
+    /// <summary>
+    /// Locks the rows whose <paramref name="column"/> holds <paramref name="value"/> for this transaction, without
+    /// loading them: for a change that must wait its turn but reads what it needs itself. Throws outside a transaction.
+    /// </summary>
+    public static async Task Lock<T, TValue>(this DbSet<T> rows, Expression<Func<T, TValue>> column, TValue value)
+        where T : class
+    {
+        var db = rows.GetService<ICurrentDbContext>().Context;
+        if (db.Database.CurrentTransaction is null)
+        {
+            throw new InvalidOperationException("A row lock lasts as long as its transaction; begin one first.");
+        }
+
         var entity = rows.EntityType;
         var table = StoreObjectIdentifier.Table(entity.GetTableName()!, entity.GetSchema());
         var columnName = entity.GetProperty(MemberOf(column)).GetColumnName(table)!;
         var tableName = table.Schema is null ? Quote(table.Name) : $"{Quote(table.Schema)}.{Quote(table.Name)}";
 
-        // Locks first, then loads through LINQ: EF doesn't read complex properties (such as a Lockout) mapped to
-        // their own column names back from raw SQL. Loaded after the lock, the row is the latest committed one.
         // The names come from the EF model, never from a request; the value goes as a parameter.
         var sql = $"SELECT 1 FROM {tableName} WHERE {Quote(columnName)} = {{0}} FOR UPDATE";
         await db.Database.ExecuteSqlRawAsync(sql, value!);
-
-        return await rows.SingleOrDefaultAsync(matches);
     }
 
     private static string MemberOf<T, TValue>(Expression<Func<T, TValue>> column) =>

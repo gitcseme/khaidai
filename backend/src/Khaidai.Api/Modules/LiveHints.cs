@@ -39,6 +39,24 @@ public sealed class LiveHints(IHubContext<LiveHub> hub)
         await AlertsChanged(restaurantId);
     }
 
+    /// <summary>
+    /// A Payment was taken toward a Table's Bill: Staff screens on Tables' Orders reload what is still owed.
+    /// </summary>
+    public Task PaymentsChanged(Guid restaurantId) =>
+        hub.Clients
+            .Group(LiveHub.TableOrdersGroup(restaurantId))
+            .SendAsync("changed", new Hint("staff.table-orders"));
+
+    /// <summary>
+    /// A Bill was paid and its Order closed: its Rounds leave the Kitchen, the Table goes dark on Staff screens, and
+    /// the visit's phones reload, to find they are no longer linked to the Table and keep the paid Bill.
+    /// </summary>
+    public async Task OrderClosed(Guid restaurantId, TableVisit visit)
+    {
+        await RoundChanged(restaurantId, visit);
+        await BillRequestsChanged(restaurantId);
+    }
+
     /// <summary>A Table asked for the Bill: Waiter, Cashier and Manager screens light it up.</summary>
     public Task BillRequestsChanged(Guid restaurantId) =>
         hub.Clients
