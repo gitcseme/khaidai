@@ -142,3 +142,20 @@ h1 { font-size: 20px; margin: 0 0 12px; }
 .alert { border-radius: 12px; padding: 12px; display: grid; gap: 4px; }
 .alert.late { background: #c92a2a; color: #fff; }
 .alert.idle { background: #1d2330; border-left: 4px solid #ffa94d; }
+
+/* A Table's Order: its Rounds, with Void on each item, and a Round sent for Guests without a phone */
+.table-order { display: grid; gap: 16px; }
+.table-order a { color: #74c0fc; }
+.table-code .label a { color: #74c0fc; font-weight: 400; }
+.round .line.voided s { color: #868e96; }
+.round .line.voided em { font-size: 14px; color: #c92a2a; }
+.round .line .link { padding: 0 0 0 8px; font-size: 14px; }
+.round-for-guests h3 { margin: 12px 0 4px; font-size: 15px; color: #adb5bd; }
+.round-for-guests .menu-row, .round-for-guests .draft .line { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 6px 0; flex-wrap: wrap; }
+.round-for-guests button { font: inherit; padding: 8px 12px; border-radius: 8px; border: 0; cursor: pointer; }
+.round-for-guests .send { width: 100%; font-weight: 700; background: #2f9e44; color: #fff; padding: 12px; }
+.round-for-guests .send[disabled] { opacity: 0.6; }
+.round-for-guests .draft { border-top: 1px solid #495057; margin-top: 8px; padding-top: 8px; }
+.options-picker { flex-basis: 100%; display: grid; gap: 6px; }
+.options-picker fieldset { border: 1px solid #495057; border-radius: 8px; }
+.options-picker label { display: flex; gap: 6px; align-items: center; }

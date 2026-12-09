@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Security.Claims;
 using System.Text.Encodings.Web;
+using Khaidai.Core.Ordering;
 using Khaidai.Core.Staff;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authorization;
@@ -108,6 +109,11 @@ public static class StaffClaims
 
     public static IReadOnlyList<string> StaffRoleNames(this ClaimsPrincipal user) =>
         user.FindAll(ClaimTypes.Role).Select(c => c.Value).ToList();
+
+    /// <summary>The signed-in Staff member, acting on an Order: what they do is recorded against them.</summary>
+    public static StaffHand StaffHand(this ClaimsPrincipal user) => new(
+        Guid.Parse(user.FindFirstValue(ClaimTypes.NameIdentifier)!),
+        user.FindFirstValue(ClaimTypes.Name)!);
 
     public static StaffRoles HeldStaffRoles(this ClaimsPrincipal user) =>
         RoleNames.Parse(user.StaffRoleNames()) ?? throw new InvalidOperationException("Not a Role in a Role claim.");

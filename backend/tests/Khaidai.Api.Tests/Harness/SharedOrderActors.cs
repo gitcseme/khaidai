@@ -20,7 +20,8 @@ public sealed record TableOrderDto(string Me, IReadOnlyList<GuestCartDto> Carts,
 /// <param name="GuestId">Stays the same for one phone through the visit, whatever its name.</param>
 public sealed record GuestCartDto(Guid GuestId, string Guest, IReadOnlyList<CartLineDto> Lines);
 
-/// <param name="By">The display name of the Guest who sent it.</param>
+/// <param name="By">The display name of the Guest who sent it; empty when Staff sent it.</param>
+/// <param name="ByStaff">Whether Staff sent it for the Guests: the phones say "by Staff".</param>
 /// <param name="Mine">Whether this phone sent it.</param>
 /// <param name="Status">"WaitingForKitchen" once it has arrived, then "Cooking" and "Ready"; or "Voided".</param>
 /// <param name="EtaMinutes">While Cooking, the ETA the Kitchen gave.</param>
@@ -28,6 +29,7 @@ public sealed record GuestCartDto(Guid GuestId, string Guest, IReadOnlyList<Cart
 public sealed record OrderRoundDto(
     Guid Id,
     string By,
+    bool ByStaff,
     bool Mine,
     DateTimeOffset SentAt,
     string Status,
@@ -36,12 +38,15 @@ public sealed record OrderRoundDto(
     IReadOnlyList<OrderLineDto> Lines);
 
 /// <param name="Options">The picked Options' names, as they were when the Round arrived.</param>
+/// <param name="Voided">Whether Staff Voided it: it stays on the list, crossed out, and counts toward nothing.</param>
 public sealed record OrderLineDto(
+    Guid Id,
     Guid MenuItemId,
     Bilingual Name,
     int Quantity,
     IReadOnlyList<Bilingual> Options,
-    string? Note);
+    string? Note,
+    bool Voided);
 
 /// <summary>A Guest phone's view of the Order it shares with the rest of its Table.</summary>
 public static class SharedOrder

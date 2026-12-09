@@ -10,19 +10,17 @@ import {
   LIVE_HUB_PATH,
   markReady,
   setSoldOut,
-  stepUp,
   undoRound,
-  VOID_REASONS,
   voidRound,
   type KitchenRound,
   type KitchenUndo,
   type Outcome,
   type SoldOutCategory,
-  type VoidReason,
 } from "@khaidai/api-client";
 import { Problem, useSubmit } from "./forms";
 import { Loaded, useScreenData, type Loadable } from "./outcomes";
 import { useShift } from "./shift";
+import { sentBy, SentLines, voidReasonLabel, VoidForm } from "./Voids";
 
 const RING_EVERY_MS = 2500;
 
@@ -199,18 +197,13 @@ function RoundCard({ round, readAt, reload }: { round: KitchenRound; readAt: num
                 : "Cooking · past its ETA"
               : round.status === "Ready"
                 ? "Ready"
-                : `Voided · ${VOID_REASONS.find((v) => v.reason === round.voidReason)?.label ?? ""}`}
+                : `Voided · ${voidReasonLabel(round.voidReason)}`}
         </span>
-        {round.by && <small>by {round.by}</small>}
+        {round.by && <small>{sentBy(round)}</small>}
       </div>
 
-      {round.lines.map((l, i) => (
-        <div key={i} className="line">
-          {l.quantity}× {l.name}
-          {l.options.length > 0 && <div className="options">{l.options.join(" · ")}</div>}
-          {l.note && <div className="note">“{l.note}”</div>}
-        </div>
-      ))}
+      {/* Everyone on the Kitchen screen may Void items: Kitchen, Managers and Owners. */}
+      <SentLines roundId={round.id} lines={round.lines} canVoid={round.status !== "Voided"} reload={reload} />
 
       <Problem error={error} />
 
@@ -228,7 +221,16 @@ function RoundCard({ round, readAt, reload }: { round: KitchenRound; readAt: num
       )}
 
       {round.status === "WaitingForKitchen" && voiding && (
-        <VoidForm roundId={round.id} onDone={() => setVoiding(false)} reload={reload} />
+        <VoidForm
+          what="Void Round"
+          onVoid={(reason) => voidRound(round.id, reason)}
+          onDone={async (voided) => {
+            setVoiding(false);
+            if (voided) {
+              await reload();
+            }
+          }}
+        />
       )}
 
       {round.status === "Cooking" && (
@@ -251,66 +253,6 @@ function RoundCard({ round, readAt, reload }: { round: KitchenRound; readAt: num
         </button>
       )}
     </li>
-  );
-}
-
-/** Voiding a whole Round before Accepting it: a reason from the list, and the PIN again, as for every Void. */
-function VoidForm({ roundId, onDone, reload }: { roundId: string; onDone: () => void; reload: () => Promise<void> }) {
-  const { error, busy, submit } = useSubmit();
-  const [reason, setReason] = useState<VoidReason | "">("");
-  const [pin, setPin] = useState("");
-
-  return (
-    <form
-      className="void"
-      onSubmit={(e) =>
-        void submit(
-          e,
-          async () => {
-            const steppedUp = await stepUp(pin);
-
-            return steppedUp.kind === "ok" && reason ? voidRound(roundId, reason) : steppedUp;
-          },
-          async () => {
-            onDone();
-            await reload();
-          },
-        )
-      }
-    >
-      <label>
-        Reason
-        <select value={reason} required onChange={(e) => setReason(e.target.value as VoidReason)}>
-          <option value="">Pick a reason…</option>
-          {VOID_REASONS.map((v) => (
-            <option key={v.reason} value={v.reason}>
-              {v.label}
-            </option>
-          ))}
-        </select>
-      </label>
-      <label>
-        Your PIN
-        <input
-          type="password"
-          inputMode="numeric"
-          autoComplete="off"
-          maxLength={4}
-          value={pin}
-          required
-          onChange={(e) => setPin(e.target.value)}
-        />
-      </label>
-      <Problem error={error} />
-      <div className="actions">
-        <button type="submit" className="danger" disabled={busy}>
-          Void Round
-        </button>
-        <button type="button" className="link" onClick={onDone}>
-          Keep it
-        </button>
-      </div>
-    </form>
   );
 }
 

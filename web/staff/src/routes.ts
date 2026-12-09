@@ -1,5 +1,5 @@
 /**
- * Every URL of the Staff app, built and matched here only: the Staff screens, the back office at /admin, a
+ * Every URL of the Staff app, built and matched here only: the Staff screens, a Table's Order, the back office at /admin, a
  * Restaurant's Menu in the back office, and the setup links new Khaidai Admins open.
  */
 export type Route =
@@ -8,6 +8,7 @@ export type Route =
   | { name: "menu" }
   | { name: "team" }
   | { name: "tables" }
+  | { name: "tableOrder"; tableId: string }
   | { name: "alerts" }
   | { name: "settings" }
   | { name: "backOffice" }
@@ -23,6 +24,7 @@ const SCREEN_PATHS = {
   settings: "/settings",
 } as const;
 
+const TABLE_ORDER = /^\/tables\/([^/]+)$/;
 const ADMIN_MENU = /^\/admin\/restaurants\/([^/]+)\/menu$/;
 const ADMIN_SETUP = /^\/admin\/setup\/([^/]+)$/;
 
@@ -37,6 +39,11 @@ export function routeOf(pathname: string): Route {
     if (path === SCREEN_PATHS[name]) {
       return { name };
     }
+  }
+
+  const tableId = path.match(TABLE_ORDER)?.[1];
+  if (tableId) {
+    return { name: "tableOrder", tableId: decodeURIComponent(tableId) };
   }
 
   const slug = path.match(ADMIN_MENU)?.[1];
@@ -64,6 +71,8 @@ export function pathOf(route: Route): string {
     case "menu":
     case "team":
       return SCREEN_PATHS[route.name];
+    case "tableOrder":
+      return `/tables/${encodeURIComponent(route.tableId)}`;
     case "backOffice":
       return "/admin";
     case "adminMenu":

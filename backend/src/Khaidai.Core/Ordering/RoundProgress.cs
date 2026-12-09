@@ -5,8 +5,9 @@ namespace Khaidai.Core.Ordering;
 
 /// <summary>
 /// The Kitchen works a Round of an open Order through its statuses: Accept with an ETA, change the ETA, Ready; or
-/// Voids it whole before Accepting it. Each change is recorded against who made it, and the Table's phones follow
-/// it. Two screens acting on one Round at once take turns. The unit of work is scoped to the Restaurant already.
+/// Voids it whole before Accepting it. Staff Void its items until the Bill is paid. Each change is recorded against
+/// who made it, and the Table's phones follow it. Two screens acting on one Round at once take turns. The unit of
+/// work is scoped to the Restaurant already.
 /// </summary>
 public sealed class RoundProgress(KhaidaiDb db, TimeProvider clock)
 {
@@ -22,6 +23,10 @@ public sealed class RoundProgress(KhaidaiDb db, TimeProvider clock)
     /// <summary>Voids the whole Round, before it is Accepted, for one of the fixed reasons.</summary>
     public Task<Outcome<TableVisit>> Void(KitchenHand by, Guid roundId, VoidReason reason) =>
         Change(roundId, (round, now) => round.Void(reason, by, now));
+
+    /// <summary>Voids one item of the Round, at any status until the Bill is paid, for a reason from the list.</summary>
+    public Task<Outcome<TableVisit>> VoidItem(StaffHand by, Guid roundId, Guid lineId, VoidReason reason) =>
+        Change(roundId, (round, now) => round.VoidItem(lineId, reason, by, now));
 
     /// <summary>Takes back the Round's last step: Accept, an ETA change or Ready.</summary>
     public Task<Outcome<TableVisit>> Undo(KitchenHand by, Guid roundId) =>
@@ -40,6 +45,9 @@ public sealed class RoundProgress(KhaidaiDb db, TimeProvider clock)
             return Refusal.NotFound();
         }
 
+        await db.Entry(round).Collection(r => r.Lines).LoadAsync();
+
+        // Until the Bill is paid the Order stays open; once it closes, its Rounds are settled.
         var visit = await (
                 from order in db.Orders
                 join table in db.Tables on order.TableId equals table.Id

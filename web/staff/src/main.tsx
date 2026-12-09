@@ -10,6 +10,7 @@ import { Loaded, NOT_ALLOWED, Session, useOutcome } from "./outcomes";
 import { pathOf, routeOf, type Route } from "./routes";
 import { Settings } from "./Settings";
 import { SignIn } from "./SignIn";
+import { TableOrderScreen } from "./TableOrder";
 import { Tables } from "./Tables";
 import { Team } from "./Team";
 import "./styles.css";
@@ -49,7 +50,11 @@ function StaffApp({ route }: { route: Route }) {
         {(me) => {
           const screens = SCREENS.filter((screen) => me.permissions.includes(screen.needs));
           const opened = SCREENS.find((screen) => screen.route.name === route.name);
-          const allowed = opened === undefined || screens.includes(opened);
+          // A Table's Order opens from the Tables screen, for those who send Rounds for Guests.
+          const allowed =
+            route.name === "tableOrder"
+              ? me.permissions.includes("SubmitRoundsForGuests")
+              : opened === undefined || screens.includes(opened);
 
           return (
             <>
@@ -75,6 +80,8 @@ function StaffApp({ route }: { route: Route }) {
                 <Kitchen />
               ) : route.name === "tables" ? (
                 <Tables me={me} />
+              ) : route.name === "tableOrder" ? (
+                <TableOrderScreen tableId={route.tableId} me={me} />
               ) : route.name === "menu" ? (
                 <MenuEditor api={staffMenuEditor} />
               ) : route.name === "alerts" ? (

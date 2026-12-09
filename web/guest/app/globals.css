@@ -97,6 +97,9 @@ button { font: inherit; cursor: pointer; border: 0; }
 .card small { font-size: 12px; }
 .card .line small, .folded .line small { color: var(--mute); }
 .card .note { font-style: italic; }
+.card .line.voided s { color: var(--mute); }
+.card .line.voided .removed { color: #c92a2a; font-weight: 700; }
+.card .copy { justify-self: start; margin-top: 4px; background: none; border: 1px solid var(--brand); color: var(--brand); border-radius: 8px; padding: 6px 10px; font: inherit; font-size: 13px; font-weight: 700; }
 .card .add, .folded .add { font-size: 12px; padding: 4px 10px; }
 .pill { font-size: 12px; padding: 2px 8px; border-radius: 999px; background: #f1f3f5; color: var(--mute); white-space: nowrap; }
 .pill.WaitingForKitchen { background: #fff4e6; color: #e8590c; }
