@@ -33,6 +33,18 @@ public sealed partial class Restaurant : Entity
 
     public static readonly TimeSpan DefaultIdleLimit = TimeSpan.FromHours(3);
 
+    /// <summary>
+    /// The VAT rate its Bills charge, in percent: 0 (none), 5 or 15. Bangladesh's rates change back and forth, so it
+    /// is the Restaurant's setting, not a constant.
+    /// </summary>
+    public int VatPercent { get; set; }
+
+    /// <summary>Whether Menu prices include VAT: the Bill then extracts VAT from them instead of adding it.</summary>
+    public bool PricesIncludeVat { get; set; }
+
+    /// <summary>The service charge its Bills add, in percent of the subtotal.</summary>
+    public int ServiceChargePercent { get; set; }
+
     /// <summary>Restaurants are in Bangladesh, which keeps one offset from UTC all year.</summary>
     public static readonly TimeSpan LocalOffset = TimeSpan.FromHours(6);
 

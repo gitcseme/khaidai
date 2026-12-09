@@ -39,7 +39,13 @@ public sealed class LiveHints(IHubContext<LiveHub> hub)
         await AlertsChanged(restaurantId);
     }
 
-    /// <summary>Something in the Order a Table's phones share changed: a Cart, or a new Round.</summary>
+    /// <summary>A Table asked for the Bill: Waiter, Cashier and Manager screens light it up.</summary>
+    public Task BillRequestsChanged(Guid restaurantId) =>
+        hub.Clients
+            .Group(LiveHub.BillRequestsGroup(restaurantId))
+            .SendAsync("changed", new Hint("staff.bill-requests"));
+
+    /// <summary>Something in the Order a Table's phones share changed: a Cart, a new Round, or a Bill request.</summary>
     public Task TableChanged(TableVisit visit) =>
         hub.Clients
             .Group(LiveHub.TableGroup(visit))

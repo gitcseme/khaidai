@@ -1,4 +1,5 @@
 using Khaidai.Core.Admin;
+using Khaidai.Core.Billing;
 using Khaidai.Core.Data;
 using Khaidai.Core.Menu;
 using Khaidai.Core.Ordering;
@@ -73,6 +74,9 @@ public static class CoreServiceCollectionExtensions
         services.AddScoped<SoldOutBoard>();
         services.AddScoped<ManagerAlerts>();
         services.AddScoped<RestaurantSettings>();
+        services.AddScoped<BillingSettings>();
+        services.AddScoped<TableBill>();
+        services.AddScoped<BillRequests>();
 
         // What the worker runs on a schedule; tests run them on demand.
         services.AddScoped<IScheduledJob, EscalateLateRounds>();

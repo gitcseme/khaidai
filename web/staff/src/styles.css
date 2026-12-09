@@ -159,3 +159,7 @@ h1 { font-size: 20px; margin: 0 0 12px; }
 .options-picker { flex-basis: 100%; display: grid; gap: 6px; }
 .options-picker fieldset { border: 1px solid #495057; border-radius: 8px; }
 .options-picker label { display: flex; gap: 6px; align-items: center; }
+
+/* A Table whose Guests asked for the Bill lights up on the Tables screen until the Order closes. */
+.table-code.lit { background: #5c3d00; outline: 2px solid #fab005; }
+.table-code .asked { grid-column: 1 / -1; color: #fab005; font-weight: 700; }

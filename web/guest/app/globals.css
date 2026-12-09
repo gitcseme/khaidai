@@ -113,3 +113,12 @@ button { font: inherit; cursor: pointer; border: 0; }
 .notice { border-radius: 8px; padding: 8px 10px; margin-bottom: 8px; font-size: 14px; font-weight: 700; background: #e7f5ff; color: #1971c2; }
 .notice.readyNotice { background: #ebfbee; color: #2b8a3e; }
 .notice.voidedNotice { background: #fff5f5; color: #c92a2a; }
+
+/* The Bill tab: items, then subtotal, service charge, VAT, rounding and the total. */
+.bill-lines, .bill-sums { margin-top: 10px; }
+.bill-lines .row, .bill-sums .row { display: flex; justify-content: space-between; gap: 8px; padding: 4px 0; font-size: 14px; }
+.bill-lines .row small { display: block; color: var(--mute); font-size: 12px; }
+.bill-sums { border-top: 1px solid #dee2e6; padding-top: 6px; }
+.bill-sums .row.total { font-size: 17px; font-weight: 700; border-top: 1px solid #dee2e6; margin-top: 4px; padding-top: 8px; }
+.ask-bill { margin-top: 14px; }
+.notice.staffComing { background: #fff9db; color: #e67700; }

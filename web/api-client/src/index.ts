@@ -443,6 +443,60 @@ export const getSettings = () => request<RestaurantSettings>("/api/staff/setting
 export const changeSettings = (settings: RestaurantSettings) =>
   request<RestaurantSettings>("/api/staff/settings", { method: "PUT", body: JSON.stringify(settings) });
 
+// ---- The Bill: how a Manager has it worked out, the Bill every phone sees, and "Ask for the Bill" ----
+
+/** The VAT rates a Restaurant may charge, in percent; 0 is none. */
+export const VAT_RATES = [0, 5, 15] as const;
+
+/** The highest service charge, in percent of the subtotal. */
+export const MAX_SERVICE_CHARGE_PERCENT = 20;
+
+/** How a Restaurant's Bills are worked out; with `pricesIncludeVat`, VAT is extracted from Menu prices, not added. */
+export type BillSettings = { vatPercent: number; pricesIncludeVat: boolean; serviceChargePercent: number };
+
+export const getBillSettings = () => request<BillSettings>("/api/staff/settings/bill");
+
+export const changeBillSettings = (settings: BillSettings) =>
+  request<BillSettings>("/api/staff/settings/bill", { method: "PUT", body: JSON.stringify(settings) });
+
+/** An item on the Bill: a sent line not Voided, at the price frozen when its Round arrived. */
+export type BillLine = {
+  name: Bilingual;
+  options: Bilingual[];
+  quantity: number;
+  unitPricePoisha: number;
+  totalPoisha: number;
+};
+
+/**
+ * The Bill of the Table's open Order, in poisha: subtotal, service charge, VAT (added, or included in the prices),
+ * and `roundingPoisha` (0 or below) taking the total down to whole taka. `billRequested` once a phone asked for it.
+ */
+export type Bill = {
+  lines: BillLine[];
+  subtotalPoisha: number;
+  serviceChargePercent: number;
+  serviceChargePoisha: number;
+  vatPercent: number;
+  pricesIncludeVat: boolean;
+  vatPoisha: number;
+  roundingPoisha: number;
+  totalPoisha: number;
+  billRequested: boolean;
+};
+
+/** Only a phone that entered the Table Code sees it (forbidden otherwise). */
+export const getBill = (tableKey: string) => request<Bill>(`${tablePath(tableKey)}/bill`);
+
+/** "Ask for the Bill": lights the Table up for Staff; rejected (409) before the first Round. */
+export const askForTheBill = (tableKey: string) =>
+  request<void>(`${tablePath(tableKey)}/bill-request`, { method: "POST" });
+
+/** A Table whose Guests asked for the Bill, lit up for Waiters, Cashiers and Managers. */
+export type BillRequest = { tableId: string; table: string; billRequestedAt: string };
+
+export const getBillRequests = () => request<BillRequest[]>("/api/staff/bill-requests");
+
 // ---- Staff sign-in: phone number + 4-digit PIN, a server-side session in an httpOnly cookie ----
 
 const post = (path: string, body?: unknown, options?: CallOptions) =>

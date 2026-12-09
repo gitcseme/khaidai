@@ -1,25 +1,71 @@
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
+import { HubConnectionBuilder, HubConnectionState } from "@microsoft/signalr";
 import {
   addTable,
   deleteTable,
+  getBillRequests,
   getTables,
+  LIVE_HUB_PATH,
   QR_CARDS_PATH,
   type StaffMe,
   type StaffTable,
+  type BillRequest,
 } from "@khaidai/api-client";
 import { Field, Problem, useSubmit } from "./forms";
-import { Loaded, useScreenData } from "./outcomes";
+import { Loaded, useOutcome, useScreenData } from "./outcomes";
 import { pathOf } from "./routes";
+
+const clockTime = (at: string) => new Date(at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+
+const noRequests = async () => ({ kind: "ok" as const, value: [] as BillRequest[] });
+
+/**
+ * The Tables asking for the Bill, for those who answer them (Waiters, Cashiers, Managers, Owners), kept live: the hub
+ * only says something changed, and the list reloads then and on every (re)connect.
+ */
+function useBillRequests(answers: boolean) {
+  const { state, reload } = useOutcome(answers ? getBillRequests : noRequests);
+
+  useEffect(() => {
+    if (!answers) {
+      return;
+    }
+
+    let disposed = false;
+    const hub = new HubConnectionBuilder().withUrl(LIVE_HUB_PATH).withAutomaticReconnect().build();
+    const watch = async () => {
+      await hub.invoke("WatchBillRequests");
+      if (!disposed) {
+        void reload();
+      }
+    };
+
+    hub.on("changed", () => !disposed && void reload());
+    hub.onreconnected(() => void watch().catch(() => {}));
+    hub.start().then(watch).catch(() => {});
+
+    return () => {
+      disposed = true;
+      if (hub.state !== HubConnectionState.Disconnected) {
+        void hub.stop();
+      }
+    };
+  }, [answers, reload]);
+
+  return state.kind === "ok" ? state.value : [];
+}
 
 /**
  * The Tables screen at /tables: every Role reads each Table's current Table Code, to tell the Guests seated there.
- * Managers and Owners also add and delete Tables and print their QR cards; the server checks that again.
+ * A Table whose Guests asked for the Bill lights up for Waiters, Cashiers, Managers and Owners. Managers and Owners
+ * also add and delete Tables and print their QR cards; the server checks that again.
  */
 export function Tables({ me }: { me: StaffMe }) {
   const { state, reload } = useScreenData(getTables);
   const manages = me.permissions.includes("RunTheRestaurant");
   // Waiters, Cashiers, Managers and Owners open a Table's Order, to send Rounds for its Guests.
   const serves = me.permissions.includes("SubmitRoundsForGuests");
+  const requests = useBillRequests(me.permissions.includes("WaiterCalls"));
 
   return (
     <Loaded state={state} loading="Loading the Tables…">
@@ -46,7 +92,14 @@ export function Tables({ me }: { me: StaffMe }) {
           ) : (
             <ul className="table-codes">
               {tables.map((table) => (
-                <TableRow key={table.id} table={table} manages={manages} serves={serves} onDeleted={reload} />
+                <TableRow
+                  key={table.id}
+                  table={table}
+                  request={requests.find((r) => r.tableId === table.id)}
+                  manages={manages}
+                  serves={serves}
+                  onDeleted={reload}
+                />
               ))}
             </ul>
           )}
@@ -85,11 +138,14 @@ function AddTable({ onAdded }: { onAdded: () => Promise<void> }) {
 
 function TableRow({
   table,
+  request,
   manages,
   serves,
   onDeleted,
 }: {
   table: StaffTable;
+  /** Set when its Guests asked for the Bill. */
+  request: BillRequest | undefined;
   manages: boolean;
   serves: boolean;
   onDeleted: () => Promise<void>;
@@ -98,7 +154,12 @@ function TableRow({
   const { error, busy, run } = useSubmit();
 
   return (
-    <li className="table-code" data-testid="table">
+    <li className={request ? "table-code lit" : "table-code"} data-testid="table">
+      {request && (
+        <span className="asked" role="status">
+          Bill requested · {clockTime(request.billRequestedAt)}
+        </span>
+      )}
       <span className="label">
         Table {table.label}
         {serves && (

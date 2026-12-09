@@ -18,4 +18,10 @@ public sealed class Order : Entity, IRestaurantOwned
     /// clears the flag; nothing closes the Order by itself.
     /// </summary>
     public DateTimeOffset? FlaggedIdleAt { get; set; }
+
+    /// <summary>
+    /// When a phone at the Table first asked for the Bill: the Table lights up for Waiters, Cashiers and Managers,
+    /// and every phone shows that Staff are coming. Rounds can still be sent until the Bill is paid.
+    /// </summary>
+    public DateTimeOffset? BillRequestedAt { get; set; }
 }
