@@ -13,15 +13,11 @@ public sealed record TableOrderView(string Me, IReadOnlyList<GuestCart> Carts, I
 /// <summary>A Guest's Cart as their phone last published it; <paramref name="GuestId"/> stays one phone's.</summary>
 public sealed record GuestCart(Guid GuestId, string Guest, IReadOnlyList<CartLine> Lines);
 
-/// <summary>A sent Round as the Table sees it; <paramref name="Mine"/> when the phone looking sent it.</summary>
-public sealed record OrderRound(Round Round, string By, bool Mine, RoundStatus Status);
-
-/// <summary>Where a Round is, as Guests see it.</summary>
-public enum RoundStatus
-{
-    /// <summary>It arrived; the Kitchen hasn't Accepted it yet.</summary>
-    WaitingForKitchen,
-}
+/// <summary>
+/// A sent Round as the Table sees it; <paramref name="Mine"/> when the phone looking sent it. While it is cooking,
+/// <paramref name="ReadyInSeconds"/> is how long until its ETA runs out.
+/// </summary>
+public sealed record OrderRound(Round Round, string By, bool Mine, int? ReadyInSeconds);
 
 /// <summary>The Table's visit, whose phones are told live when something in it changes.</summary>
 public sealed record TableVisit(Guid VisitId);
@@ -30,7 +26,7 @@ public sealed record TableVisit(Guid VisitId);
 /// The Order one Table's phones share: each phone publishes its Cart for the rest to see, and only its own; only
 /// phones that entered the Table Code see any of it. The unit of work is scoped to the Table's Restaurant already.
 /// </summary>
-public sealed class TableOrder(KhaidaiDb db, TableJoining joining)
+public sealed class TableOrder(KhaidaiDb db, TableJoining joining, TimeProvider clock)
 {
     /// <summary>The Order as this phone sees it, or why it may not.</summary>
     public async Task<Outcome<TableOrderView>> View(string tableKey, string deviceToken)
@@ -46,6 +42,7 @@ public sealed class TableOrder(KhaidaiDb db, TableJoining joining)
             .OrderBy(p => p.JoinedAt)
             .ToListAsync();
 
+        var now = clock.GetUtcNow();
         var rounds = await (
                 from round in db.Rounds.Include(r => r.Lines).ThenInclude(l => l.Options).AsSplitQuery()
                 join order in db.Orders on round.OrderId equals order.Id
@@ -65,7 +62,7 @@ public sealed class TableOrder(KhaidaiDb db, TableJoining joining)
                     r,
                     r.GuestName ?? "",
                     r.DeviceToken == deviceToken,
-                    RoundStatus.WaitingForKitchen))
+                    r.ReadyInSeconds(now)))
                 .ToList());
     }
 

@@ -474,6 +474,42 @@ namespace Khaidai.Core.Data.Migrations
                     b.Property<DateTimeOffset>("SentAt")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<string>("VoidReason")
+                        .HasColumnType("text");
+
+                    b.Property<DateTimeOffset?>("VoidedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("VoidedById")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("VoidedByName")
+                        .HasColumnType("text");
+
+                    b.ComplexCollection(typeof(List<Dictionary<string, object>>), "Steps", "Khaidai.Core.Ordering.Round.Steps#KitchenStep", b1 =>
+                        {
+                            b1.IsRequired();
+
+                            b1.Property<DateTimeOffset>("At");
+
+                            b1.Property<int?>("EtaMinutes");
+
+                            b1.Property<int>("Kind");
+
+                            b1.Property<Guid>("StaffMemberId");
+
+                            b1.Property<string>("StaffName")
+                                .IsRequired();
+
+                            b1.Property<DateTimeOffset?>("UndoneAt");
+
+                            b1.Property<Guid?>("UndoneById");
+
+                            b1
+                                .ToJson("Steps")
+                                .HasColumnType("jsonb");
+                        });
+
                     b.HasKey("Id");
 
                     b.HasIndex("OrderId");

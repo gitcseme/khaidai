@@ -123,7 +123,7 @@ The short code that brings back a Plan at its Restaurant.
 _Avoid_: Plan ID, plan password
 
 **Void**:
-Staff removing a submitted item from an Order so it no longer counts toward the Bill.
+Staff removing a submitted item from an Order so it no longer counts toward the Bill; before the Kitchen Accepts a Round, Staff may Void the whole Round.
 _Avoid_: Cancel, delete, refund
 
 **Bill**:

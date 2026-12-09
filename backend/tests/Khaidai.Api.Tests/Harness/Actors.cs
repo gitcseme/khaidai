@@ -65,11 +65,23 @@ public sealed record RoundRequest(Guid Id, IReadOnlyList<LineRequest> Lines);
 
 public sealed record RoundSent(Guid RoundId, Guid OrderId);
 
+/// <param name="By">The display name of the Guest who sent it.</param>
+/// <param name="Status">"WaitingForKitchen", "Cooking", "Ready" or "Voided".</param>
+/// <param name="EtaMinutes">While Cooking, the ETA last given.</param>
+/// <param name="ReadyInSeconds">While Cooking, how long until the ETA runs out, when this was read.</param>
+/// <param name="Undo">What this screen may undo now; null when nothing.</param>
+/// <param name="VoidReason">When Voided, why.</param>
 public sealed record KitchenRoundDto(
     Guid Id,
     Guid OrderId,
     string Table,
+    string By,
     DateTimeOffset SentAt,
+    string Status,
+    int? EtaMinutes,
+    int? ReadyInSeconds,
+    KitchenUndoDto? Undo,
+    string? VoidReason,
     IReadOnlyList<KitchenLineDto> Lines);
 
 /// <param name="Options">The picked Options' names, as they were when the Round arrived.</param>

@@ -29,6 +29,9 @@ public enum StaffPermission
 
     /// <summary>Managers see today's Orders; Owners any date. The date rule lives with the Orders list.</summary>
     OrdersList,
+
+    /// <summary>Change a Round's Accept, ETA or Ready once the Kitchen's 10-second undo has run out.</summary>
+    ChangeRoundsLater,
 }
 
 /// <summary>The spec's Role table, in one place. A Staff member may act if any of their Roles allows it.</summary>
@@ -49,6 +52,7 @@ public static class StaffPermissions
         StaffPermission.ManageStaff => Managers,
         StaffPermission.ManageManagersAndOwners => StaffRoles.Owner,
         StaffPermission.OrdersList => Managers,
+        StaffPermission.ChangeRoundsLater => Managers,
         _ => throw new ArgumentOutOfRangeException(nameof(permission), permission, null),
     };
 

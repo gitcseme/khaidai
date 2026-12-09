@@ -211,6 +211,8 @@ public sealed class KhaidaiDb(DbContextOptions<KhaidaiDb> options) : DbContext(o
             e.Property(r => r.GuestName).HasMaxLength(JoinedPhone.MaxNameLength);
             e.HasOne<Order>().WithMany().HasForeignKey(r => r.OrderId);
             e.HasMany(r => r.Lines).WithOne().HasForeignKey(l => l.RoundId);
+            e.ComplexCollection(r => r.Steps, s => s.ToJson());
+            e.Property(r => r.VoidReason).HasConversion<string>();
         });
 
         model.Entity<RoundLine>(e =>

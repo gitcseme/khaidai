@@ -173,11 +173,38 @@ export type KitchenLine = {
   note: string | null;
 };
 
+/** What a Kitchen screen may undo of a Round now: its last step, for `secondsLeft` more (null: a Manager, any time). */
+export type KitchenUndo = { step: "Accepted" | "EtaChanged" | "Ready"; secondsLeft: number | null };
+
+/** Why a whole Round, or an item, is Voided: the fixed list. */
+export type VoidReason = "SoldOut" | "GuestChangedMind" | "WrongItem" | "MistakenOrPrank" | "Other";
+
+export const VOID_REASONS: { reason: VoidReason; label: string }[] = [
+  { reason: "SoldOut", label: "Sold out" },
+  { reason: "GuestChangedMind", label: "Guest changed mind" },
+  { reason: "WrongItem", label: "Wrong item" },
+  { reason: "MistakenOrPrank", label: "Mistaken or prank Round" },
+  { reason: "Other", label: "Other" },
+];
+
+/** The ETAs the Kitchen may give, in minutes. */
+export const ETA_PRESETS = [10, 15, 20, 30, 45] as const;
+
 export type KitchenRound = {
   id: string;
   orderId: string;
   table: string;
+  /** The display name of the Guest who sent it. */
+  by: string;
   sentAt: string;
+  status: RoundStatus;
+  /** While Cooking, the ETA last given. */
+  etaMinutes: number | null;
+  /** While Cooking, how long until the ETA runs out when this was read; below 0 when late. */
+  readyInSeconds: number | null;
+  /** What this screen may undo now; null when nothing. */
+  undo: KitchenUndo | null;
+  voidReason: VoidReason | null;
   lines: KitchenLine[];
 };
 
@@ -194,7 +221,9 @@ export type StaffPermission =
   | "RunTheRestaurant"
   | "ManageStaff"
   | "ManageManagersAndOwners"
-  | "OrdersList";
+  | "OrdersList"
+  /** Undo a Round's Accept, ETA change or Ready after the Kitchen's 10 seconds. */
+  | "ChangeRoundsLater";
 
 /** The Staff member signed in on this device, and what their Roles allow. */
 export type StaffMe = {
@@ -255,8 +284,8 @@ export const joinTable = (tableKey: string, code: string, name: string) =>
 /** Another Guest's Cart, as their phone last published it. `guestId` stays one phone's through the visit. */
 export type GuestCart = { guestId: string; guest: string; lines: LineRequest[] };
 
-/** Where a Round is, as Guests see it. */
-export type RoundStatus = "WaitingForKitchen";
+/** Where a Round is, as Guests and the Kitchen see it. "Voided": removed whole by Staff before it was Accepted. */
+export type RoundStatus = "WaitingForKitchen" | "Cooking" | "Ready" | "Voided";
 
 /** A sent line, frozen as it was when the Round arrived. */
 export type OrderLine = {
@@ -274,6 +303,10 @@ export type OrderRound = {
   mine: boolean;
   sentAt: string;
   status: RoundStatus;
+  /** While Cooking, the ETA the Kitchen gave. */
+  etaMinutes: number | null;
+  /** While Cooking, how long until the ETA runs out when this was read; below 0 when late. */
+  readyInSeconds: number | null;
   lines: OrderLine[];
 };
 
@@ -289,6 +322,26 @@ export const publishCart = (tableKey: string, lines: LineRequest[]) =>
 
 /** The Kitchen queue of the signed-in Staff member's own Restaurant. */
 export const getKitchenRounds = () => request<KitchenRound[]>("/api/kitchen/rounds");
+
+const kitchenStep = (roundId: string, step: string, body?: unknown) =>
+  request<void>(`/api/kitchen/rounds/${encodeURIComponent(roundId)}/${step}`, {
+    method: "POST",
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+
+/** Accepts a whole Round with an ETA from the presets. */
+export const acceptRound = (roundId: string, etaMinutes: number) => kitchenStep(roundId, "accept", { etaMinutes });
+
+/** A new ETA for a cooking Round, counted from now. */
+export const changeEta = (roundId: string, etaMinutes: number) => kitchenStep(roundId, "eta", { etaMinutes });
+
+export const markReady = (roundId: string) => kitchenStep(roundId, "ready");
+
+/** Takes back the Round's last step: for about 10 seconds on the Kitchen screen, later only as a Manager. */
+export const undoRound = (roundId: string) => kitchenStep(roundId, "undo");
+
+/** Voids a whole Round before it is Accepted. A sensitive action: step up with the PIN first (403 without it). */
+export const voidRound = (roundId: string, reason: VoidReason) => kitchenStep(roundId, "void", { reason });
 
 /** The Menu as Kitchen marks it Sold Out: every Menu Item Guests see, by Category. */
 export type SoldOutCategory = { id: string; name: Bilingual; items: { id: string; name: Bilingual; soldOut: boolean }[] };
