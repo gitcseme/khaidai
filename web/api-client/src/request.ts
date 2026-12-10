@@ -11,13 +11,23 @@ export type Failure =
   | { kind: "notFound"; message: string | null }
   /**
    * The API refused this request, with a message meant for the person using the app; after a wrong code, how many
-   * tries are left.
+   * tries are left; which of Khaidai's fixed limits it hit, if one; and, when it came too soon, how long to wait.
    */
-  | { kind: "rejected"; status: number; message: string; triesLeft: number | null }
+  | {
+      kind: "rejected";
+      status: number;
+      message: string;
+      triesLeft: number | null;
+      limit: Limit | null;
+      retryAfterSeconds: number | null;
+    }
   /** The API couldn't be reached, or failed on its side: trying again may work. */
   | { kind: "unreachable" };
 
 export type Outcome<T> = { kind: "ok"; value: T } | Failure;
+
+/** Khaidai's fixed spam limits, as a refusal names them: Rounds per phone, lines per Round, quantity per line, phones per Order. */
+export type Limit = "RoundsPerPhone" | "LinesPerRound" | "QuantityPerLine" | "PhonesPerOrder";
 
 export type RequestOptions = {
   /** Where the API is; left out, the app's own origin (which proxies /api to it). */
@@ -96,11 +106,16 @@ function failure(status: number, problem: Problem, rejects: readonly number[]): 
     status,
     message: detail ?? `Khaidai couldn't do that (${status}).`,
     triesLeft: problem.triesLeft ?? null,
+    limit: problem.limit ?? null,
+    retryAfterSeconds: problem.retryAfterSeconds ?? null,
   };
 }
 
-/** What a refusal's problem details say: a message meant for the person using the app, and the tries left. */
-type Problem = { detail?: string; triesLeft?: number };
+/**
+ * What a refusal's problem details say: a message meant for the person using the app, the tries left, the limit it
+ * hit, and how long to wait.
+ */
+type Problem = { detail?: string; triesLeft?: number; limit?: Limit; retryAfterSeconds?: number };
 
 /** The problem details in a refusal's body; an empty body says nothing. */
 function problem(body: string): Problem {

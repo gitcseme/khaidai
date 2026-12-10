@@ -18,9 +18,13 @@ import {
   LIVE_HUB_PATH,
   MAX_NAME_LENGTH,
   MAX_NOTE_LENGTH,
+  MAX_LINES_PER_ROUND,
+  MAX_PHONES_PER_ORDER,
+  MAX_QUANTITY_PER_LINE,
   mirrorDeviceToken,
   mostPicks,
   publishCart,
+  ROUND_WAIT_SECONDS,
   sendRound,
   servesLabel,
   spiceLabel,
@@ -31,6 +35,7 @@ import {
   type CopiedPicks,
   type GuestCart,
   type Language,
+  type Limit,
   type LineRequest,
   type MenuItem,
   type OptionGroup,
@@ -51,12 +56,14 @@ type CartLine = {
   quantity: number;
 };
 
-// rejected: the API refused the Round (its reason, in English, may be shown); unreachable: it may not have arrived.
+// rejected: the API refused the Round (its reason, in English, may be shown); overLimit: it hit one of Khaidai's spam
+// limits, which the Guest is told in their own language; unreachable: it may not have arrived.
 type SendState =
   | { kind: "idle" }
   | { kind: "sending" }
   | { kind: "sent" }
   | { kind: "rejected"; reason: string | null }
+  | { kind: "overLimit"; limit: Limit; seconds: number | null }
   | { kind: "unreachable" };
 
 // Whether this phone has joined the Table: unknown until the API says (or can't be reached; sending then tells).
@@ -200,6 +207,10 @@ const WORDS = {
     sent: "Round sent · Waiting for kitchen",
     unreachable: "Not sent. Check your connection and retry.",
     rejected: "Not sent: the kitchen can't take something in your Cart. Change your Cart and send again.",
+    tooSoon: "You just sent a Round. Wait {n} seconds, then send again.",
+    tooManyLines: "A Round can have up to {n} lines. Send the rest in another Round.",
+    tooManyOfOne: "Up to {n} of one item per line. Send more in another Round.",
+    tableFull: "{n} phones have joined this Table already. Share a phone with someone at the Table.",
     filters: "Filters",
     vegetarian: "Vegetarian",
     noBeef: "No beef",
@@ -304,6 +315,10 @@ const WORDS = {
     sent: "পাঠানো হয়েছে · রান্নাঘরের অপেক্ষায়",
     unreachable: "পাঠানো যায়নি। সংযোগ দেখে আবার চেষ্টা করুন।",
     rejected: "পাঠানো যায়নি: কার্টের কিছু রান্নাঘর এখন নিতে পারছে না। কার্ট বদলে আবার পাঠান।",
+    tooSoon: "আপনি এইমাত্র একটি রাউন্ড পাঠিয়েছেন। {n} সেকেন্ড অপেক্ষা করে আবার পাঠান।",
+    tooManyLines: "একটি রাউন্ডে সর্বোচ্চ {n}টি লাইন থাকতে পারে। বাকিগুলো আরেকটি রাউন্ডে পাঠান।",
+    tooManyOfOne: "এক লাইনে একটি আইটেম সর্বোচ্চ {n}টি। আরও লাগলে আরেকটি রাউন্ডে পাঠান।",
+    tableFull: "এই টেবিলে ইতিমধ্যে {n}টি ফোন যোগ দিয়েছে। টেবিলের কারও সাথে একটি ফোন শেয়ার করুন।",
     filters: "ফিল্টার",
     vegetarian: "নিরামিষ",
     noBeef: "গরুর মাংস ছাড়া",
@@ -406,6 +421,19 @@ const digits = (n: number, language: Language) => (language === "bn" ? toBanglaD
 /** Words with their {placeholders} filled in. */
 const fill = (text: string, values: Record<string, string>) =>
   text.replace(/\{(\w+)\}/g, (_, name: string) => values[name] ?? "");
+
+/** What a Guest who hit one of Khaidai's spam limits is told; `seconds` is how long to wait, for a Round too soon. */
+const limitWords = (limit: Limit, seconds: number | null, language: Language, words: Words) => {
+  const said: Record<Limit, [text: string, n: number]> = {
+    RoundsPerPhone: [words.tooSoon, seconds ?? ROUND_WAIT_SECONDS],
+    LinesPerRound: [words.tooManyLines, MAX_LINES_PER_ROUND],
+    QuantityPerLine: [words.tooManyOfOne, MAX_QUANTITY_PER_LINE],
+    PhonesPerOrder: [words.tableFull, MAX_PHONES_PER_ORDER],
+  };
+  const [text, n] = said[limit];
+
+  return fill(text, { n: digits(n, language) });
+};
 
 /** Why a Menu Item can't be added now, "Sold out today" or "available from 7:00"; null when it can. */
 function whyNotOrderable(item: MenuItem, language: Language, words: Words): string | null {
@@ -773,9 +801,11 @@ export function TableOrdering({ tableKey, menu }: TableOrderingProps) {
     const key = lineKey(menuItemId, optionIds, note);
     setCart((current) => {
       const line = current.find((l) => l.key === key);
+      // A line stops at the most a Guest may send of it, however it is added to.
+      const quantity = Math.min((line?.quantity ?? 0) + delta, MAX_QUANTITY_PER_LINE);
       const next = line
-        ? current.map((l) => (l.key === key ? { ...l, quantity: l.quantity + delta } : l))
-        : [...current, { key, menuItemId, optionIds, note, quantity: delta }];
+        ? current.map((l) => (l.key === key ? { ...l, quantity } : l))
+        : [...current, { key, menuItemId, optionIds, note, quantity }];
 
       return next.filter((l) => l.quantity > 0);
     });
@@ -830,9 +860,14 @@ export function TableOrdering({ tableKey, menu }: TableOrderingProps) {
         setSeat(await whereNow());
         break;
       default:
-        // Refused: sending the same Cart again won't help, and a changed Cart is a new Round.
+        // Refused: sending the same Cart again won't help, and a changed Cart is a new Round. The Cart stays, so a
+        // Guest told to wait, or to split their Round, sends it again as it is or once they've changed it.
         setPendingRoundId(null);
-        setState({ kind: "rejected", reason: "message" in outcome ? outcome.message : null });
+        setState(
+          outcome.kind === "rejected" && outcome.limit
+            ? { kind: "overLimit", limit: outcome.limit, seconds: outcome.retryAfterSeconds }
+            : { kind: "rejected", reason: "message" in outcome ? outcome.message : null },
+        );
     }
   };
 
@@ -1038,6 +1073,7 @@ export function TableOrdering({ tableKey, menu }: TableOrderingProps) {
                       addLabel={words.add}
                       labels={{ add: `${which}: one more`, more: `${which}: one more`, less: `${which}: one less` }}
                       quantity={line.quantity}
+                      max={MAX_QUANTITY_PER_LINE}
                       onChange={(delta) => changeLine(line.menuItemId, line.optionIds, line.note, delta)}
                     />
                   </div>
@@ -1056,6 +1092,11 @@ export function TableOrdering({ tableKey, menu }: TableOrderingProps) {
             <div className="status failed" role="alert">
               {words.rejected}
               {state.reason && <small lang="en">{state.reason}</small>}
+            </div>
+          )}
+          {ordering && state.kind === "overLimit" && (
+            <div className="status failed" role="alert">
+              {limitWords(state.limit, state.seconds, language, words)}
             </div>
           )}
 
@@ -1612,6 +1653,8 @@ function TableCodeEntry({
     setCode("");
     if (outcome.kind === "rejected" && outcome.status === 423) {
       setProblem(words.lockedOut);
+    } else if (outcome.kind === "rejected" && outcome.limit) {
+      setProblem(limitWords(outcome.limit, outcome.retryAfterSeconds, language, words));
     } else if (outcome.kind === "rejected" && outcome.triesLeft !== null) {
       setProblem(
         outcome.triesLeft === 1 ? words.wrongCodeOneLeft : words.wrongCode.replace("{n}", digits(outcome.triesLeft, language)),
@@ -1665,12 +1708,15 @@ function Quantity({
   addLabel,
   labels,
   quantity,
+  max,
   onChange,
 }: {
   addLabel: string;
   /** What a screen reader says for each button; tests find them by these. */
   labels: { add: string; more: string; less: string };
   quantity: number;
+  /** The most it goes up to, if there is a most. */
+  max?: number;
   onChange: (delta: number) => void;
 }) {
   return quantity ? (
@@ -1679,7 +1725,7 @@ function Quantity({
         −
       </button>
       {quantity}
-      <button aria-label={labels.more} onClick={() => onChange(1)}>
+      <button aria-label={labels.more} disabled={max !== undefined && quantity >= max} onClick={() => onChange(1)}>
         +
       </button>
     </span>

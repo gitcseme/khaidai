@@ -271,6 +271,18 @@ export const TABLE_CODE_LENGTH = 4;
 /** The longest display name a Guest may pick. */
 export const MAX_NAME_LENGTH = 30;
 
+/** The highest quantity a Guest sends on one line of a Round. */
+export const MAX_QUANTITY_PER_LINE = 20;
+
+/** The most lines a Guest sends in one Round. */
+export const MAX_LINES_PER_ROUND = 30;
+
+/** The shortest wait, in seconds, between two Rounds from one phone. */
+export const ROUND_WAIT_SECONDS = 5;
+
+/** The most phones joined to one Order at a time. */
+export const MAX_PHONES_PER_ORDER = 15;
+
 export const getJoined = (tableKey: string) => request<Joined>(`${tablePath(tableKey)}/joined`);
 
 /**

@@ -2,6 +2,7 @@ using Khaidai.Api.Modules;
 using Khaidai.Core;
 using Khaidai.Core.Admin;
 using Khaidai.Core.Data;
+using Microsoft.AspNetCore.HttpOverrides;
 
 namespace Khaidai.Api.Extensions;
 
@@ -60,6 +61,9 @@ public static class WebApplicationExtensions
 
     public static WebApplication UseKhaidaiMiddleware(this WebApplication app)
     {
+        // The Guest app's server proxies the phones' requests and says where they came from in X-Forwarded-For;
+        // only a proxy on this machine is trusted to say so. The spam limits key on that address.
+        app.UseForwardedHeaders(new ForwardedHeadersOptions { ForwardedHeaders = ForwardedHeaders.XForwardedFor });
         app.UseGuestDevice();
         app.UseAuthentication();
         app.UseAuthorization();

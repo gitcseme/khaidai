@@ -32,6 +32,16 @@ public sealed class TableJoining(KhaidaiDb db, TimeProvider clock)
     private static readonly Refusal LongName =
         Refusal.Invalid($"A name has at most {JoinedPhone.MaxNameLength} characters.");
 
+    /// <summary>The most phones joined to one Order at a time; a phone Staff removed doesn't count.</summary>
+    public const int MaxPhonesPerOrder = 15;
+
+    /// <summary>The limit's name in a refusal, so the Guest app says it in the Guest's own words.</summary>
+    public const string PhonesPerOrderLimit = "PhonesPerOrder";
+
+    private static readonly Refusal Full = Refusal.Conflict(
+        $"{MaxPhonesPerOrder} phones have joined this Table already. Share a phone with someone at the Table.",
+        PhonesPerOrderLimit);
+
     /// <summary>The phone as joined to the Table with this key for its current visit; null when it hasn't joined.</summary>
     public async Task<JoinedPhone?> PhoneAt(string tableKey, string deviceToken)
     {
@@ -132,6 +142,8 @@ public sealed class TableJoining(KhaidaiDb db, TimeProvider clock)
 
         var count = guesses.Lockout.Count(code == table.Code, now, TableCodeGuesses.Rule);
 
+        // A right code counts even when the Table is full: it ends the phone's run of wrong ones. Then no phone is
+        // joined.
         JoinedPhone? joined = null;
         if (count is LockoutCount.Right)
         {
@@ -140,7 +152,7 @@ public sealed class TableJoining(KhaidaiDb db, TimeProvider clock)
             {
                 joined.Name = name;
             }
-            else
+            else if (!await IsFull(table))
             {
                 joined = new JoinedPhone
                 {
@@ -161,12 +173,25 @@ public sealed class TableJoining(KhaidaiDb db, TimeProvider clock)
 
         return count switch
         {
-            LockoutCount.Right => joined!,
+            LockoutCount.Right when joined is null => Full,
+            LockoutCount.Right => joined,
             LockoutCount.JustLocked locked => LockedOut(locked.Until),
             _ => Refusal.WrongCredentials(
                 WrongCode,
                 triesLeft: TableCodeGuesses.Rule.WrongTriesPerLockout - guesses.Lockout.WrongTries),
         };
+    }
+
+    /// <summary>
+    /// Whether the Table's visit has as many phones as an Order takes. Locks the Table first, so two phones joining
+    /// at once can't both take its last place.
+    /// </summary>
+    private async Task<bool> IsFull(Table table)
+    {
+        await db.Tables.Lock(t => t.Id, table.Id);
+
+        return await db.JoinedPhones.CountAsync(p =>
+            p.TableId == table.Id && p.VisitId == table.VisitId && p.RemovedAt == null) >= MaxPhonesPerOrder;
     }
 
     private static Refusal LockedOut(DateTimeOffset until) =>

@@ -18,6 +18,30 @@ public sealed record LineToSend(Guid MenuItemId, int Quantity, IReadOnlyList<Gui
         : lines.Any(l => l.CleanNote?.Length > RoundLine.MaxNoteLength)
             ? Refusal.Invalid($"A note has at most {RoundLine.MaxNoteLength} characters.")
         : null;
+
+    /// <summary>The most lines a Guest sends in one Round.</summary>
+    public const int MaxLinesPerRound = 30;
+
+    /// <summary>The highest quantity a Guest sends on one line.</summary>
+    public const int MaxQuantityPerLine = 20;
+
+    /// <summary>The limits' names in a refusal, so the Guest app says them in the Guest's own words.</summary>
+    public const string LinesPerRoundLimit = "LinesPerRound";
+
+    public const string QuantityPerLineLimit = "QuantityPerLine";
+
+    /// <summary>
+    /// Why a Guest can't send these lines as one Round, beyond <see cref="WhyNot"/>: so no phone floods the Kitchen.
+    /// Staff, sending for Guests, aren't held to it. Null when they can.
+    /// </summary>
+    public static Refusal? WhyNotFromGuest(IReadOnlyCollection<LineToSend> lines) =>
+        lines.Count > MaxLinesPerRound
+            ? Refusal.Invalid(
+                $"A Round has at most {MaxLinesPerRound} lines. Send the rest in another Round.",
+                LinesPerRoundLimit)
+        : lines.Any(l => l.Quantity > MaxQuantityPerLine)
+            ? Refusal.Invalid($"A line has a quantity of at most {MaxQuantityPerLine}.", QuantityPerLineLimit)
+        : null;
 }
 
 /// <summary>
@@ -38,11 +62,15 @@ public sealed class RoundSender(KhaidaiDb db, OrderableMenu orderable, TableJoin
 
     private const string UsedRoundId = "That Round id was already used.";
 
-    /// <summary>Sends a Round from a Guest phone at the Table with this key.</summary>
+    /// <summary>
+    /// Sends a Round from a Guest phone at the Table with this key, from <paramref name="ipAddress"/> (empty when
+    /// unknown). A phone sends at most 1 Round every 5 seconds from one network.
+    /// </summary>
     public async Task<Outcome<SentRound>> Send(
         string tableKey,
         Guid roundId,
         string deviceToken,
+        string ipAddress,
         IReadOnlyList<LineToSend> lines)
     {
         var table = await db.Tables.SingleAsync(t => t.Key == tableKey);
@@ -59,6 +87,11 @@ public sealed class RoundSender(KhaidaiDb db, OrderableMenu orderable, TableJoin
             return TableJoining.NotJoined;
         }
 
+        if (LineToSend.WhyNotFromGuest(lines) is { } overLimit)
+        {
+            return overLimit;
+        }
+
         return await Receive(
             table,
             roundId,
@@ -68,14 +101,44 @@ public sealed class RoundSender(KhaidaiDb db, OrderableMenu orderable, TableJoin
                 round.DeviceToken = deviceToken;
                 round.GuestName = phone.Name;
             },
-            async () =>
+            async now =>
             {
+                // Checked last, so a Round refused for anything else doesn't make the phone wait.
+                if ((await LockLastRound(deviceToken, ipAddress)).Send(now) is { } tooSoon)
+                {
+                    return tooSoon;
+                }
+
                 // What the phone was picking is now this Round: the rest of the Table sees it move over at once.
                 // After a retry clears what was tracked, the phone is read again.
                 phone = await joining.PhoneAt(table, deviceToken) ?? phone;
                 phone.Cart = [];
+
+                return null;
             },
             whenVisitMoved: TableJoining.NotJoined);
+    }
+
+    /// <summary>
+    /// When the phone last sent a Round to this Restaurant from this address, started at never the first time, and
+    /// locked: two Rounds the phone sends at once are counted one after the other. Runs in the save's transaction.
+    /// </summary>
+    private async Task<LastRoundFromPhone> LockLastRound(string deviceToken, string ipAddress)
+    {
+        // Locked by hand, unlike TableCodeGuesses: RowLocks finds a row by one column, and this one has a two-column
+        // key. Locked before it is loaded, as RowLocks does, so the row read is the latest committed one.
+        await db.Database.ExecuteSqlInterpolatedAsync($"""
+            INSERT INTO "LastRoundsFromPhones" ("Id", "RestaurantId", "DeviceToken", "IpAddress")
+            VALUES ({Guid.CreateVersion7()}, {db.RestaurantId}, {deviceToken}, {ipAddress})
+            ON CONFLICT ("RestaurantId", "DeviceToken", "IpAddress") DO NOTHING
+            """);
+        await db.Database.ExecuteSqlInterpolatedAsync($"""
+            SELECT 1 FROM "LastRoundsFromPhones"
+            WHERE "RestaurantId" = {db.RestaurantId} AND "DeviceToken" = {deviceToken} AND "IpAddress" = {ipAddress}
+            FOR UPDATE
+            """);
+
+        return await db.LastRoundsFromPhones.SingleAsync(l => l.DeviceToken == deviceToken && l.IpAddress == ipAddress);
     }
 
     /// <summary>
@@ -108,22 +171,22 @@ public sealed class RoundSender(KhaidaiDb db, OrderableMenu orderable, TableJoin
                 round.SentByStaffId = by.StaffMemberId;
                 round.SentByStaffName = by.Name;
             },
-            () => Task.CompletedTask,
+            _ => Task.FromResult<Refusal?>(null),
             whenVisitMoved: null);
     }
 
     /// <summary>
     /// Freezes the lines into a new Round from <paramref name="sentBy"/>, opening the Table's Order if none is open.
-    /// <paramref name="alsoSave"/> adds what changes with it; it runs again on every attempt.
-    /// Should the Table have moved on to a new visit meanwhile (its Bill was paid), it is refused with
-    /// <paramref name="whenVisitMoved"/>, or, with none, lands on the new visit.
+    /// <paramref name="alsoSave"/> adds what changes with it, inside the save's transaction, or refuses the Round; it
+    /// runs again on every attempt. Should the Table have moved on to a new visit meanwhile (its Bill was paid), it is
+    /// refused with <paramref name="whenVisitMoved"/>, or, with none, lands on the new visit.
     /// </summary>
     private async Task<Outcome<SentRound>> Receive(
         Table table,
         Guid roundId,
         IReadOnlyList<LineToSend> lines,
         Action<Round> sentBy,
-        Func<Task> alsoSave,
+        Func<DateTimeOffset, Task<Refusal?>> alsoSave,
         Refusal? whenVisitMoved)
     {
         if (lines.Count == 0)
@@ -193,7 +256,11 @@ public sealed class RoundSender(KhaidaiDb db, OrderableMenu orderable, TableJoin
             // The Table has ordered again: the Order is no longer Idle, and the idle limit counts from now.
             order.FlaggedIdleAt = null;
             db.Rounds.Add(round);
-            await alsoSave();
+            if (await alsoSave(now) is { } refused)
+            {
+                // A copy of this same Round, sent at the same moment, may have just won: then it is sent, not refused.
+                return await FindRound(roundId) is { } sent ? AlreadySent(sent, table) : refused;
+            }
 
             try
             {

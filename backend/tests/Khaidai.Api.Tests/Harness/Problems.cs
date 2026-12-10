@@ -17,6 +17,14 @@ public static class Problems
     public static async Task<int?> TriesLeft(this HttpResponseMessage response) =>
         (await Body(response)).TryGetProperty("triesLeft", out var left) ? left.GetInt32() : null;
 
+    /// <summary>Which of Khaidai's fixed limits a refusal hit, such as "RoundsPerPhone", if it says.</summary>
+    public static async Task<string?> Limit(this HttpResponseMessage response) =>
+        (await Body(response)).TryGetProperty("limit", out var limit) ? limit.GetString() : null;
+
+    /// <summary>After a refusal for going too fast, how many seconds to wait before trying again, if it says.</summary>
+    public static async Task<int?> RetryAfterSeconds(this HttpResponseMessage response) =>
+        (await Body(response)).TryGetProperty("retryAfterSeconds", out var seconds) ? seconds.GetInt32() : null;
+
     /// <summary>The body as JSON; read as a string, so a test can ask about it more than once.</summary>
     private static async Task<JsonElement> Body(HttpResponseMessage response) =>
         JsonDocument.Parse(await response.Content.ReadAsStringAsync()).RootElement;
