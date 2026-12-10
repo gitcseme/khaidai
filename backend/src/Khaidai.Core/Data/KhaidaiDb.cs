@@ -47,6 +47,8 @@ public sealed class KhaidaiDb(DbContextOptions<KhaidaiDb> options) : DbContext(o
 
     public DbSet<WaiterCall> WaiterCalls => Set<WaiterCall>();
 
+    public DbSet<TableMessage> TableMessages => Set<TableMessage>();
+
     public DbSet<Payment> Payments => Set<Payment>();
 
     public DbSet<TableCodeGuesses> TableCodeGuesses => Set<TableCodeGuesses>();
@@ -272,6 +274,17 @@ public sealed class KhaidaiDb(DbContextOptions<KhaidaiDb> options) : DbContext(o
             e.HasIndex(c => c.VisitId)
                 .IsUnique()
                 .HasFilter("\"GoingAt\" IS NULL AND \"CancelledAt\" IS NULL");
+        });
+
+        model.Entity<TableMessage>(e =>
+        {
+            e.HasOne<Table>().WithMany().HasForeignKey(m => m.TableId);
+            e.Property(m => m.Preset).HasConversion<string>().HasMaxLength(30);
+            e.Property(m => m.Text).HasMaxLength(TableMessage.MaxTextLength);
+
+            // The limit counts one Table's recent messages; the phones read their visit's.
+            e.HasIndex(m => new { m.TableId, m.SentAt });
+            e.HasIndex(m => new { m.VisitId, m.SentAt });
         });
 
         model.Entity<StaffMember>(e =>

@@ -8,12 +8,16 @@ import {
   getWaiterCalls,
   goToWaiterCall,
   LIVE_HUB_PATH,
+  MAX_TABLE_MESSAGE_LENGTH,
   QR_CARDS_PATH,
+  sendTableMessage,
+  TABLE_MESSAGE_PRESETS,
   type BillRequest,
   type Outcome,
   type StaffMe,
   type StaffTable,
   type StaffWaiterCall,
+  type TableMessagePreset,
 } from "@khaidai/api-client";
 import { Field, Problem, useSubmit } from "./forms";
 import { Loaded, useOutcome, useScreenData } from "./outcomes";
@@ -211,6 +215,7 @@ function TableRow({
   onDeleted: () => Promise<void>;
 }) {
   const [confirming, setConfirming] = useState(false);
+  const [messaging, setMessaging] = useState(false);
   const { error, busy, run } = useSubmit();
   // Answered or not (someone may have been quicker), the lights reload to show who is going.
   const going = async (callId: string) => {
@@ -250,10 +255,21 @@ function TableRow({
             </a>
           </>
         )}
+        {" · "}
+        <button
+          type="button"
+          className="link"
+          aria-expanded={messaging}
+          aria-label={`Message Table ${table.label}`}
+          onClick={() => setMessaging(!messaging)}
+        >
+          Message
+        </button>
       </span>
       <span className="code" aria-label={`Table Code for Table ${table.label}`}>
         {table.code}
       </span>
+      {messaging && <TableMessageComposer table={table} onClose={() => setMessaging(false)} />}
       {manages && (
         <span className="actions">
           <a href={table.shortUrl} target="_blank" rel="noreferrer">
@@ -277,5 +293,73 @@ function TableRow({
       )}
       <Problem error={error} />
     </li>
+  );
+}
+
+const PRESETS = Object.keys(TABLE_MESSAGE_PRESETS) as TableMessagePreset[];
+
+/**
+ * Sends a Table Message to every phone at the Table: one tap on a preset, or a short text. Guests read each preset in
+ * their own language and can't reply. The server allows 5 to a Table every 10 minutes, and says how long to wait.
+ */
+function TableMessageComposer({ table, onClose }: { table: StaffTable; onClose: () => void }) {
+  const [text, setText] = useState("");
+  const [sent, setSent] = useState<string | null>(null);
+  const { error, busy, run } = useSubmit();
+
+  // What was sent shows until the next send, so Staff see it went.
+  const send = (message: { preset: TableMessagePreset } | { text: string }, said: string) => {
+    setSent(null);
+
+    return run(
+      () => sendTableMessage(table.id, message),
+      () => setSent(said),
+    );
+  };
+
+  const sendText = (e: FormEvent) => {
+    e.preventDefault();
+    void send({ text }, text.trim()).then((outcome) => outcome.kind === "ok" && setText(""));
+  };
+
+  return (
+    <section className="table-message" aria-label={`Message Table ${table.label}`}>
+      <p className="hint">Every phone at Table {table.label} shows it. Guests can't reply.</p>
+      <div className="presets">
+        {PRESETS.map((preset) => (
+          <button
+            key={preset}
+            type="button"
+            disabled={busy}
+            onClick={() => void send({ preset }, TABLE_MESSAGE_PRESETS[preset].en)}
+          >
+            {TABLE_MESSAGE_PRESETS[preset].en}
+          </button>
+        ))}
+      </div>
+      <form onSubmit={sendText}>
+        <Field label="Or write a message">
+          <input
+            required
+            maxLength={MAX_TABLE_MESSAGE_LENGTH}
+            placeholder={`Up to ${MAX_TABLE_MESSAGE_LENGTH} characters`}
+            value={text}
+            onChange={(e) => setText(e.target.value)}
+          />
+        </Field>
+        <button type="submit" disabled={busy || text.trim() === ""}>
+          Send
+        </button>
+        <button type="button" className="link" onClick={onClose}>
+          Close
+        </button>
+      </form>
+      {sent && (
+        <p className="sent" role="status">
+          Sent to Table {table.label}: “{sent}”
+        </p>
+      )}
+      <Problem error={error} />
+    </section>
   );
 }

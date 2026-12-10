@@ -15,7 +15,9 @@ import {
   formatTaka,
   getJoined,
   getTableOrder,
+  getTableMessages,
   getWaiterCall,
+  guestLimit,
   inLanguage,
   joinTable,
   LIVE_HUB_PATH,
@@ -32,13 +34,14 @@ import {
   servesLabel,
   spiceLabel,
   TABLE_CODE_LENGTH,
+  tableMessageText,
   tagLabel,
   type Bilingual,
   type Bill,
   type CopiedPicks,
   type GuestCart,
+  type GuestLimit,
   type Language,
-  type Limit,
   type LineRequest,
   type MenuItem,
   type OptionGroup,
@@ -47,6 +50,7 @@ import {
   type Joined,
   type PaidBill,
   type TableMenu,
+  type TableMessage,
   type TableOrder,
   type WaiterCall,
 } from "@khaidai/api-client";
@@ -67,7 +71,7 @@ type SendState =
   | { kind: "sending" }
   | { kind: "sent" }
   | { kind: "rejected"; reason: string | null }
-  | { kind: "overLimit"; limit: Limit; seconds: number | null }
+  | { kind: "overLimit"; limit: GuestLimit; seconds: number | null }
   | { kind: "unreachable" };
 
 // Whether this phone has joined the Table: unknown until the API says (or can't be reached; sending then tells).
@@ -292,6 +296,8 @@ const WORDS = {
     cancelCall: "Cancel call",
     callFailed: "Couldn't call. Check your connection and try again.",
     callTooSoon: "A waiter is coming. You can call again a minute after Staff answered.",
+    fromRestaurant: "from the Restaurant",
+    closeMessage: "Close message",
     payAtCounter: "Pay at the counter in cash or by card. You can still order more until it's paid.",
     paidThanks: "Paid, thank you",
     billNumber: "Bill No. {n}",
@@ -406,6 +412,8 @@ const WORDS = {
     cancelCall: "ডাক বাতিল করুন",
     callFailed: "ডাকা যায়নি। সংযোগ দেখে আবার চেষ্টা করুন।",
     callTooSoon: "একজন ওয়েটার আসছেন। স্টাফ সাড়া দেওয়ার এক মিনিট পরে আবার ডাকতে পারবেন।",
+    fromRestaurant: "রেস্টুরেন্ট থেকে",
+    closeMessage: "বার্তা বন্ধ করুন",
     payAtCounter: "কাউন্টারে নগদ বা কার্ডে পরিশোধ করুন। পরিশোধের আগ পর্যন্ত আরও অর্ডার করতে পারেন।",
     paidThanks: "পরিশোধ হয়েছে, ধন্যবাদ",
     billNumber: "বিল নং {n}",
@@ -439,8 +447,8 @@ const fill = (text: string, values: Record<string, string>) =>
   text.replace(/\{(\w+)\}/g, (_, name: string) => values[name] ?? "");
 
 /** What a Guest who hit one of Khaidai's spam limits is told; `seconds` is how long to wait, for a Round too soon. */
-const limitWords = (limit: Limit, seconds: number | null, language: Language, words: Words) => {
-  const said: Record<Limit, [text: string, n: number]> = {
+const limitWords = (limit: GuestLimit, seconds: number | null, language: Language, words: Words) => {
+  const said: Record<GuestLimit, [text: string, n: number]> = {
     RoundsPerPhone: [words.tooSoon, seconds ?? ROUND_WAIT_SECONDS],
     LinesPerRound: [words.tooManyLines, MAX_LINES_PER_ROUND],
     QuantityPerLine: [words.tooManyOfOne, MAX_QUANTITY_PER_LINE],
@@ -534,6 +542,9 @@ export function TableOrdering({ tableKey, menu }: TableOrderingProps) {
   const [waiterCall, setWaiterCall] = useState<WaiterCall | null>(null);
   const [calling, setCalling] = useState(false);
   const [callProblem, setCallProblem] = useState<string | null>(null);
+  // The Restaurant's messages to the Table, and the newest one that came while this phone watched, as a banner.
+  const [messages, setMessages] = useState<TableMessage[]>([]);
+  const [banner, setBanner] = useState<TableMessage | null>(null);
   const [latestPick, setLatestPick] = useState<LatestPick | null>(null);
   const [notice, setNotice] = useState<Notice | null>(null);
   // What copying from a sent Round did: added to the Cart, and what it left out.
@@ -602,15 +613,17 @@ export function TableOrdering({ tableKey, menu }: TableOrderingProps) {
   // bursts, so only the newest reload counts: an older answer arriving late never undoes a newer one.
   const previousCarts = useRef<GuestCart[] | null>(null);
   const previousRounds = useRef<OrderRound[] | null>(null);
+  const previousMessages = useRef<TableMessage[] | null>(null);
   const reloads = useRef(0);
   const reloadOrder = useCallback(async () => {
     const reload = ++reloads.current;
-    // The Bill follows the Order: every Round, Void and request for it changes both. The Waiter Call shares the
-    // Table's hint too.
-    const [loaded, billLoaded, callLoaded] = await Promise.all([
+    // The Bill follows the Order: every Round, Void and request for it changes both. The Waiter Call and the
+    // Restaurant's messages share the Table's hint too.
+    const [loaded, billLoaded, callLoaded, messagesLoaded] = await Promise.all([
       getTableOrder(tableKey),
       getBill(tableKey),
       getWaiterCall(tableKey),
+      getTableMessages(tableKey),
     ]);
     if (reload !== reloads.current) {
       return;
@@ -622,6 +635,18 @@ export function TableOrdering({ tableKey, menu }: TableOrderingProps) {
 
     if (callLoaded.kind === "ok") {
       setWaiterCall(callLoaded.value);
+    }
+
+    if (messagesLoaded.kind === "ok") {
+      // A message that arrived since the last read shows as a banner; those from before the page opened stay in the
+      // Order tab's timeline only.
+      const seen = previousMessages.current;
+      const arrived = seen && messagesLoaded.value.filter((m) => !seen.some((s) => s.id === m.id)).at(-1);
+      previousMessages.current = messagesLoaded.value;
+      setMessages(messagesLoaded.value);
+      if (arrived) {
+        setBanner(arrived);
+      }
     }
 
     if (loaded.kind === "forbidden") {
@@ -909,15 +934,17 @@ export function TableOrdering({ tableKey, menu }: TableOrderingProps) {
         setState({ kind: "idle" });
         setSeat(await whereNow());
         break;
-      default:
+      default: {
         // Refused: sending the same Cart again won't help, and a changed Cart is a new Round. The Cart stays, so a
         // Guest told to wait, or to split their Round, sends it again as it is or once they've changed it.
         setPendingRoundId(null);
+        const limit = outcome.kind === "rejected" ? guestLimit(outcome.limit) : null;
         setState(
-          outcome.kind === "rejected" && outcome.limit
-            ? { kind: "overLimit", limit: outcome.limit, seconds: outcome.retryAfterSeconds }
+          outcome.kind === "rejected" && limit
+            ? { kind: "overLimit", limit, seconds: outcome.retryAfterSeconds }
             : { kind: "rejected", reason: "message" in outcome ? outcome.message : null },
         );
+      }
     }
   };
 
@@ -1021,6 +1048,18 @@ export function TableOrdering({ tableKey, menu }: TableOrderingProps) {
           {callProblem}
         </div>
       )}
+      {seat === "joined" && banner && (
+        // News from the Restaurant, such as a delay, stays up until the Guest closes it; Guests can't reply.
+        <div className="table-message" role="alert">
+          <span>
+            {tableMessageText(banner, language)}
+            <small>{words.fromRestaurant}</small>
+          </span>
+          <button type="button" className="link" aria-label={words.closeMessage} onClick={() => setBanner(null)}>
+            ✕
+          </button>
+        </div>
+      )}
     </header>
   );
 
@@ -1043,6 +1082,7 @@ export function TableOrdering({ tableKey, menu }: TableOrderingProps) {
           table={menu.table}
           others={others}
           rounds={rounds}
+          messages={messages}
           elapsedMs={Math.max(0, now - orderReadAt)}
           items={items}
           language={language}
@@ -1494,11 +1534,23 @@ function BillTab({
   );
 }
 
-/** The Order tab: what the others are picking now, and every Round sent to the kitchen, by whom and where it is. */
+/** A message's time of day, in Bangladesh time, as the Guest reads it. */
+const clockTime = (at: string, language: Language) =>
+  new Date(at).toLocaleTimeString(language === "bn" ? "bn-BD" : "en-GB", {
+    timeZone: "Asia/Dhaka",
+    hour: "numeric",
+    minute: "2-digit",
+  });
+
+/**
+ * The Order tab: what the others are picking now, then a timeline of every Round sent to the kitchen (by whom and
+ * where it is) and every message from the Restaurant, in the order they came.
+ */
 function OrderTab({
   table,
   others,
   rounds,
+  messages,
   elapsedMs,
   items,
   language,
@@ -1510,6 +1562,8 @@ function OrderTab({
   table: string;
   others: GuestCart[];
   rounds: OrderRound[];
+  /** The Restaurant's messages to the Table, oldest first. */
+  messages: TableMessage[];
   /** How long ago the Rounds were read, so cooking countdowns move on between reads. */
   elapsedMs: number;
   items: Map<string, MenuItem>;
@@ -1544,51 +1598,80 @@ function OrderTab({
 
       {rounds.length === 0 && <p className="muted">{words.nothingSent}</p>}
 
-      {rounds.map((round, index) => (
-        <div key={round.id} className={`card ${round.status}`} data-testid="order-round">
-          <div className="head">
-            <b>{fill(words.round, { n: digits(index + 1, language) })}</b>
-            <span className={`pill ${round.status}`}>
-              {statusWords(round, elapsedMs, language, words)}
-            </span>
+      {timeline(rounds, messages).map((entry) =>
+        entry.kind === "message" ? (
+          <div key={entry.message.id} className="card message" data-testid="table-message">
+            <b>{tableMessageText(entry.message, language)}</b>
+            <small className="muted">
+              {words.fromRestaurant} · {clockTime(entry.message.sentAt, language)}
+            </small>
           </div>
-          <small className="muted">
-            {round.byStaff ? words.byStaff : round.mine ? words.byYou : fill(words.by, { guest: round.by })}
-          </small>
-          {round.lines.map((line) => {
-            const name = inLanguage(line.name, language);
-            const quantityAndName = `${digits(line.quantity, language)}× ${name}`;
-
-            return (
-              <div key={line.id} className={line.voided ? "line voided" : "line"} data-testid="round-line">
-                <div>
-                  <span>{line.voided ? <s>{quantityAndName}</s> : quantityAndName}</span>
-                  {line.voided && <small className="removed">{words.removedByStaff}</small>}
-                  {line.options.length > 0 && <small>{line.options.map((o) => inLanguage(o, language)).join(" · ")}</small>}
-                  {line.note && <small className="note">“{line.note}”</small>}
-                </div>
-                {!line.voided && round.status !== "Voided" && (
-                  <button
-                    type="button"
-                    className="add"
-                    aria-label={`Me too: ${name} (${fill(words.round, { n: digits(index + 1, language) })})`}
-                    onClick={() => onMeTooFromRound(round.id, line.id)}
-                  >
-                    {words.meToo}
-                  </button>
-                )}
-              </div>
-            );
-          })}
-          {round.status !== "Voided" && round.lines.some((l) => !l.voided) && (
-            <button type="button" className="copy" onClick={() => onCopyRound(round.id)}>
-              {round.byStaff ? words.copyStaffPicks : round.mine ? words.copyMyPicks : fill(words.copyPicks, { guest: round.by })}
-            </button>
-          )}
-        </div>
-      ))}
+        ) : (
+          roundCard(entry.round, entry.index)
+        ),
+      )}
     </section>
   );
+
+  function roundCard(round: OrderRound, index: number) {
+    return (
+      <div key={round.id} className={`card ${round.status}`} data-testid="order-round">
+        <div className="head">
+          <b>{fill(words.round, { n: digits(index + 1, language) })}</b>
+          <span className={`pill ${round.status}`}>
+            {statusWords(round, elapsedMs, language, words)}
+          </span>
+        </div>
+        <small className="muted">
+          {round.byStaff ? words.byStaff : round.mine ? words.byYou : fill(words.by, { guest: round.by })}
+        </small>
+        {round.lines.map((line) => {
+          const name = inLanguage(line.name, language);
+          const quantityAndName = `${digits(line.quantity, language)}× ${name}`;
+
+          return (
+            <div key={line.id} className={line.voided ? "line voided" : "line"} data-testid="round-line">
+              <div>
+                <span>{line.voided ? <s>{quantityAndName}</s> : quantityAndName}</span>
+                {line.voided && <small className="removed">{words.removedByStaff}</small>}
+                {line.options.length > 0 && <small>{line.options.map((o) => inLanguage(o, language)).join(" · ")}</small>}
+                {line.note && <small className="note">“{line.note}”</small>}
+              </div>
+              {!line.voided && round.status !== "Voided" && (
+                <button
+                  type="button"
+                  className="add"
+                  aria-label={`Me too: ${name} (${fill(words.round, { n: digits(index + 1, language) })})`}
+                  onClick={() => onMeTooFromRound(round.id, line.id)}
+                >
+                  {words.meToo}
+                </button>
+              )}
+            </div>
+          );
+        })}
+        {round.status !== "Voided" && round.lines.some((l) => !l.voided) && (
+          <button type="button" className="copy" onClick={() => onCopyRound(round.id)}>
+            {round.byStaff ? words.copyStaffPicks : round.mine ? words.copyMyPicks : fill(words.copyPicks, { guest: round.by })}
+          </button>
+        )}
+      </div>
+    );
+  }
+}
+
+/** Rounds, numbered in the order they were sent, and the Restaurant's messages, together in the order they came. */
+function timeline(rounds: OrderRound[], messages: TableMessage[]) {
+  type Entry =
+    | { kind: "round"; at: number; round: OrderRound; index: number }
+    | { kind: "message"; at: number; message: TableMessage };
+
+  const entries: Entry[] = [
+    ...rounds.map((round, index) => ({ kind: "round" as const, at: Date.parse(round.sentAt), round, index })),
+    ...messages.map((message) => ({ kind: "message" as const, at: Date.parse(message.sentAt), message })),
+  ];
+
+  return entries.sort((a, b) => a.at - b.at);
 }
 
 /**
@@ -1751,10 +1834,11 @@ function TableCodeEntry({
     }
 
     setCode("");
+    const limit = outcome.kind === "rejected" ? guestLimit(outcome.limit) : null;
     if (outcome.kind === "rejected" && outcome.status === 423) {
       setProblem(words.lockedOut);
-    } else if (outcome.kind === "rejected" && outcome.limit) {
-      setProblem(limitWords(outcome.limit, outcome.retryAfterSeconds, language, words));
+    } else if (outcome.kind === "rejected" && limit) {
+      setProblem(limitWords(limit, outcome.retryAfterSeconds, language, words));
     } else if (outcome.kind === "rejected" && outcome.triesLeft !== null) {
       setProblem(
         outcome.triesLeft === 1 ? words.wrongCodeOneLeft : words.wrongCode.replace("{n}", digits(outcome.triesLeft, language)),

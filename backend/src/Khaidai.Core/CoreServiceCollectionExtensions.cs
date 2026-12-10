@@ -80,6 +80,7 @@ public static class CoreServiceCollectionExtensions
         services.AddScoped<BillRequests>();
         services.AddScoped<BillPayments>();
         services.AddScoped<WaiterCalls>();
+        services.AddScoped<TableMessages>();
         services.AddScoped<BillCorrections>();
 
         // What the worker runs on a schedule; tests run them on demand.
