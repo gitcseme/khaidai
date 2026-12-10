@@ -1,8 +1,10 @@
 import { defineConfig, devices } from "@playwright/test";
+import { apiUrl, guestUrl, staffUrl } from "../local-checkout.mjs";
 
 // Needs the local Postgres from docker-compose.yml (`docker compose up -d postgres`).
 // The API seeds a demo Restaurant in Development: Guest URL /t/demo-7, Kitchen /kitchen
 // (signed in as the demo Kitchen Staff member, phone 01700000007, PIN 1234).
+// The apps run on the usual ports, or on the ones the repo's .env.local sets (see README).
 export default defineConfig({
   testDir: "tests",
   timeout: 60_000,
@@ -18,7 +20,7 @@ export default defineConfig({
   webServer: [
     {
       command: "dotnet run --project ../../backend/src/Khaidai.Api --launch-profile http",
-      url: "http://localhost:5080/api/device",
+      url: `${apiUrl}/api/device`,
       reuseExistingServer: true,
       timeout: 180_000,
     },
@@ -31,14 +33,14 @@ export default defineConfig({
     {
       command: "npm run dev -w guest",
       cwd: "..",
-      url: "http://localhost:3000/t/demo-7",
+      url: `${guestUrl}/t/demo-7`,
       reuseExistingServer: true,
       timeout: 180_000,
     },
     {
       command: "npm run dev -w staff",
       cwd: "..",
-      url: "http://localhost:5173/kitchen",
+      url: `${staffUrl}/kitchen`,
       reuseExistingServer: true,
       timeout: 120_000,
     },

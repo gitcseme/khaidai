@@ -1,4 +1,6 @@
 # Local development database. Tests start their own Postgres container instead.
+# The fixed project name makes every checkout of the repo, git worktrees too, share this one container.
+name: khaidai
 services:
   postgres:
     image: postgres:17-alpine

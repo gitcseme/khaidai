@@ -1,9 +1,10 @@
 import { expect, test } from "@playwright/test";
+import { GUEST_APP, STAFF_APP } from "./apps";
 
 // The demo Manager the API seeds in Development, and the demo Restaurant's Table.
 const MANAGER_PHONE = "01700000001";
 const PIN = "1234";
-const TABLE_URL = "http://localhost:3000/t/demo-7";
+const TABLE_URL = `${GUEST_APP}/t/demo-7`;
 
 test("a Manager adds a Category and Menu Items; a Guest at the Table sees them in English and Bangla", async ({
   browser,
@@ -15,7 +16,7 @@ test("a Manager adds a Category and Menu Items; a Guest at the Table sees them i
   const hiddenDish = `Secret Fuchka ${run}`;
 
   const manager = await (await browser.newContext({ viewport: { width: 1024, height: 768 } })).newPage();
-  await manager.goto("http://localhost:5173/menu");
+  await manager.goto(`${STAFF_APP}/menu`);
   await manager.getByLabel("Phone number").fill(MANAGER_PHONE);
   await manager.getByLabel("PIN").fill(PIN);
   await manager.getByRole("button", { name: "Sign in" }).click();

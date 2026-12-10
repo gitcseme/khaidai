@@ -2,9 +2,9 @@
   "name": "guest",
   "private": true,
   "scripts": {
-    "dev": "next dev -p 3000",
+    "dev": "node next.mjs dev",
     "build": "next build",
-    "start": "next start -p 3000",
+    "start": "node next.mjs start",
     "typecheck": "tsc -p ."
   },
   "dependencies": {

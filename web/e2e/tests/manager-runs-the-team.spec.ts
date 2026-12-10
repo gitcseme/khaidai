@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { STAFF_APP } from "./apps";
 
 // The demo Manager the API seeds in Development.
 const MANAGER_PHONE = "01700000001";
@@ -10,7 +11,7 @@ test("a Manager adds a Waiter, who claims the account; the Manager clears the PI
   const waiterPhone = `014${String(Math.floor(Math.random() * 100_000_000)).padStart(8, "0")}`;
 
   const manager = await (await browser.newContext({ viewport: { width: 1024, height: 768 } })).newPage();
-  await manager.goto("http://localhost:5173/team");
+  await manager.goto(`${STAFF_APP}/team`);
   await manager.getByLabel("Phone number").fill(MANAGER_PHONE);
   await manager.getByLabel("PIN").fill(PIN);
   await manager.getByRole("button", { name: "Sign in" }).click();
@@ -30,7 +31,7 @@ test("a Manager adds a Waiter, who claims the account; the Manager clears the PI
   await expect(jamal).toContainText("Chooses a PIN by");
 
   const waiter = await (await browser.newContext({ viewport: { width: 360, height: 740 }, isMobile: true })).newPage();
-  await waiter.goto("http://localhost:5173/");
+  await waiter.goto(`${STAFF_APP}/`);
   await waiter.getByRole("button", { name: "New here? Choose your PIN" }).click();
   await waiter.getByLabel("Phone number").fill(waiterPhone);
   await waiter.getByLabel("New 4-digit PIN").fill("4821");

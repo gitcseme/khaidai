@@ -1,10 +1,11 @@
 import { expect, test } from "@playwright/test";
 import { joinTable } from "./table-code";
+import { GUEST_APP, STAFF_APP } from "./apps";
 
 // The demo Manager the API seeds in Development, and the demo Restaurant's Table.
 const MANAGER_PHONE = "01700000001";
 const PIN = "1234";
-const TABLE_URL = "http://localhost:3000/t/demo-7";
+const TABLE_URL = `${GUEST_APP}/t/demo-7`;
 
 // No Round in this spec reaches the Kitchen: another spec counts the Kitchen's Rounds.
 test("a Guest whose Cart has a Menu Item hidden meanwhile is told the kitchen can't take it, not to check the connection", async ({
@@ -16,7 +17,7 @@ test("a Guest whose Cart has a Menu Item hidden meanwhile is told the kitchen ca
   const dish = `Doi Chotpoti ${run}`;
 
   const manager = await (await browser.newContext({ viewport: { width: 1024, height: 768 } })).newPage();
-  await manager.goto("http://localhost:5173/menu");
+  await manager.goto(`${STAFF_APP}/menu`);
   await manager.getByLabel("Phone number").fill(MANAGER_PHONE);
   await manager.getByLabel("PIN").fill(PIN);
   await manager.getByRole("button", { name: "Sign in" }).click();

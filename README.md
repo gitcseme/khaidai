@@ -20,6 +20,19 @@ cd web && npm run dev:staff                                       # Staff app on
 
 The back office is at http://localhost:5173/admin, where Khaidai Admin can also edit any Restaurant's Menu. In Development the first Khaidai Admin is `admin@khaidai.local` with password `khaidai demo admin`; add the key `JBSWY3DPEHPK3PXP` to an authenticator app for the codes.
 
+### Run a second checkout side by side
+
+To run a second checkout, such as a git worktree, next to the first one, give it its own ports and database. Create a `.env.local` file at the root of that checkout:
+
+```sh
+KHAIDAI_API_PORT=7146
+KHAIDAI_GUEST_PORT=3146
+KHAIDAI_STAFF_PORT=5246
+KHAIDAI_DATABASE=khaidai_46
+```
+
+The API, the worker, both web apps and the e2e tests read this file; the API creates and seeds the database on first start. The file is gitignored. Without it, the apps use ports 5080, 3000 and 5173 and the `khaidai` database. All checkouts share the one Postgres container: `docker compose up -d postgres` finds it from any of them.
+
 ### The first Khaidai Admin
 
 Elsewhere, set `BootstrapAdmin:Email`, `BootstrapAdmin:Password` and `BootstrapAdmin:TotpSecret` (a base32 key for the authenticator app) through user secrets or environment variables. They are used only while there is no Khaidai Admin at all, so remove them once the first Khaidai Admin has signed in. That Khaidai Admin adds the others in the back office, and each new Khaidai Admin sets up their own password and authenticator from a one-time link.

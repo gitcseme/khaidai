@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { joinTable, newTable } from "./table-code";
+import { GUEST_APP, STAFF_APP } from "./apps";
 
 // The demo Staff the API seeds in Development.
 const MANAGER_PHONE = "01700000001";
@@ -8,7 +9,7 @@ const PIN = "1234";
 const DISH = "Kacchi Biryani";
 
 async function signIn(page: Page, path: string, phone: string) {
-  await page.goto(`http://localhost:5173${path}`);
+  await page.goto(`${STAFF_APP}${path}`);
   await page.getByLabel("Phone number").fill(phone);
   await page.getByLabel("PIN").fill(PIN);
   await page.getByRole("button", { name: "Sign in" }).click();
@@ -43,7 +44,7 @@ test("a Round the Kitchen hasn't Accepted in time is raised on the Manager's Ale
 
     // ---- A Guest sends a Round, and nobody Accepts it ----
     const guest = await (await browser.newContext({ viewport: { width: 360, height: 740 }, isMobile: true })).newPage();
-    await guest.goto(`http://localhost:3000/t/${table.key}`);
+    await guest.goto(`${GUEST_APP}/t/${table.key}`);
     await joinTable(guest, table.key);
     await guest.getByRole("button", { name: `Add ${DISH}` }).first().click();
     await guest.getByRole("button", { name: /Send Round to kitchen · 1/ }).click();

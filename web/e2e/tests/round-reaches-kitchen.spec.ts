@@ -1,12 +1,13 @@
 import { expect, test } from "@playwright/test";
 import { joinTable } from "./table-code";
+import { GUEST_APP, STAFF_APP } from "./apps";
 
 test("a Guest's Round appears live on the Kitchen screen", async ({ browser }) => {
   const kitchenContext = await browser.newContext({ viewport: { width: 1024, height: 768 } });
   const kitchen = await kitchenContext.newPage();
 
   // Signed in as the demo Kitchen Staff member the API seeds in Development.
-  await kitchen.goto("http://localhost:5173/kitchen");
+  await kitchen.goto(`${STAFF_APP}/kitchen`);
   await kitchen.getByLabel("Phone number").fill("01700000007");
   await kitchen.getByLabel("PIN").fill("1234");
   await kitchen.getByRole("button", { name: "Sign in" }).click();
@@ -22,7 +23,7 @@ test("a Guest's Round appears live on the Kitchen screen", async ({ browser }) =
   const guestContext = await browser.newContext({ viewport: { width: 360, height: 740 }, isMobile: true });
   const guest = await guestContext.newPage();
 
-  await guest.goto("http://localhost:3000/t/demo-7");
+  await guest.goto(`${GUEST_APP}/t/demo-7`);
   await joinTable(guest, "demo-7");
   await expect(guest.getByRole("heading", { name: "Star Kabab" })).toBeVisible();
 
@@ -39,7 +40,7 @@ test("a Guest's Round appears live on the Kitchen screen", async ({ browser }) =
 });
 
 test("the Table page arrives with its Menu already in the HTML", async ({ request }) => {
-  const response = await request.get("http://localhost:3000/t/demo-7");
+  const response = await request.get(`${GUEST_APP}/t/demo-7`);
   const html = await response.text();
 
   expect(html).toContain("Star Kabab");

@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { freshCode } from "./authenticator";
+import { STAFF_APP } from "./apps";
 
 // The first Khaidai Admin the API sets up in Development (appsettings.Development.json).
 const ADMIN_EMAIL = "admin@khaidai.local";
@@ -13,7 +14,7 @@ test("Khaidai Admin creates a Restaurant, and its Owner claims the account and s
   const ownerPhone = `016${String(Math.floor(Math.random() * 100_000_000)).padStart(8, "0")}`;
 
   const admin = await (await browser.newContext({ viewport: { width: 1024, height: 768 } })).newPage();
-  await admin.goto("http://localhost:5173/admin");
+  await admin.goto(`${STAFF_APP}/admin`);
   await admin.getByLabel("Email").fill(ADMIN_EMAIL);
   await admin.getByLabel("Password").fill(ADMIN_PASSWORD);
   await admin.getByLabel("Code from your authenticator app").fill(await freshCode(ADMIN_TOTP_SECRET));
@@ -29,7 +30,7 @@ test("Khaidai Admin creates a Restaurant, and its Owner claims the account and s
   await expect(admin.getByRole("status")).toContainText(`Created ${slug}`);
 
   const owner = await (await browser.newContext({ viewport: { width: 360, height: 740 }, isMobile: true })).newPage();
-  await owner.goto("http://localhost:5173/kitchen");
+  await owner.goto(`${STAFF_APP}/kitchen`);
   await owner.getByRole("button", { name: "New here? Choose your PIN" }).click();
   await owner.getByLabel("Phone number").fill(ownerPhone);
   await owner.getByLabel("New 4-digit PIN").fill("4821");

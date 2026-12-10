@@ -1,7 +1,7 @@
 import { expect, test, type Browser } from "@playwright/test";
 import { joinTable, newTable } from "./table-code";
+import { GUEST_APP } from "./apps";
 
-const GUEST_APP = "http://localhost:3000";
 const DISH = "Kacchi Biryani";
 
 async function phone(browser: Browser) {

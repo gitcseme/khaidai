@@ -5,6 +5,13 @@ using Khaidai.Worker;
 
 var builder = Host.CreateApplicationBuilder(args);
 
+if (builder.Environment.IsDevelopment())
+{
+    // A second checkout's own database, from the repo's .env.local (see README).
+    builder.Configuration.AddInMemoryCollection(
+        LocalCheckout.Settings(builder.Configuration, builder.Environment.ContentRootPath));
+}
+
 builder.Services.AddKhaidaiCore(builder.Configuration);
 
 // Hangfire keeps its queue in the Khaidai database, in a schema of its own ("hangfire").
