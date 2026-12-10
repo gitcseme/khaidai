@@ -7,11 +7,18 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace Khaidai.Api.Tests.Harness;
 
-// ---- What a Manager is told: Rounds not Accepted in time, and Idle Orders ----
+// ---- What a Manager is told: Rounds not Accepted in time, Waiter Calls nobody answered, and Idle Orders ----
 
 /// <param name="LateRounds">Rounds still waiting for the Kitchen past the escalation time, oldest first.</param>
 /// <param name="IdleOrders">Open Orders with no new Round for longer than the idle limit.</param>
-public sealed record AlertsDto(IReadOnlyList<LateRoundDto> LateRounds, IReadOnlyList<IdleOrderDto> IdleOrders);
+/// <param name="LateWaiterCalls">Waiter Calls still ringing past the escalation time, oldest first.</param>
+public sealed record AlertsDto(
+    IReadOnlyList<LateRoundDto> LateRounds,
+    IReadOnlyList<IdleOrderDto> IdleOrders,
+    IReadOnlyList<LateWaiterCallDto> LateWaiterCalls);
+
+/// <param name="By">The display name of the Guest who called.</param>
+public sealed record LateWaiterCallDto(Guid Id, string Table, string By, DateTimeOffset CalledAt);
 
 public sealed record LateRoundDto(Guid Id, Guid OrderId, string Table, string By, DateTimeOffset SentAt);
 

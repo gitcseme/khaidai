@@ -81,6 +81,7 @@ public static class WebApplicationExtensions
         app.MapAlerts();
         app.MapBill();
         app.MapTableActions();
+        app.MapWaiterCalls();
         app.MapHub<LiveHub>(LiveHubPath);
 
         return app;

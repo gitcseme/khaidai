@@ -3,6 +3,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import {
   askForTheBill,
+  callWaiter,
+  cancelWaiterCall,
   canOrder,
   copyRound,
   getBill,
@@ -13,6 +15,7 @@ import {
   formatTaka,
   getJoined,
   getTableOrder,
+  getWaiterCall,
   inLanguage,
   joinTable,
   LIVE_HUB_PATH,
@@ -40,6 +43,7 @@ import {
   type PaidBill,
   type TableMenu,
   type TableOrder,
+  type WaiterCall,
 } from "@khaidai/api-client";
 
 /** A Cart line: a Menu Item with its picked Options and note. The same picks and note add up on one line. */
@@ -271,6 +275,12 @@ const WORDS = {
     asking: "Asking…",
     askFailed: "Couldn't ask. Check your connection and try again.",
     staffComing: "Staff are coming with your Bill",
+    callWaiter: "Call Waiter",
+    waiterCalledBy: "Waiter called by {guest}",
+    waiterComing: "A waiter is coming",
+    cancelCall: "Cancel call",
+    callFailed: "Couldn't call. Check your connection and try again.",
+    callTooSoon: "A waiter is coming. You can call again a minute after Staff answered.",
     payAtCounter: "Pay at the counter in cash or by card. You can still order more until it's paid.",
     paidThanks: "Paid, thank you",
     billNumber: "Bill No. {n}",
@@ -375,6 +385,12 @@ const WORDS = {
     asking: "চাওয়া হচ্ছে…",
     askFailed: "চাওয়া যায়নি। সংযোগ দেখে আবার চেষ্টা করুন।",
     staffComing: "স্টাফ আপনার বিল নিয়ে আসছেন",
+    callWaiter: "ওয়েটার ডাকুন",
+    waiterCalledBy: "{guest} ওয়েটার ডেকেছেন",
+    waiterComing: "একজন ওয়েটার আসছেন",
+    cancelCall: "ডাক বাতিল করুন",
+    callFailed: "ডাকা যায়নি। সংযোগ দেখে আবার চেষ্টা করুন।",
+    callTooSoon: "একজন ওয়েটার আসছেন। স্টাফ সাড়া দেওয়ার এক মিনিট পরে আবার ডাকতে পারবেন।",
     payAtCounter: "কাউন্টারে নগদ বা কার্ডে পরিশোধ করুন। পরিশোধের আগ পর্যন্ত আরও অর্ডার করতে পারেন।",
     paidThanks: "পরিশোধ হয়েছে, ধন্যবাদ",
     billNumber: "বিল নং {n}",
@@ -487,6 +503,9 @@ export function TableOrdering({ tableKey, menu }: TableOrderingProps) {
   const [order, setOrder] = useState<TableOrder | null>(null);
   const [bill, setBill] = useState<Bill | null>(null);
   const [paidBill, setPaidBill] = useState<PaidBill | null>(null);
+  const [waiterCall, setWaiterCall] = useState<WaiterCall | null>(null);
+  const [calling, setCalling] = useState(false);
+  const [callProblem, setCallProblem] = useState<string | null>(null);
   const [latestPick, setLatestPick] = useState<LatestPick | null>(null);
   const [notice, setNotice] = useState<Notice | null>(null);
   // What copying from a sent Round did: added to the Cart, and what it left out.
@@ -558,14 +577,23 @@ export function TableOrdering({ tableKey, menu }: TableOrderingProps) {
   const reloads = useRef(0);
   const reloadOrder = useCallback(async () => {
     const reload = ++reloads.current;
-    // The Bill follows the Order: every Round, Void and request for it changes both.
-    const [loaded, billLoaded] = await Promise.all([getTableOrder(tableKey), getBill(tableKey)]);
+    // The Bill follows the Order: every Round, Void and request for it changes both. The Waiter Call shares the
+    // Table's hint too.
+    const [loaded, billLoaded, callLoaded] = await Promise.all([
+      getTableOrder(tableKey),
+      getBill(tableKey),
+      getWaiterCall(tableKey),
+    ]);
     if (reload !== reloads.current) {
       return;
     }
 
     if (billLoaded.kind === "ok") {
       setBill(billLoaded.value);
+    }
+
+    if (callLoaded.kind === "ok") {
+      setWaiterCall(callLoaded.value);
     }
 
     if (loaded.kind === "forbidden") {
@@ -630,6 +658,28 @@ export function TableOrdering({ tableKey, menu }: TableOrderingProps) {
 
     return () => clearTimeout(hide);
   }, [notice]);
+
+  // "A waiter is coming" lasts until the Table may call again; then the bell is back, without waiting for a hint.
+  const callAgainAt = waiterCall?.status === "Coming" ? Date.parse(waiterCall.callAgainAt) : null;
+  useEffect(() => {
+    if (callAgainAt === null) {
+      return;
+    }
+
+    const back = setTimeout(() => void reloadOrder(), Math.max(0, callAgainAt - Date.now()) + 500);
+
+    return () => clearTimeout(back);
+  }, [callAgainAt, reloadOrder]);
+
+  useEffect(() => {
+    if (!callProblem) {
+      return;
+    }
+
+    const hide = setTimeout(() => setCallProblem(null), NOTICE_MS);
+
+    return () => clearTimeout(hide);
+  }, [callProblem]);
 
   useEffect(() => {
     if (!copyNote) {
@@ -875,6 +925,26 @@ export function TableOrdering({ tableKey, menu }: TableOrderingProps) {
   // The Cart, its status and Send belong with the Menu and the Order; the Bill tab has none of them.
   const ordering = tab !== "bill";
 
+  /**
+   * One tap calls; a tap while the call is open only finds it, and the status already says it's on its way. The
+   * server refuses a new call for a minute after Staff answered, and says so.
+   */
+  const call = async (change: (tableKey: string) => Promise<Outcome<void>>) => {
+    setCalling(true);
+    setCallProblem(null);
+    const outcome = await change(tableKey);
+    setCalling(false);
+
+    if (outcome.kind === "rejected") {
+      // The server's words are English; the one refusal a Guest meets here is said in their language.
+      setCallProblem(outcome.status === 409 && change === callWaiter ? words.callTooSoon : outcome.message);
+    } else if (outcome.kind === "unreachable") {
+      setCallProblem(words.callFailed);
+    }
+
+    await reloadOrder();
+  };
+
   const header = (
     <header className="top">
       <div>
@@ -883,9 +953,39 @@ export function TableOrdering({ tableKey, menu }: TableOrderingProps) {
           {words.table} {menu.table}
         </p>
       </div>
+      {seat === "joined" && (
+        <button
+          type="button"
+          className="bell"
+          disabled={calling || waiterCall?.status === "Coming"}
+          onClick={() => void call(callWaiter)}
+        >
+          <span aria-hidden="true">🔔</span> {words.callWaiter}
+        </button>
+      )}
       <button type="button" className="lang" lang={language === "en" ? "bn" : "en"} onClick={switchLanguage}>
         {words.switchTo}
       </button>
+      {seat === "joined" && waiterCall?.status === "Called" && (
+        <div className="waiter-call" role="status">
+          {fill(words.waiterCalledBy, { guest: waiterCall.by })}
+          {waiterCall.mine && (
+            <button type="button" className="link" disabled={calling} onClick={() => void call(cancelWaiterCall)}>
+              {words.cancelCall}
+            </button>
+          )}
+        </div>
+      )}
+      {seat === "joined" && waiterCall?.status === "Coming" && (
+        <div className="waiter-call coming" role="status">
+          {words.waiterComing}
+        </div>
+      )}
+      {callProblem && (
+        <div className="waiter-call failed" role="alert">
+          {callProblem}
+        </div>
+      )}
     </header>
   );
 

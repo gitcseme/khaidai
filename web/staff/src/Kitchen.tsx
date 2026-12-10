@@ -19,10 +19,8 @@ import {
 } from "@khaidai/api-client";
 import { Problem, useSubmit } from "./forms";
 import { Loaded, useScreenData, type Loadable } from "./outcomes";
-import { useShift } from "./shift";
+import { useRinging, useShift } from "./shift";
 import { sentBy, SentLines, voidReasonLabel, VoidForm } from "./Voids";
-
-const RING_EVERY_MS = 2500;
 
 /** The queue as it was read, and when (by this device's clock): countdowns run on from there. */
 type Queue = { rounds: KitchenRound[]; readAt: number };
@@ -99,17 +97,7 @@ export function Kitchen() {
 
   // Every Round still waiting for the Kitchen rings, over and over, until someone Accepts it.
   const waiting = state.kind === "ok" ? state.value.rounds.filter((r) => r.status === "WaitingForKitchen").length : 0;
-  const { ring } = shift;
-  useEffect(() => {
-    if (!shift.started || waiting === 0) {
-      return;
-    }
-
-    ring();
-    const timer = setInterval(ring, RING_EVERY_MS);
-
-    return () => clearInterval(timer);
-  }, [shift.started, waiting, ring]);
+  useRinging(shift.started && waiting > 0, shift.ring);
 
   const offline = !connected || !shift.networkUp;
 
