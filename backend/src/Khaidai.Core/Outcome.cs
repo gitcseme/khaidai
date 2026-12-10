@@ -26,21 +26,32 @@ public enum RefusalKind
 
     /// <summary>It was here once and has been removed, such as a deleted Table.</summary>
     Gone,
+
+    /// <summary>Too soon after the last one: it may be done again after a wait, which the refusal says.</summary>
+    TooSoon,
 }
 
 /// <summary>Why a module said no, in words for people, of a kind the Api maps to one answer.</summary>
 /// <param name="TriesLeft">After a wrong try at a code, how many more are allowed before a lockout.</param>
+/// <param name="RetryAfterSeconds">After a refusal for going too soon, how long to wait before trying again.</param>
+/// <param name="Limit">
+/// Which of Khaidai's fixed limits it hit, such as "RoundsPerPhone", so an app can say so in its own words.
+/// </param>
 public sealed record Refusal(
     RefusalKind Kind,
     string? Message,
     DateTimeOffset? LockedUntil = null,
-    int? TriesLeft = null)
+    int? TriesLeft = null,
+    int? RetryAfterSeconds = null,
+    string? Limit = null)
 {
     public static Refusal NotFound(string? message = null) => new(RefusalKind.NotFound, message);
 
-    public static Refusal Invalid(string message) => new(RefusalKind.Invalid, message);
+    public static Refusal Invalid(string message, string? limit = null) =>
+        new(RefusalKind.Invalid, message, Limit: limit);
 
-    public static Refusal Conflict(string message) => new(RefusalKind.Conflict, message);
+    public static Refusal Conflict(string message, string? limit = null) =>
+        new(RefusalKind.Conflict, message, Limit: limit);
 
     public static Refusal NotAllowed(string message) => new(RefusalKind.NotAllowed, message);
 
@@ -50,6 +61,9 @@ public sealed record Refusal(
     public static Refusal LockedOut(string message, DateTimeOffset? until) => new(RefusalKind.LockedOut, message, until);
 
     public static Refusal Gone(string message) => new(RefusalKind.Gone, message);
+
+    public static Refusal TooSoon(string message, int retryAfterSeconds, string limit) =>
+        new(RefusalKind.TooSoon, message, RetryAfterSeconds: retryAfterSeconds, Limit: limit);
 }
 
 /// <summary>What a module did with a request: done, with <typeparamref name="T"/>, or refused, with why.</summary>

@@ -478,6 +478,35 @@ namespace Khaidai.Core.Data.Migrations
                     b.ToTable("JoinedPhones");
                 });
 
+            modelBuilder.Entity("Khaidai.Core.Ordering.LastRoundFromPhone", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("DeviceToken")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("IpAddress")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<Guid>("RestaurantId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset?>("SentAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("RestaurantId", "DeviceToken", "IpAddress")
+                        .IsUnique();
+
+                    b.ToTable("LastRoundsFromPhones");
+                });
+
             modelBuilder.Entity("Khaidai.Core.Ordering.Order", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1084,6 +1113,15 @@ namespace Khaidai.Core.Data.Migrations
                     b.HasOne("Khaidai.Core.Tenancy.Table", null)
                         .WithMany()
                         .HasForeignKey("TableId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Khaidai.Core.Ordering.LastRoundFromPhone", b =>
+                {
+                    b.HasOne("Khaidai.Core.Tenancy.Restaurant", null)
+                        .WithMany()
+                        .HasForeignKey("RestaurantId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });

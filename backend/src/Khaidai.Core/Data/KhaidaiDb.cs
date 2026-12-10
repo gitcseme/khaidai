@@ -49,6 +49,8 @@ public sealed class KhaidaiDb(DbContextOptions<KhaidaiDb> options) : DbContext(o
 
     public DbSet<TableCodeGuesses> TableCodeGuesses => Set<TableCodeGuesses>();
 
+    public DbSet<LastRoundFromPhone> LastRoundsFromPhones => Set<LastRoundFromPhone>();
+
     public DbSet<StaffMember> StaffMembers => Set<StaffMember>();
 
     public DbSet<StaffSession> StaffSessions => Set<StaffSession>();
@@ -198,6 +200,12 @@ public sealed class KhaidaiDb(DbContextOptions<KhaidaiDb> options) : DbContext(o
         {
             e.HasIndex(g => new { g.RestaurantId, g.DeviceToken }).IsUnique();
             LockoutColumns(e, g => g.Lockout, wrongTries: "WrongTries");
+        });
+
+        model.Entity<LastRoundFromPhone>(e =>
+        {
+            e.HasIndex(l => new { l.RestaurantId, l.DeviceToken, l.IpAddress }).IsUnique();
+            e.Property(l => l.IpAddress).HasMaxLength(LastRoundFromPhone.MaxIpAddressLength);
         });
 
         model.Entity<Order>(e =>

@@ -117,7 +117,12 @@ public static class OrderingEndpoints
         RoundSender sender,
         LiveHints hints)
     {
-        var outcome = await sender.Send(tableKey, request.Id, http.DeviceToken(), ToLines(request.Lines));
+        var outcome = await sender.Send(
+            tableKey,
+            request.Id,
+            http.DeviceToken(),
+            http.Connection.RemoteIpAddress?.ToString() ?? "",
+            ToLines(request.Lines));
 
         return await Sent(outcome, hints);
     }

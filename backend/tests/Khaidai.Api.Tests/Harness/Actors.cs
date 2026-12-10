@@ -140,6 +140,18 @@ public sealed class GuestPhone(HttpClient http)
 
     public Task<HttpResponseMessage> SendRound(string tableKey, Guid roundId, params LineRequest[] lines) =>
         Http.PostAsJsonAsync($"/api/tables/{tableKey}/rounds", new RoundRequest(roundId, lines));
+
+    /// <summary>
+    /// The phone's requests now come from <paramref name="ipAddress"/>, as the Guest app's server tells the API when
+    /// it passes them on: the phone moved from the Restaurant's Wi-Fi to mobile data, say.
+    /// </summary>
+    public GuestPhone FromAddress(string ipAddress)
+    {
+        Http.DefaultRequestHeaders.Remove("X-Forwarded-For");
+        Http.DefaultRequestHeaders.Add("X-Forwarded-For", ipAddress);
+
+        return this;
+    }
 }
 
 /// <summary>A browser on some device: it keeps its cookies, so whoever signs in on it stays signed in.</summary>
