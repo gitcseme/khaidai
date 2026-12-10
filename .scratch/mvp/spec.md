@@ -72,7 +72,7 @@ Khaidai is a multi-tenant web service where each Restaurant is a tenant.
 40. As a Guest, I want to "Send Round to kitchen" from my Cart and land on the Order tab, so that I can follow it.
 41. As a Guest, I want my Round to show Sending, then Waiting for kitchen, so that I know it arrived.
 42. As a Guest on a dropped connection, I want a Round that didn't arrive to show "Not sent" with Retry, and a retry never to create a duplicate, so that the kitchen gets my order exactly once.
-43. As a Guest who hits a limit (1 Round per phone every 30 s, 30 lines per Round, a quantity of 20 per line), I want a friendly message, so that I know what to do.
+43. As a Guest who hits a limit (1 Round per phone every 5 s, 30 lines per Round, a quantity of 20 per line), I want a friendly message, so that I know what to do.
 44. As a Guest, I want to send more Rounds at any time until the Bill is paid, so that we can order dessert later.
 
 ### Following the Order
@@ -307,7 +307,7 @@ One Staff member can hold several Roles. Khaidai Admin is not a Restaurant Role.
 
 ### Limits (fixed by Khaidai)
 
-- 1 Round per phone every 30 s; 30 lines per Round; a quantity of 20 per line; 15 phones per Order.
+- 1 Round per phone every 5 s; 30 lines per Round; a quantity of 20 per line; 15 phones per Order.
 - 20 people per Plan; Plan Code guessing limited like the Table Code.
 - One open Waiter Call per Table; a phone can call again 1 minute after the last call was answered.
 - 5 Table Messages per Table every 10 minutes.

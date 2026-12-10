@@ -64,7 +64,7 @@ public sealed class RoundSender(KhaidaiDb db, OrderableMenu orderable, TableJoin
 
     /// <summary>
     /// Sends a Round from a Guest phone at the Table with this key, from <paramref name="ipAddress"/> (empty when
-    /// unknown). A phone sends at most 1 Round every 30 seconds from one network.
+    /// unknown). A phone sends at most 1 Round every 5 seconds from one network.
     /// </summary>
     public async Task<Outcome<SentRound>> Send(
         string tableKey,

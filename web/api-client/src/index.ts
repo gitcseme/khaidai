@@ -278,7 +278,7 @@ export const MAX_QUANTITY_PER_LINE = 20;
 export const MAX_LINES_PER_ROUND = 30;
 
 /** The shortest wait, in seconds, between two Rounds from one phone. */
-export const ROUND_WAIT_SECONDS = 30;
+export const ROUND_WAIT_SECONDS = 5;
 
 /** The most phones joined to one Order at a time. */
 export const MAX_PHONES_PER_ORDER = 15;

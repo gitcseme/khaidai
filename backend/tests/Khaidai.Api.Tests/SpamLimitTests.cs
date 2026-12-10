@@ -4,29 +4,29 @@ using Khaidai.Api.Tests.Harness;
 namespace Khaidai.Api.Tests;
 
 /// <summary>
-/// Guests can't flood the Kitchen or a Table: a phone sends at most 1 Round every 30 seconds, a Round has at most
+/// Guests can't flood the Kitchen or a Table: a phone sends at most 1 Round every 5 seconds, a Round has at most
 /// 30 lines and a quantity of 20 per line, and at most 15 phones join an Order. Each limit says so in words.
 /// </summary>
 [Collection(nameof(KhaidaiCollection))]
 public sealed class SpamLimitTests(KhaidaiApp app)
 {
     [Fact]
-    public async Task A_phone_waits_30_seconds_between_Rounds()
+    public async Task A_phone_waits_5_seconds_between_Rounds()
     {
         var star = await app.Arrange.Restaurant(("Kacchi Biryani", 42_000));
         var phone = await app.SeatedGuestPhone(star);
         var line = new LineRequest(star.Items["Kacchi Biryani"], 1);
         (await phone.SendRound(star.TableKey, Guid.NewGuid(), line)).EnsureSuccessStatusCode();
 
-        app.Clock.Advance(TimeSpan.FromSeconds(10));
+        app.Clock.Advance(TimeSpan.FromSeconds(2));
         var tooSoon = await phone.SendRound(star.TableKey, Guid.NewGuid(), line);
 
         Assert.Equal(HttpStatusCode.TooManyRequests, tooSoon.StatusCode);
-        Assert.Equal("You just sent a Round. Wait 20 seconds before sending another.", await tooSoon.ProblemDetail());
-        Assert.Equal(20, await tooSoon.RetryAfterSeconds());
+        Assert.Equal("You just sent a Round. Wait 3 seconds before sending another.", await tooSoon.ProblemDetail());
+        Assert.Equal(3, await tooSoon.RetryAfterSeconds());
         Assert.Equal("RoundsPerPhone", await tooSoon.Limit());
 
-        app.Clock.Advance(TimeSpan.FromSeconds(20));
+        app.Clock.Advance(TimeSpan.FromSeconds(3));
         var later = await phone.SendRound(star.TableKey, Guid.NewGuid(), line);
 
         Assert.Equal(HttpStatusCode.Created, later.StatusCode);

@@ -75,7 +75,7 @@ public sealed class BillRequestTests(KhaidaiApp app)
     {
         var (star, asha) = await ATableThatOrdered();
         (await asha.AskForTheBill(star.TableKey)).EnsureSuccessStatusCode();
-        app.Clock.Advance(TimeSpan.FromSeconds(30)); // a phone sends at most 1 Round every 30 seconds
+        app.Clock.Advance(TimeSpan.FromSeconds(5)); // a phone sends at most 1 Round every 5 seconds
 
         var dessert = await asha.SendRound(star.TableKey, Guid.NewGuid(), new LineRequest(star.Items["Firni"], 1));
 

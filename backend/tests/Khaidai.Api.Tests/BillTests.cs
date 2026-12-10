@@ -133,7 +133,7 @@ public sealed class BillTests(KhaidaiApp app)
             .EnsureSuccessStatusCode();
         var rafis = Guid.NewGuid();
         (await rafi.SendRound(star.TableKey, rafis, new LineRequest(star.Items["Firni"], 1))).EnsureSuccessStatusCode();
-        app.Clock.Advance(TimeSpan.FromSeconds(30)); // a phone sends at most 1 Round every 30 seconds
+        app.Clock.Advance(TimeSpan.FromSeconds(5)); // a phone sends at most 1 Round every 5 seconds
         await Sent(rafi, star, new LineRequest(star.Items["Kacchi Biryani"], 1));
 
         var kitchen = await app.SignedInStaff(star, StaffRole.Kitchen);

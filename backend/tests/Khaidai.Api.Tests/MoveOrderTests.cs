@@ -32,7 +32,7 @@ public sealed class MoveOrderTests(KhaidaiApp app)
         Assert.Null((await cashier.TableOrder(tableId)).OrderId);
 
         // The live link moved too: a Round sent at the new Table reaches the phone watching since before the move.
-        app.Clock.Advance(TimeSpan.FromSeconds(30)); // a phone sends at most 1 Round every 30 seconds
+        app.Clock.Advance(TimeSpan.FromSeconds(5)); // a phone sends at most 1 Round every 5 seconds
         (await asha.SendRound(patio.Key, Guid.NewGuid(), new LineRequest(star.Items["Kacchi Biryani"], 1)))
             .EnsureSuccessStatusCode();
         Assert.Equal("table.order", await ashasScreen.NextHint());

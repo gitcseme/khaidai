@@ -3,13 +3,13 @@ using Khaidai.Core.Tenancy;
 namespace Khaidai.Core.Ordering;
 
 /// <summary>
-/// When a phone, on one network, last sent a Round to a Restaurant: a phone sends at most 1 Round every 30 seconds.
+/// When a phone, on one network, last sent a Round to a Restaurant: a phone sends at most 1 Round every 5 seconds.
 /// The limit is keyed on the device token together with the IP address it came from.
 /// </summary>
 public sealed class LastRoundFromPhone : Entity, IRestaurantOwned
 {
     /// <summary>The shortest time between two Rounds from one phone.</summary>
-    public static readonly TimeSpan Wait = TimeSpan.FromSeconds(30);
+    public static readonly TimeSpan Wait = TimeSpan.FromSeconds(5);
 
     /// <summary>The limit's name in a refusal, so the Guest app says it in the Guest's own words.</summary>
     public const string LimitName = "RoundsPerPhone";
