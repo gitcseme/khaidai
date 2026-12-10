@@ -45,6 +45,8 @@ public sealed class KhaidaiDb(DbContextOptions<KhaidaiDb> options) : DbContext(o
 
     public DbSet<JoinedPhone> JoinedPhones => Set<JoinedPhone>();
 
+    public DbSet<WaiterCall> WaiterCalls => Set<WaiterCall>();
+
     public DbSet<Payment> Payments => Set<Payment>();
 
     public DbSet<TableCodeGuesses> TableCodeGuesses => Set<TableCodeGuesses>();
@@ -259,6 +261,18 @@ public sealed class KhaidaiDb(DbContextOptions<KhaidaiDb> options) : DbContext(o
 
         // No reference to the Option: it is frozen as it was, and the Option may be changed or removed since.
         model.Entity<RoundLineOption>(e => e.ToTable("RoundLineOptions"));
+
+        model.Entity<WaiterCall>(e =>
+        {
+            e.HasOne<JoinedPhone>().WithMany().HasForeignKey(c => c.JoinedPhoneId);
+            e.Property(c => c.GuestName).HasMaxLength(JoinedPhone.MaxNameLength);
+            e.HasIndex(c => new { c.VisitId, c.CalledAt });
+
+            // A Table's visit has at most one open Waiter Call.
+            e.HasIndex(c => c.VisitId)
+                .IsUnique()
+                .HasFilter("\"GoingAt\" IS NULL AND \"CancelledAt\" IS NULL");
+        });
 
         model.Entity<StaffMember>(e =>
         {

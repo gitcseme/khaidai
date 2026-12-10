@@ -824,6 +824,59 @@ namespace Khaidai.Core.Data.Migrations
                     b.ToTable("TableCodeGuesses");
                 });
 
+            modelBuilder.Entity("Khaidai.Core.Ordering.WaiterCall", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("CalledAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTimeOffset?>("CancelledAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTimeOffset?>("EscalatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTimeOffset?>("GoingAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("GoingByName")
+                        .HasColumnType("text");
+
+                    b.Property<Guid?>("GoingByStaffId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("GuestName")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)");
+
+                    b.Property<Guid>("JoinedPhoneId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("RestaurantId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("VisitId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("JoinedPhoneId");
+
+                    b.HasIndex("RestaurantId");
+
+                    b.HasIndex("VisitId")
+                        .IsUnique()
+                        .HasFilter("\"GoingAt\" IS NULL AND \"CancelledAt\" IS NULL");
+
+                    b.HasIndex("VisitId", "CalledAt");
+
+                    b.ToTable("WaiterCalls");
+                });
+
             modelBuilder.Entity("Khaidai.Core.Staff.StaffMember", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1194,6 +1247,21 @@ namespace Khaidai.Core.Data.Migrations
 
             modelBuilder.Entity("Khaidai.Core.Ordering.TableCodeGuesses", b =>
                 {
+                    b.HasOne("Khaidai.Core.Tenancy.Restaurant", null)
+                        .WithMany()
+                        .HasForeignKey("RestaurantId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Khaidai.Core.Ordering.WaiterCall", b =>
+                {
+                    b.HasOne("Khaidai.Core.Ordering.JoinedPhone", null)
+                        .WithMany()
+                        .HasForeignKey("JoinedPhoneId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
                     b.HasOne("Khaidai.Core.Tenancy.Restaurant", null)
                         .WithMany()
                         .HasForeignKey("RestaurantId")

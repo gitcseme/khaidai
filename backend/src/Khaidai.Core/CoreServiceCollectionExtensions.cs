@@ -79,11 +79,13 @@ public static class CoreServiceCollectionExtensions
         services.AddScoped<TableBill>();
         services.AddScoped<BillRequests>();
         services.AddScoped<BillPayments>();
+        services.AddScoped<WaiterCalls>();
         services.AddScoped<BillCorrections>();
 
         // What the worker runs on a schedule; tests run them on demand.
         services.AddScoped<IScheduledJob, EscalateLateRounds>();
         services.AddScoped<IScheduledJob, FlagIdleOrders>();
+        services.AddScoped<IScheduledJob, EscalateLateWaiterCalls>();
 
         return services;
     }

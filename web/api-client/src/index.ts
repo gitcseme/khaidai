@@ -455,7 +455,10 @@ export type LateRound = { id: string; orderId: string; table: string; by: string
 /** An open Order with no new Round for longer than the idle limit; flagged, never closed by itself. */
 export type IdleOrder = { id: string; table: string; lastRoundAt: string };
 
-export type ManagerAlerts = { lateRounds: LateRound[]; idleOrders: IdleOrder[] };
+/** A Waiter Call nobody answered within the escalation time; it stays raised until someone taps "Going". */
+export type LateWaiterCall = { id: string; table: string; by: string; calledAt: string };
+
+export type ManagerAlerts = { lateRounds: LateRound[]; idleOrders: IdleOrder[]; lateWaiterCalls: LateWaiterCall[] };
 
 /** The live hint Manager screens hear when something they raise changes. */
 export const ALERTS_HINT = "manager.alerts";
@@ -533,6 +536,47 @@ export const askForTheBill = (tableKey: string) =>
 export type BillRequest = { tableId: string; table: string; billRequestedAt: string };
 
 export const getBillRequests = () => request<BillRequest[]>("/api/staff/bill-requests");
+
+// ---- Waiter Calls: one tap on a phone at the Table, answered with "Going" on Waiter, Cashier and Manager screens ----
+
+/**
+ * The Table's Waiter Call as every phone there sees it: none; `Called` by a Guest (`by`), whom `mine` says is this
+ * phone; or `Coming` once Staff tapped "Going", until `callAgainAt`. No Staff name reaches the phones.
+ */
+export type WaiterCall =
+  | { status: "None"; by: null; mine: false; callAgainAt: null }
+  | { status: "Called"; by: string; mine: boolean; callAgainAt: null }
+  | { status: "Coming"; by: null; mine: false; callAgainAt: string };
+
+/** Only a phone that entered the Table Code sees it (forbidden otherwise). */
+export const getWaiterCall = (tableKey: string) => request<WaiterCall>(`${tablePath(tableKey)}/waiter-call`);
+
+/** "Call Waiter": a tap while a call is open changes nothing; rejected (409) within a minute of Staff answering. */
+export const callWaiter = (tableKey: string) => request<void>(`${tablePath(tableKey)}/waiter-call`, { method: "POST" });
+
+/** Only the phone that called cancels (forbidden otherwise). */
+export const cancelWaiterCall = (tableKey: string) =>
+  request<void>(`${tablePath(tableKey)}/waiter-call`, { method: "DELETE" });
+
+/**
+ * A Table's Waiter Call on the Staff screens that answer them: it rings until someone taps "Going" (`goingBy`), and
+ * stays a minute after, so the team sees who took it.
+ */
+export type StaffWaiterCall = {
+  id: string;
+  tableId: string;
+  table: string;
+  by: string;
+  calledAt: string;
+  goingBy: string | null;
+  goingAt: string | null;
+};
+
+export const getWaiterCalls = () => request<StaffWaiterCall[]>("/api/staff/waiter-calls");
+
+/** "Going": answers the call, recorded against the signed-in Staff member. */
+export const goToWaiterCall = (callId: string) =>
+  request<void>(`/api/staff/waiter-calls/${callId}/going`, { method: "POST" });
 
 // ---- Settling the Bill: Payments at the counter, the Bill number, and the paid Bill the phones keep ----
 

@@ -20,8 +20,15 @@ button { font: inherit; cursor: pointer; border: 0; }
 .status.failed { color: #c92a2a; }
 .status small { display: block; margin-top: 2px; }
 .status.sent { color: #2b8a3e; }
-.top { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+.top { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px 12px; }
+.top > div:first-child { flex: 1; min-width: 0; }
 .lang { background: var(--brand2); color: var(--brand); border-radius: 999px; padding: 6px 14px; font-weight: 700; }
+.bell { background: var(--brand); color: #fff; border-radius: 999px; padding: 6px 12px; font-weight: 700; white-space: nowrap; }
+.bell:disabled { opacity: 0.5; }
+.waiter-call { flex-basis: 100%; display: flex; justify-content: space-between; align-items: center; gap: 8px; background: var(--brand2); color: var(--brand); border-radius: 8px; padding: 8px 10px; font-weight: 700; font-size: 14px; }
+.waiter-call.coming { background: #e7f6ec; color: #1b7a3d; }
+.waiter-call.failed { background: #fdecec; color: #b42318; font-weight: 400; }
+.waiter-call .link { background: none; color: inherit; text-decoration: underline; font-weight: 400; padding: 0; }
 .chips { position: sticky; top: 0; z-index: 2; display: flex; gap: 8px; overflow-x: auto; padding: 10px 16px; background: #fff; border-bottom: 1px solid var(--line); scrollbar-width: none; }
 .chips a { flex: none; padding: 6px 12px; border-radius: 999px; border: 1px solid var(--line); color: var(--ink); text-decoration: none; font-size: 14px; white-space: nowrap; }
 .category { scroll-margin-top: 52px; }

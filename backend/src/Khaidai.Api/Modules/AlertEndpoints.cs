@@ -5,14 +5,21 @@ using Khaidai.Core.Tenancy;
 namespace Khaidai.Api.Modules;
 
 /// <summary>
-/// Manager screens: the alerts the server raises (Rounds not Accepted in time, Idle Orders), and the settings that
-/// decide when it raises them.
+/// Manager screens: the alerts the server raises (Rounds not Accepted in time, Waiter Calls nobody answered in time,
+/// Idle Orders), and the settings that decide when it raises them.
 /// </summary>
 public static class AlertEndpoints
 {
     /// <param name="LateRounds">Rounds still waiting for the Kitchen past the escalation time, oldest first.</param>
     /// <param name="IdleOrders">Open Orders with no new Round for longer than the idle limit.</param>
-    public sealed record AlertsDto(IReadOnlyList<LateRoundDto> LateRounds, IReadOnlyList<IdleOrderDto> IdleOrders);
+    /// <param name="LateWaiterCalls">Waiter Calls still ringing past the escalation time, oldest first.</param>
+    public sealed record AlertsDto(
+        IReadOnlyList<LateRoundDto> LateRounds,
+        IReadOnlyList<IdleOrderDto> IdleOrders,
+        IReadOnlyList<LateWaiterCallDto> LateWaiterCalls);
+
+    /// <param name="By">The display name of the Guest who called.</param>
+    public sealed record LateWaiterCallDto(Guid Id, string Table, string By, DateTimeOffset CalledAt);
 
     /// <param name="By">The display name of the Guest who sent it.</param>
     public sealed record LateRoundDto(Guid Id, Guid OrderId, string Table, string By, DateTimeOffset SentAt);
@@ -43,7 +50,8 @@ public static class AlertEndpoints
 
     private static AlertsDto ToDto(AlertsView view) => new(
         view.LateRounds.Select(r => new LateRoundDto(r.Id, r.OrderId, r.Table, r.By, r.SentAt)).ToList(),
-        view.IdleOrders.Select(o => new IdleOrderDto(o.Id, o.Table, o.LastRoundAt)).ToList());
+        view.IdleOrders.Select(o => new IdleOrderDto(o.Id, o.Table, o.LastRoundAt)).ToList(),
+        view.LateWaiterCalls.Select(c => new LateWaiterCallDto(c.Id, c.Table, c.By, c.CalledAt)).ToList());
 
     private static SettingsDto ToDto(TimeLimits settings) => new(settings.EscalationMinutes, settings.IdleLimitHours);
 }

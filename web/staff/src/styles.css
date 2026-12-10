@@ -163,6 +163,12 @@ h1 { font-size: 20px; margin: 0 0 12px; }
 /* A Table whose Guests asked for the Bill lights up on the Tables screen until the Order closes. */
 .table-code.lit { background: #5c3d00; outline: 2px solid #fab005; }
 .table-code .asked { grid-column: 1 / -1; color: #fab005; font-weight: 700; }
+
+/* A Waiter Call rings, and the Table flashes, until someone taps "Going". */
+.table-code.ringing { outline-color: #ff6b6b; animation: alarm 1s steps(2) infinite; }
+.table-code .called { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; color: #ffc9c9; font-weight: 700; }
+.table-code .called button { margin-left: auto; font-size: 18px; padding: 8px 20px; }
+.tables .offline.sound { display: block; width: calc(100% + 32px); font: inherit; font-weight: 700; border: 0; background: #e8590c; cursor: pointer; }
 .settle-bill { margin: 16px 0; }
 .settle-bill .methods { display: flex; gap: 16px; border: 0; padding: 0; margin: 0; }
 .settle-bill .methods label { display: flex; align-items: center; gap: 6px; }

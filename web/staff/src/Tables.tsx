@@ -5,27 +5,46 @@ import {
   deleteTable,
   getBillRequests,
   getTables,
+  getWaiterCalls,
+  goToWaiterCall,
   LIVE_HUB_PATH,
   QR_CARDS_PATH,
+  type BillRequest,
+  type Outcome,
   type StaffMe,
   type StaffTable,
-  type BillRequest,
+  type StaffWaiterCall,
 } from "@khaidai/api-client";
 import { Field, Problem, useSubmit } from "./forms";
 import { Loaded, useOutcome, useScreenData } from "./outcomes";
 import { pathOf } from "./routes";
+import { useRinging, useSound } from "./shift";
 
 const clockTime = (at: string) => new Date(at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
 
-const noRequests = async () => ({ kind: "ok" as const, value: [] as BillRequest[] });
+/** What lights a Table up: its Guests asked for the Bill, or called a waiter. */
+type Lights = { requests: BillRequest[]; calls: StaffWaiterCall[] };
+
+const noLights: Lights = { requests: [], calls: [] };
+
+async function loadLights(): Promise<Outcome<Lights>> {
+  const [requests, calls] = await Promise.all([getBillRequests(), getWaiterCalls()]);
+  if (requests.kind !== "ok") {
+    return requests;
+  }
+
+  return calls.kind === "ok" ? { kind: "ok", value: { requests: requests.value, calls: calls.value } } : calls;
+}
+
+const lightsOff = async (): Promise<Outcome<Lights>> => ({ kind: "ok", value: noLights });
 
 /**
- * The Tables asking for the Bill, for those who answer them (Waiters, Cashiers, Managers, Owners), kept live: the hub
- * only says something changed, and the list reloads then and on every (re)connect. So do the Tables' codes
- * (`onChanged`): paying a Bill closes its Order and gives the Table a new Table Code.
+ * The Tables asking for the Bill or calling a waiter, for those who answer them (Waiters, Cashiers, Managers,
+ * Owners), kept live: the hub only says something changed, and the lights reload then and on every (re)connect. So
+ * do the Tables' codes (`onChanged`): paying a Bill closes its Order and gives the Table a new Table Code.
  */
-function useBillRequests(answers: boolean, onChanged: () => Promise<void>) {
-  const { state, reload } = useOutcome(answers ? getBillRequests : noRequests);
+function useLights(answers: boolean, onChanged: () => Promise<void>) {
+  const { state, reload } = useOutcome(answers ? loadLights : lightsOff);
 
   useEffect(() => {
     if (!answers) {
@@ -59,20 +78,40 @@ function useBillRequests(answers: boolean, onChanged: () => Promise<void>) {
     };
   }, [answers, reload, onChanged]);
 
-  return state.kind === "ok" ? state.value : [];
+  return { lights: state.kind === "ok" ? state.value : noLights, reload };
 }
 
 /**
  * The Tables screen at /tables: every Role reads each Table's current Table Code, to tell the Guests seated there.
- * A Table whose Guests asked for the Bill lights up for Waiters, Cashiers, Managers and Owners. Managers and Owners
- * also add and delete Tables and print their QR cards; the server checks that again.
+ * A Table whose Guests asked for the Bill or called a waiter lights up for Waiters, Cashiers, Managers and Owners; a
+ * Waiter Call rings, over and over, until someone taps "Going". Managers and Owners also add and delete Tables and
+ * print their QR cards; the server checks that again.
  */
 export function Tables({ me }: { me: StaffMe }) {
   const { state, reload } = useScreenData(getTables);
   const manages = me.permissions.includes("RunTheRestaurant");
   // Waiters, Cashiers, Managers and Owners open a Table's Order, to send Rounds for its Guests.
   const serves = me.permissions.includes("SubmitRoundsForGuests");
-  const requests = useBillRequests(me.permissions.includes("WaiterCalls"), reload);
+  const answers = me.permissions.includes("WaiterCalls");
+  const { lights, reload: reloadLights } = useLights(answers, reload);
+  const sound = useSound();
+  const ringing = lights.calls.some((c) => c.goingBy === null);
+  useRinging(ringing, sound.ring);
+
+  // "Rina is going" shows for a minute after "Going", so the team sees who took it; then the Table goes dark.
+  const answeredUntil = lights.calls
+    .filter((c) => c.goingAt !== null)
+    .map((c) => Date.parse(c.goingAt!) + 60_000)
+    .reduce((soonest, at) => Math.min(soonest, at), Infinity);
+  useEffect(() => {
+    if (answeredUntil === Infinity) {
+      return;
+    }
+
+    const dark = setTimeout(() => void reloadLights(), Math.max(0, answeredUntil - Date.now()) + 500);
+
+    return () => clearTimeout(dark);
+  }, [answeredUntil, reloadLights]);
 
   return (
     <Loaded state={state} loading="Loading the Tables…">
@@ -80,6 +119,13 @@ export function Tables({ me }: { me: StaffMe }) {
         <main className="tables">
           <h1>Tables</h1>
           <p className="hint">Tell Guests their Table's code when they sit down. It changes after every visit.</p>
+
+          {answers && (!sound.unlocked || sound.blocked) && (
+            // Browsers play no sound until a tap: say so, so Waiter Calls never ring unheard.
+            <button type="button" className="offline sound" onClick={() => void sound.unlock()}>
+              Sound is off · Waiter Calls won't ring. Tap here to turn it on.
+            </button>
+          )}
 
           {manages && (
             <section className="panel">
@@ -102,7 +148,9 @@ export function Tables({ me }: { me: StaffMe }) {
                 <TableRow
                   key={table.id}
                   table={table}
-                  request={requests.find((r) => r.tableId === table.id)}
+                  request={lights.requests.find((r) => r.tableId === table.id)}
+                  call={lights.calls.find((c) => c.tableId === table.id)}
+                  onGoing={reloadLights}
                   manages={manages}
                   serves={serves}
                   onDeleted={reload}
@@ -146,6 +194,8 @@ function AddTable({ onAdded }: { onAdded: () => Promise<void> }) {
 function TableRow({
   table,
   request,
+  call,
+  onGoing,
   manages,
   serves,
   onDeleted,
@@ -153,15 +203,38 @@ function TableRow({
   table: StaffTable;
   /** Set when its Guests asked for the Bill. */
   request: BillRequest | undefined;
+  /** Set while its Waiter Call rings, and for a minute after someone tapped "Going". */
+  call: StaffWaiterCall | undefined;
+  onGoing: () => Promise<void>;
   manages: boolean;
   serves: boolean;
   onDeleted: () => Promise<void>;
 }) {
   const [confirming, setConfirming] = useState(false);
   const { error, busy, run } = useSubmit();
+  // Answered or not (someone may have been quicker), the lights reload to show who is going.
+  const going = async (callId: string) => {
+    await run(() => goToWaiterCall(callId));
+    await onGoing();
+  };
+  const ringing = call !== undefined && call.goingBy === null;
 
   return (
-    <li className={request ? "table-code lit" : "table-code"} data-testid="table">
+    <li className={ringing ? "table-code lit ringing" : request ? "table-code lit" : "table-code"} data-testid="table">
+      {call && (
+        <span className="called" role="status">
+          {ringing ? (
+            <>
+              <span aria-hidden="true">🔔</span> Waiter called by {call.by} · {clockTime(call.calledAt)}
+              <button type="button" disabled={busy} aria-label={`Going to Table ${table.label}`} onClick={() => void going(call.id)}>
+                Going
+              </button>
+            </>
+          ) : (
+            <>{call.goingBy} is going</>
+          )}
+        </span>
+      )}
       {request && (
         <span className="asked" role="status">
           Bill requested · {clockTime(request.billRequestedAt)}

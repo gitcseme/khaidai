@@ -10,13 +10,22 @@ public sealed record LateRound(Guid Id, Guid OrderId, string Table, string By, D
 /// <param name="LastRoundAt">When its last Round arrived; nothing has come from the Table since.</param>
 public sealed record IdleOrder(Guid Id, string Table, DateTimeOffset LastRoundAt);
 
-/// <summary>What a Manager is told: Rounds the Kitchen didn't Accept in time, and Idle Orders.</summary>
-public sealed record AlertsView(IReadOnlyList<LateRound> LateRounds, IReadOnlyList<IdleOrder> IdleOrders);
+/// <param name="By">The display name of the Guest who called.</param>
+public sealed record LateWaiterCall(Guid Id, string Table, string By, DateTimeOffset CalledAt);
+
+/// <summary>
+/// What a Manager is told: Rounds the Kitchen didn't Accept in time, Waiter Calls nobody answered in time, and Idle
+/// Orders.
+/// </summary>
+public sealed record AlertsView(
+    IReadOnlyList<LateRound> LateRounds,
+    IReadOnlyList<IdleOrder> IdleOrders,
+    IReadOnlyList<LateWaiterCall> LateWaiterCalls);
 
 /// <summary>
 /// What Manager screens raise so that nothing waits unnoticed. The worker's jobs decide what is raised (see
-/// <see cref="EscalateLateRounds"/> and <see cref="FlagIdleOrders"/>); the unit of work here is scoped to the
-/// Restaurant already.
+/// <see cref="EscalateLateRounds"/>, <see cref="EscalateLateWaiterCalls"/> and <see cref="FlagIdleOrders"/>); the
+/// unit of work here is scoped to the Restaurant already.
 /// </summary>
 public sealed class ManagerAlerts(KhaidaiDb db, TimeProvider clock)
 {
@@ -59,12 +68,24 @@ public sealed class ManagerAlerts(KhaidaiDb db, TimeProvider clock)
                 select new IdleOrder(order.Id, table.Label, lastRoundAt))
             .ToListAsync();
 
+        // Raised calls stay on the list only while they still ring at a Table's current visit: "Going", the caller
+        // cancelling, or the Order closing takes them off.
+        var lateCalls = await WaiterCalls.AtCurrentVisits(db)
+            .Where(c => c.Call.EscalatedAt != null
+                        && c.Call.GoingAt == null
+                        && c.Call.CancelledAt == null
+                        && c.Call.CalledAt <= lateSince)
+            .OrderBy(c => c.Call.CalledAt)
+            .Select(c => new LateWaiterCall(c.Call.Id, c.Table.Label, c.Call.GuestName, c.Call.CalledAt))
+            .ToListAsync();
+
         return new AlertsView(
             raised
                 .Where(r => r.Round.Status == RoundStatus.WaitingForKitchen)
                 .Select(r => new LateRound(r.Round.Id, r.Round.OrderId, r.Table, r.Round.SenderName, r.Round.SentAt))
                 .ToList(),
-            idle);
+            idle,
+            lateCalls);
     }
 
     /// <summary>Tells the Restaurant's Manager screens, once the unit of work commits, that something was raised.</summary>
@@ -72,12 +93,32 @@ public sealed class ManagerAlerts(KhaidaiDb db, TimeProvider clock)
         db.Database.ExecuteSqlAsync($"SELECT pg_notify({Channel}, {db.RestaurantId.ToString()})");
 
     /// <summary>
-    /// Runs <paramref name="sweep"/> for each Restaurant with an open Order, each in a unit of work of its own scoped
-    /// to that Restaurant (ADR 0002), inside a transaction. A Restaurant whose sweep fails is logged and left for the
-    /// next run, so it never holds up the others.
+    /// Runs <paramref name="sweep"/> for each Restaurant with an open Order (see <see cref="ForEachRestaurant"/>).
     /// </summary>
-    internal static async Task ForEachRestaurantWithOpenOrders(
+    internal static Task ForEachRestaurantWithOpenOrders(
         IDbContextFactory<KhaidaiDb> units,
+        Func<KhaidaiDb, Task> sweep,
+        ILogger logger,
+        CancellationToken cancellationToken) =>
+        ForEachRestaurant(
+            units,
+            $"SELECT khaidai_restaurants_with_open_orders() AS \"Value\"",
+            sweep,
+            logger,
+            cancellationToken);
+
+    /// <summary>
+    /// Runs <paramref name="sweep"/> for each Restaurant that <paramref name="restaurants"/> finds, each in a unit of
+    /// work of its own scoped to that Restaurant (ADR 0002), inside a transaction. A Restaurant whose sweep fails is
+    /// logged and left for the next run, so it never holds up the others.
+    /// </summary>
+    /// <param name="restaurants">
+    /// A query on a database function that finds the Restaurants with something to sweep: an unscoped unit of work
+    /// sees no Restaurant's rows, so the function sees across them, and tells nothing else.
+    /// </param>
+    internal static async Task ForEachRestaurant(
+        IDbContextFactory<KhaidaiDb> units,
+        FormattableString restaurants,
         Func<KhaidaiDb, Task> sweep,
         ILogger logger,
         CancellationToken cancellationToken)
@@ -85,11 +126,7 @@ public sealed class ManagerAlerts(KhaidaiDb db, TimeProvider clock)
         List<Guid> restaurantIds;
         await using (var lookup = await units.CreateDbContextAsync(cancellationToken))
         {
-            // An unscoped unit of work sees no Restaurant's rows; this database function finds which Restaurants
-            // have an open Order, and tells nothing else.
-            restaurantIds = await lookup.Database
-                .SqlQuery<Guid>($"SELECT khaidai_restaurants_with_open_orders() AS \"Value\"")
-                .ToListAsync(cancellationToken);
+            restaurantIds = await lookup.Database.SqlQuery<Guid>(restaurants).ToListAsync(cancellationToken);
         }
 
         foreach (var restaurantId in restaurantIds)
@@ -106,7 +143,10 @@ public sealed class ManagerAlerts(KhaidaiDb db, TimeProvider clock)
             }
             catch (Exception e) when (e is not OperationCanceledException)
             {
-                logger.LogError(e, "The sweep failed for Restaurant {RestaurantId}; the next run tries again.", restaurantId);
+                logger.LogError(
+                    e,
+                    "The sweep failed for Restaurant {RestaurantId}; the next run tries again.",
+                    restaurantId);
             }
         }
     }

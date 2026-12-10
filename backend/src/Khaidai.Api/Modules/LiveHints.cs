@@ -64,6 +64,18 @@ public sealed class LiveHints(IHubContext<LiveHub> hub)
             .SendAsync("changed", new Hint("staff.bill-requests"));
 
     /// <summary>
+    /// A Waiter Call rang, was answered or was cancelled: the Waiter, Cashier and Manager screens that light Tables up
+    /// reload, and so do Manager screens, which raise a call nobody answered in time.
+    /// </summary>
+    public async Task WaiterCallsChanged(Guid restaurantId)
+    {
+        await hub.Clients
+            .Group(LiveHub.BillRequestsGroup(restaurantId))
+            .SendAsync("changed", new Hint("staff.waiter-calls"));
+        await AlertsChanged(restaurantId);
+    }
+
+    /// <summary>
     /// A Table's code changed mid-visit: the Tables screens that light Tables up reload, to tell Guests the new one.
     /// </summary>
     public Task TableCodesChanged(Guid restaurantId) =>
