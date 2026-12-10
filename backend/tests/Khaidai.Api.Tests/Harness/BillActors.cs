@@ -27,7 +27,8 @@ public sealed record BillDto(
     long VatPoisha,
     long RoundingPoisha,
     long TotalPoisha,
-    bool BillRequested);
+    bool BillRequested,
+    long DiscountPoisha = 0);
 
 /// <param name="Options">The picked Options' names, as they were when the Round arrived.</param>
 public sealed record BillLineDto(

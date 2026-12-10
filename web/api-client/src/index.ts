@@ -260,9 +260,10 @@ const tablePath = (tableKey: string) => `/api/tables/${encodeURIComponent(tableK
 
 /**
  * Whether this phone has joined the Table for its current visit, so it stays joined after a refresh, and the
- * display name it joined with (null when it hasn't).
+ * display name it joined with (null when it hasn't). When it hasn't: `removed` if Staff removed it from the visit's
+ * Order, which it can't rejoin; `movedTo`, the key of the Table Staff moved its Order to, which it follows.
  */
-export type Joined = { joined: boolean; name: string | null };
+export type Joined = { joined: boolean; name: string | null; removed: boolean; movedTo: string | null };
 
 /** The Table Code is 4 digits. */
 export const TABLE_CODE_LENGTH = 4;
@@ -399,7 +400,21 @@ export type StaffRound = {
  * A Table and every Round of its open Order, oldest first; none when no Order is open. `key` opens the Table's Menu
  * (getTableMenu), which Staff order from.
  */
-export type StaffTableOrder = { tableId: string; table: string; key: string; rounds: StaffRound[] };
+export type StaffTableOrder = {
+  tableId: string;
+  table: string;
+  key: string;
+  rounds: StaffRound[];
+  /** The open Order's id; null when the Table has none. */
+  orderId: string | null;
+  /** The Table's most recent paid Bill, which a Manager may reopen; null before one. */
+  lastPaidBill: TableBillRef | null;
+  /** The Table's reopened Bills, waiting to be settled again. */
+  reopenedBills: TableBillRef[];
+};
+
+/** A Bill a Table's visit paid, by its number. */
+export type TableBillRef = { orderId: string; number: number };
 
 export const getStaffTableOrder = (tableId: string) =>
   request<StaffTableOrder>(`/api/staff/tables/${encodeURIComponent(tableId)}/order`);
@@ -491,6 +506,8 @@ export type Bill = {
   roundingPoisha: number;
   totalPoisha: number;
   billRequested: boolean;
+  /** What the Discount takes off the subtotal; 0 without one. Its reason is for Staff only (StaffBill). */
+  discountPoisha: number;
 };
 
 /** Only a phone that entered the Table Code sees it (forbidden otherwise). */
@@ -520,6 +537,8 @@ export type StaffBill = {
   owedPoisha: number;
   /** The Bill is over Tk 25,000: the buyer's name and BIN are required to settle it. */
   buyerRequired: boolean;
+  /** Why the Manager gave the Bill's Discount; null without one. */
+  discountReason: string | null;
 };
 
 /** Cashiers, Managers and Owners only. An empty Bill while the Table has no open Order. */
@@ -580,10 +599,63 @@ export type PaidBill = {
   totalPoisha: number;
   /** The Payments that settled it; the phones never see which Staff member took them. */
   payments: Omit<Payment, "by">[];
+  /** What the Discount took off the subtotal; 0 without one. */
+  discountPoisha: number;
 };
 
 /** The paid Bill of the visit this phone was at; not found while its Order is open or if it never joined. */
 export const getPaidBill = (tableKey: string) => request<PaidBill>(`${tablePath(tableKey)}/paid-bill`);
+
+// ---- Manager and Cashier actions: Discounts, reopened Bills, Clear Table, moved Orders, removed phones, new Table Codes ----
+
+const orderPath = (orderId: string) => `/api/staff/orders/${encodeURIComponent(orderId)}`;
+
+const staffTablePath = (tableId: string) => `/api/staff/tables/${encodeURIComponent(tableId)}`;
+
+/** The Bill of an Order by its id: the open one at a Table, or a reopened one no Table holds (Cashiers and up). */
+export const getOrderBill = (orderId: string) => request<StaffBill>(`${orderPath(orderId)}/bill`);
+
+/** A Payment toward an Order's Bill; settling a reopened Bill again keeps its number. */
+export const recordOrderPayment = (orderId: string, payment: PaymentRequest) =>
+  request<PaymentResult>(`${orderPath(orderId)}/payments`, { method: "POST", body: JSON.stringify(payment) });
+
+/** A Discount on the whole Bill: a percentage (1 to 99) or a fixed amount in poisha, never both. */
+export type DiscountRequest = { percent: number | null; amountPoisha: number | null; reason: string };
+
+/**
+ * Applies a Discount, replacing any the Bill had (Managers and Owners). A sensitive action: step up with the PIN
+ * first. Rejected (409) when it would leave nothing to pay: a free meal is a Cleared Table.
+ */
+export const applyDiscount = (orderId: string, discount: DiscountRequest) =>
+  request<void>(`${orderPath(orderId)}/discount`, { method: "POST", body: JSON.stringify(discount) });
+
+/** Reopens a paid Bill to correct it (Managers and Owners, PIN first): it keeps its number; its Payments are set aside. */
+export const reopenBill = (orderId: string, reason: string) =>
+  request<void>(`${orderPath(orderId)}/reopen`, { method: "POST", body: JSON.stringify({ reason }) });
+
+/** Clear Table: closes the open Order unpaid, with no Bill number (Managers and Owners, PIN first). */
+export const clearTable = (tableId: string, reason: string) =>
+  request<void>(`${staffTablePath(tableId)}/clear`, { method: "POST", body: JSON.stringify({ reason }) });
+
+/** Moves the open Order to a free Table; its phones follow (Cashiers and up). Rejected (409) if that Table isn't free. */
+export const moveOrder = (tableId: string, toTableId: string) =>
+  request<void>(`${staffTablePath(tableId)}/move`, { method: "POST", body: JSON.stringify({ toTableId }) });
+
+/** A new Table Code mid-visit, when it leaked (Managers and Owners); the phones already joined stay. */
+export const newTableCode = (tableId: string) =>
+  request<StaffTable>(`${staffTablePath(tableId)}/new-code`, { method: "POST" });
+
+/** A phone joined to a Table's visit, by the display name its Guest picked. */
+export type JoinedPhone = { id: string; name: string; joinedAt: string };
+
+export const getJoinedPhones = (tableId: string) => request<JoinedPhone[]>(`${staffTablePath(tableId)}/phones`);
+
+/** Removes a stranger's phone from the Order (Cashiers and up, PIN first): it can't rejoin that Order. */
+export const removePhone = (tableId: string, phoneId: string, reason: string) =>
+  request<void>(`${staffTablePath(tableId)}/phones/${encodeURIComponent(phoneId)}/remove`, {
+    method: "POST",
+    body: JSON.stringify({ reason }),
+  });
 
 // ---- Staff sign-in: phone number + 4-digit PIN, a server-side session in an httpOnly cookie ----
 

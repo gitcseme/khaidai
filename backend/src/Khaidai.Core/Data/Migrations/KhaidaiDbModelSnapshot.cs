@@ -122,6 +122,9 @@ namespace Khaidai.Core.Data.Migrations
                     b.Property<Guid>("RestaurantId")
                         .HasColumnType("uuid");
 
+                    b.Property<DateTimeOffset?>("SetAsideAt")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<Guid>("StaffMemberId")
                         .HasColumnType("uuid");
 
@@ -425,6 +428,19 @@ namespace Khaidai.Core.Data.Migrations
                         .HasMaxLength(30)
                         .HasColumnType("character varying(30)");
 
+                    b.Property<string>("RemoveReason")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<DateTimeOffset?>("RemovedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("RemovedByName")
+                        .HasColumnType("text");
+
+                    b.Property<Guid?>("RemovedByStaffId")
+                        .HasColumnType("uuid");
+
                     b.Property<Guid>("RestaurantId")
                         .HasColumnType("uuid");
 
@@ -482,10 +498,42 @@ namespace Khaidai.Core.Data.Migrations
                         .HasMaxLength(100)
                         .HasColumnType("character varying(100)");
 
+                    b.Property<string>("ClearReason")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<DateTimeOffset?>("ClearedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("ClearedByName")
+                        .HasColumnType("text");
+
+                    b.Property<Guid?>("ClearedByStaffId")
+                        .HasColumnType("uuid");
+
                     b.Property<DateTimeOffset?>("ClosedAt")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<long?>("DiscountAmountPoisha")
+                        .HasColumnType("bigint");
+
+                    b.Property<int?>("DiscountPercent")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("DiscountReason")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<string>("DiscountedByName")
+                        .HasColumnType("text");
+
+                    b.Property<Guid?>("DiscountedByStaffId")
+                        .HasColumnType("uuid");
+
                     b.Property<DateTimeOffset?>("FlaggedIdleAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTimeOffset?>("MovedAt")
                         .HasColumnType("timestamp with time zone");
 
                     b.Property<DateTimeOffset>("OpenedAt")
@@ -506,6 +554,19 @@ namespace Khaidai.Core.Data.Migrations
 
                     b.Property<int?>("PaidVatPercent")
                         .HasColumnType("integer");
+
+                    b.Property<string>("ReopenReason")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<DateTimeOffset?>("ReopenedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("ReopenedByName")
+                        .HasColumnType("text");
+
+                    b.Property<Guid?>("ReopenedByStaffId")
+                        .HasColumnType("uuid");
 
                     b.Property<Guid>("RestaurantId")
                         .HasColumnType("uuid");

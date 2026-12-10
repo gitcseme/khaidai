@@ -7,8 +7,17 @@ namespace Khaidai.Api.Tests.Harness;
 
 // ---- Staff correcting an Order (Voids), sending Rounds for Guests, and Guests copying from sent Rounds ----
 
+/// <param name="OrderId">The Table's open Order; null when none is open.</param>
 /// <param name="Rounds">Every Round of the Table's open Order, oldest first; none when no Order is open.</param>
-public sealed record StaffTableOrderDto(Guid TableId, string Table, IReadOnlyList<StaffRoundDto> Rounds);
+/// <param name="LastPaidBill">The Table's most recent paid Bill, which a Manager may reopen.</param>
+/// <param name="ReopenedBills">The Table's reopened Bills, waiting to be settled again.</param>
+public sealed record StaffTableOrderDto(
+    Guid TableId,
+    string Table,
+    IReadOnlyList<StaffRoundDto> Rounds,
+    Guid? OrderId = null,
+    TableBillRefDto? LastPaidBill = null,
+    IReadOnlyList<TableBillRefDto>? ReopenedBills = null);
 
 /// <param name="By">The Guest who sent it, or the Staff member who sent it for the Guests.</param>
 /// <param name="Status">"WaitingForKitchen", "Cooking", "Ready" or "Voided".</param>

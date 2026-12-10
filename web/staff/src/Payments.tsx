@@ -1,12 +1,17 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import {
   formatTaka,
+  getOrderBill,
   getStaffBill,
+  recordOrderPayment,
   recordPayment,
+  type Outcome,
   type PaymentMethod,
+  type PaymentRequest,
   type PaymentResult,
   type StaffBill,
   type StaffTableOrder,
+  type TableBillRef,
 } from "@khaidai/api-client";
 import { Field, Problem, useSubmit } from "./forms";
 import { Loaded, useScreenData } from "./outcomes";
@@ -45,7 +50,13 @@ export function SettleBill({ order }: { order: StaffTableOrder }) {
           bill.bill.totalPoisha === 0 ? (
             <p className="empty">Nothing to pay.</p>
           ) : (
-            <PaymentForm key={bill.owedPoisha} tableId={order.tableId} bill={bill} onPaid={setPaid} onRecorded={reload} />
+            <PaymentForm
+              key={bill.owedPoisha}
+              bill={bill}
+              pay={(payment) => recordPayment(order.tableId, payment)}
+              onPaid={setPaid}
+              onRecorded={reload}
+            />
           )
         }
       </Loaded>
@@ -53,14 +64,40 @@ export function SettleBill({ order }: { order: StaffTableOrder }) {
   );
 }
 
+/**
+ * A Bill a Manager reopened, by its number: no Table holds it any more, so it is settled here, by its Order. The
+ * Payment that reaches the total settles it again under the same number.
+ */
+export function ReopenedBill({ reopened, onSettled }: { reopened: TableBillRef; onSettled: () => Promise<void> }) {
+  const load = useCallback(() => getOrderBill(reopened.orderId), [reopened.orderId]);
+  const { state, reload } = useScreenData(load);
+
+  return (
+    <section className="panel settle-bill" aria-label={`Reopened Bill No. ${reopened.number}`}>
+      <h2>Reopened Bill No. {reopened.number}</h2>
+      <Loaded state={state} loading="Loading the Bill…">
+        {(bill) => (
+          <PaymentForm
+            key={bill.owedPoisha}
+            bill={bill}
+            pay={(payment) => recordOrderPayment(reopened.orderId, payment)}
+            onPaid={() => void onSettled()}
+            onRecorded={reload}
+          />
+        )}
+      </Loaded>
+    </section>
+  );
+}
+
 function PaymentForm({
-  tableId,
   bill,
+  pay,
   onPaid,
   onRecorded,
 }: {
-  tableId: string;
   bill: StaffBill;
+  pay: (payment: PaymentRequest) => Promise<Outcome<PaymentResult>>;
   onPaid: (result: PaymentResult) => void;
   onRecorded: () => Promise<void>;
 }) {
@@ -75,7 +112,7 @@ function PaymentForm({
     void submit(
       e,
       () =>
-        recordPayment(tableId, {
+        pay({
           method,
           amountPoisha: toPoisha(amount),
           vatChallanNumber: challan.trim() || null,
@@ -93,6 +130,11 @@ function PaymentForm({
 
   return (
     <>
+      {bill.bill.discountPoisha > 0 && (
+        <p className="discount" data-testid="bill-discount">
+          Discount −{formatTaka(bill.bill.discountPoisha)} · {bill.discountReason}
+        </p>
+      )}
       <p className="bill-total" data-testid="bill-owed">
         Total {formatTaka(bill.bill.totalPoisha)} · paid {formatTaka(bill.paidPoisha)} · owed {formatTaka(bill.owedPoisha)}
       </p>

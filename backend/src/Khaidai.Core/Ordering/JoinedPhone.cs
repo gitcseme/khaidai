@@ -30,6 +30,18 @@ public sealed class JoinedPhone : Entity, IRestaurantOwned
     /// phone, and only this phone changes it; sending a Round empties it.
     /// </summary>
     public List<CartLine> Cart { get; set; } = [];
+
+    /// <summary>
+    /// When Staff removed it from the Order, for a reason, such as a stranger's phone: it can't order to the Table
+    /// or rejoin this visit.
+    /// </summary>
+    public DateTimeOffset? RemovedAt { get; set; }
+
+    public string? RemoveReason { get; set; }
+
+    public Guid? RemovedByStaffId { get; set; }
+
+    public string? RemovedByName { get; set; }
 }
 
 /// <summary>A Cart line: a Menu Item with the Options picked for it, a quantity and an optional note.</summary>

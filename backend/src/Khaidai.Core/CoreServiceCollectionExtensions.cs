@@ -57,6 +57,7 @@ public static class CoreServiceCollectionExtensions
         services.AddScoped<RoundSender>();
         services.AddScoped<TableJoining>();
         services.AddScoped<TableOrder>();
+        services.AddScoped<TableActions>();
         services.AddScoped<RoundCopying>();
         services.AddScoped<KitchenQueue>();
         services.AddScoped<RoundProgress>();
@@ -78,6 +79,7 @@ public static class CoreServiceCollectionExtensions
         services.AddScoped<TableBill>();
         services.AddScoped<BillRequests>();
         services.AddScoped<BillPayments>();
+        services.AddScoped<BillCorrections>();
 
         // What the worker runs on a schedule; tests run them on demand.
         services.AddScoped<IScheduledJob, EscalateLateRounds>();

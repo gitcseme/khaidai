@@ -28,4 +28,9 @@ public sealed class Payment : Entity, IRestaurantOwned
 
     /// <summary>Who took it, by name as it was then.</summary>
     public required string StaffName { get; set; }
+
+    /// <summary>
+    /// When a Manager reopened the paid Bill it settled: it no longer counts toward the Bill, but is kept.
+    /// </summary>
+    public DateTimeOffset? SetAsideAt { get; set; }
 }

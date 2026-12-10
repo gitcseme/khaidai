@@ -47,6 +47,26 @@ public sealed class Table : Entity, IRestaurantOwned
         Key = NewKey(),
     };
 
+    /// <summary>
+    /// The Table starts a new visit with a new Table Code, once its Order closed or moved away: the last visit's
+    /// phones no longer order to it.
+    /// </summary>
+    public void StartNewVisit()
+    {
+        ChangeCode();
+        VisitId = Guid.CreateVersion7();
+    }
+
+    /// <summary>Gives the Table a Table Code other than the one it has; the visit and its phones stay.</summary>
+    public void ChangeCode()
+    {
+        var code = Code;
+        while (Code == code)
+        {
+            Code = NewCode();
+        }
+    }
+
     /// <summary>A random Table Code: 4 digits, "0000" to "9999".</summary>
     public static string NewCode() =>
         RandomNumberGenerator.GetInt32((int)Math.Pow(10, CodeLength)).ToString($"D{CodeLength}");

@@ -142,6 +142,10 @@ _Avoid_: Transaction, settlement
 A Manager closing an Order without its Bill being paid, such as after a walk-out or a test Order.
 _Avoid_: Cancel Order, reset table
 
+**Reopen**:
+A Manager taking back a paid Bill to correct it, with a reason: it keeps its Bill number, its Payments no longer count toward it, and it is settled again at the counter.
+_Avoid_: Unpay, refund, void (a Bill)
+
 **Idle Order**:
 An open Order with no new Round for longer than the Restaurant's idle limit; flagged to Staff, never closed automatically.
 _Avoid_: Stale order, abandoned order

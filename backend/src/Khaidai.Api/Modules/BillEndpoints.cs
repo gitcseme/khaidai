@@ -36,7 +36,8 @@ public static class BillEndpoints
         long VatPoisha,
         long RoundingPoisha,
         long TotalPoisha,
-        bool BillRequested);
+        bool BillRequested,
+        long DiscountPoisha);
 
     /// <param name="Options">The picked Options' names, as they were when the Round arrived.</param>
     public sealed record BillLineDto(
@@ -70,7 +71,8 @@ public static class BillEndpoints
         IReadOnlyList<PaymentDto> Payments,
         long PaidPoisha,
         long OwedPoisha,
-        bool BuyerRequired);
+        bool BuyerRequired,
+        string? DiscountReason);
 
     /// <param name="Paid">This Payment settled the Bill: it has its number, and the Table its new Table Code.</param>
     public sealed record PaymentResultDto(bool Paid, long OwedPoisha, int? BillNumber, string? NewTableCode);
@@ -97,7 +99,8 @@ public static class BillEndpoints
         long VatPoisha,
         long RoundingPoisha,
         long TotalPoisha,
-        IReadOnlyList<PaidPaymentDto> Payments);
+        IReadOnlyList<PaidPaymentDto> Payments,
+        long DiscountPoisha);
 
     /// <param name="UnitPricePoisha">The frozen Menu price, as the Guests saw it.</param>
     public sealed record PaidBillLineDto(
@@ -146,7 +149,96 @@ public static class BillEndpoints
         counter.MapGet("/bill", async (Guid tableId, BillPayments payments) =>
             await payments.View(tableId).Answer(bill => Results.Ok(ToDto(bill))));
         counter.MapPost("/payments", RecordPayment);
+
+        // A Bill by its Order: the open one at a Table, or one a Manager reopened, which no Table holds any more.
+        var orders = app.MapStaffGroup("/api/staff/orders/{orderId:guid}");
+
+        orders.MapGet("/bill", async (Guid orderId, BillPayments payments) =>
+                await payments.ViewOrder(orderId).Answer(bill => Results.Ok(ToDto(bill))))
+            .RequirePermission(StaffPermission.PaymentsAndPhones);
+
+        orders.MapPost("/payments", RecordOrderPayment).RequirePermission(StaffPermission.PaymentsAndPhones);
+
+        // A Discount is a sensitive action: the PIN again, on this device, in the last couple of minutes.
+        orders.MapPost("/discount", ApplyDiscount)
+            .RequirePermission(StaffPermission.RunTheRestaurant)
+            .RequireStepUp();
+
+        orders.MapPost("/reopen", ReopenBill)
+            .RequirePermission(StaffPermission.RunTheRestaurant)
+            .RequireStepUp();
     }
+
+    /// <param name="Reason">Why, in the Manager's words.</param>
+    public sealed record ReopenRequest(string? Reason);
+
+    private static async Task<IResult> ReopenBill(
+        Guid orderId,
+        ReopenRequest request,
+        ClaimsPrincipal user,
+        BillCorrections corrections,
+        LiveHints hints)
+    {
+        var outcome = await corrections.Reopen(orderId, request.Reason, user.StaffHand());
+
+        if (outcome is Outcome<BillChanged>.Done { Value: var changed })
+        {
+            await BillChanged(user, changed, hints);
+        }
+
+        return outcome.Answer(_ => Results.NoContent());
+    }
+
+    /// <param name="Percent">1 to 100, of the subtotal; or null, with <paramref name="AmountPoisha"/>.</param>
+    public sealed record DiscountRequest(int? Percent, long? AmountPoisha, string? Reason);
+
+    /// <summary>A Discount tells the Staff screens on Tables' Orders, and the phones while the Order is open.</summary>
+    private static async Task<IResult> ApplyDiscount(
+        Guid orderId,
+        DiscountRequest request,
+        ClaimsPrincipal user,
+        BillCorrections corrections,
+        LiveHints hints)
+    {
+        var outcome = await corrections.Discount(
+            orderId,
+            new BillDiscount(request.Percent, request.AmountPoisha, request.Reason ?? ""),
+            user.StaffHand());
+
+        if (outcome is Outcome<BillChanged>.Done { Value: var changed })
+        {
+            await BillChanged(user, changed, hints);
+        }
+
+        return outcome.Answer(_ => Results.NoContent());
+    }
+
+    private static async Task BillChanged(ClaimsPrincipal user, BillChanged changed, LiveHints hints)
+    {
+        await hints.PaymentsChanged(user.StaffRestaurantId());
+        if (changed.OpenVisit is { } visit)
+        {
+            await hints.TableChanged(visit);
+        }
+    }
+
+    /// <summary>
+    /// A Payment toward a Bill by its Order: the open Order's, as at its Table, or a reopened Bill's.
+    /// </summary>
+    private static async Task<IResult> RecordOrderPayment(
+        Guid orderId,
+        PaymentRequest request,
+        ClaimsPrincipal user,
+        BillPayments payments,
+        LiveHints hints)
+    {
+        var outcome = await payments.PayOrder(orderId, ToPayment(request), user.StaffHand());
+
+        return await Recorded(outcome, hints);
+    }
+
+    private static PaymentToRecord ToPayment(PaymentRequest request) =>
+        new(request.Method ?? "", request.AmountPoisha, request.VatChallanNumber, request.BuyerName, request.BuyerBin);
 
     /// <summary>A first request tells every phone at the Table and every Staff screen that lights Tables up.</summary>
     private static async Task<IResult> AskForTheBill(
@@ -177,16 +269,13 @@ public static class BillEndpoints
         BillPayments payments,
         LiveHints hints)
     {
-        var outcome = await payments.Pay(
-            tableId,
-            new PaymentToRecord(
-                request.Method ?? "",
-                request.AmountPoisha,
-                request.VatChallanNumber,
-                request.BuyerName,
-                request.BuyerBin),
-            user.StaffHand());
+        var outcome = await payments.Pay(tableId, ToPayment(request), user.StaffHand());
 
+        return await Recorded(outcome, hints);
+    }
+
+    private static async Task<IResult> Recorded(Outcome<PaymentRecorded> outcome, LiveHints hints)
+    {
         if (outcome is Outcome<PaymentRecorded>.Done { Value: var recorded })
         {
             await (recorded.Paid
@@ -211,14 +300,16 @@ public static class BillEndpoints
         bill.VatPoisha,
         bill.RoundingPoisha,
         bill.TotalPoisha,
-        billRequested);
+        billRequested,
+        bill.DiscountPoisha);
 
     private static StaffBillDto ToDto(StaffBill bill) => new(
         ToDto(bill.Bill, bill.BillRequested),
         bill.Payments.Select(ToDto).ToList(),
         bill.PaidPoisha,
         bill.OwedPoisha,
-        bill.BuyerRequired);
+        bill.BuyerRequired,
+        bill.Bill.Discount?.Reason);
 
     private static PaidBillDto ToDto(PaidBillView paid)
     {
@@ -251,7 +342,8 @@ public static class BillEndpoints
             bill.VatPoisha,
             bill.RoundingPoisha,
             bill.TotalPoisha,
-            payments.Select(p => new PaidPaymentDto(p.Method.ToString(), p.AmountPoisha, p.PaidAt)).ToList());
+            payments.Select(p => new PaidPaymentDto(p.Method.ToString(), p.AmountPoisha, p.PaidAt)).ToList(),
+            bill.DiscountPoisha);
     }
 
     private static PaymentDto ToDto(Payment payment) =>

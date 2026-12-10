@@ -168,3 +168,17 @@ h1 { font-size: 20px; margin: 0 0 12px; }
 .settle-bill .methods label { display: flex; align-items: center; gap: 6px; }
 .settle-bill .bill-total { font-weight: 700; }
 .settle-bill .payments { margin: 0 0 12px; padding-left: 18px; color: #adb5bd; }
+.settle-bill .discount { color: #8ce99a; margin: 0; }
+.table-actions { display: grid; gap: 12px; }
+.table-actions h2, .table-actions h3 { margin: 0; }
+.table-actions .buttons { display: flex; flex-wrap: wrap; gap: 8px; }
+.table-actions button { font: inherit; padding: 10px 14px; border: 0; border-radius: 8px; background: #343a40; color: #f1f3f5; cursor: pointer; }
+.table-actions button.danger, .table-actions .sensitive button[type="submit"].danger { background: #c92a2a; color: #fff; }
+.table-actions button.link { background: none; padding: 4px 8px; color: #74c0fc; }
+.table-actions button.link.danger { color: #ff8787; }
+.table-actions .sensitive { display: grid; gap: 10px; }
+.table-actions .sensitive .actions { display: flex; gap: 8px; align-items: center; }
+.table-actions .methods { display: flex; gap: 16px; border: 0; padding: 0; margin: 0; }
+.table-actions .methods label { display: flex; align-items: center; gap: 6px; }
+.table-actions select { font: inherit; padding: 10px 12px; border-radius: 8px; border: 1px solid #495057; background: #111; color: #f1f3f5; }
+.table-actions .phones ul { margin: 0; padding-left: 18px; display: grid; gap: 6px; }

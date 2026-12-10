@@ -20,7 +20,9 @@ public static class OrderingEndpoints
 
     /// <param name="Joined">Whether this phone entered the Table Code for the Table's current visit.</param>
     /// <param name="Name">The display name it joined with; null when it hasn't joined.</param>
-    public sealed record JoinedDto(bool Joined, string? Name);
+    /// <param name="Removed">Staff removed this phone from the visit's Order: it can't rejoin it.</param>
+    /// <param name="MovedTo">The key of the Table Staff moved this phone's Order to; null otherwise.</param>
+    public sealed record JoinedDto(bool Joined, string? Name, bool Removed, string? MovedTo);
 
     /// <summary>The phone's whole Cart as it is now; it replaces what the phone published before.</summary>
     public sealed record CartRequest(IReadOnlyList<LineRequest> Lines);
@@ -77,9 +79,9 @@ public static class OrderingEndpoints
         var table = app.MapTableGroup();
 
         table.MapGet("/joined", async (string tableKey, HttpContext http, TableJoining joining) =>
-            await joining.PhoneAt(tableKey, http.DeviceToken()) is { } phone
-                ? new JoinedDto(true, phone.Name)
-                : new JoinedDto(false, null));
+            await joining.SeatAt(tableKey, http.DeviceToken()) is var seat && seat.Phone is { } phone
+                ? new JoinedDto(true, phone.Name, false, null)
+                : new JoinedDto(false, null, seat.Removed, seat.MovedToTableKey));
         table.MapPost("/join", JoinTable);
         table.MapPost("/rounds", SendRound);
         table.MapGet("/order", async (string tableKey, HttpContext http, TableOrder order) =>
@@ -106,7 +108,7 @@ public static class OrderingEndpoints
         HttpContext http,
         TableJoining joining) =>
         await joining.Join(tableKey, http.DeviceToken(), request.Code ?? "", request.Name)
-            .Answer(phone => Results.Ok(new JoinedDto(Joined: true, phone.Name)));
+            .Answer(phone => Results.Ok(new JoinedDto(Joined: true, phone.Name, Removed: false, MovedTo: null)));
 
     private static async Task<IResult> SendRound(
         string tableKey,

@@ -6,6 +6,12 @@ using Microsoft.EntityFrameworkCore;
 namespace Khaidai.Core.Ordering;
 
 /// <summary>
+/// Where a phone stands at a Table: <paramref name="Phone"/> while it is joined to the current visit;
+/// <paramref name="Removed"/> when Staff removed it from that visit.
+/// </summary>
+public sealed record PhoneSeat(JoinedPhone? Phone, bool Removed, string? MovedToTableKey = null);
+
+/// <summary>
 /// A phone joins a Table by entering the Table Code Staff tell the Guests seated there; only a joined phone sends
 /// Rounds to the Table. It stays joined for the Table's visit, until the visit's Order closes. Wrong codes are
 /// counted per phone: 5 in a row, then 5 minutes' wait. The unit of work is scoped to the Table's Restaurant
@@ -14,6 +20,8 @@ namespace Khaidai.Core.Ordering;
 public sealed class TableJoining(KhaidaiDb db, TimeProvider clock)
 {
     public static readonly Refusal NotJoined = Refusal.NotAllowed("Enter the Table Code first. Ask Staff for it.");
+
+    public static readonly Refusal Removed = Refusal.NotAllowed("Staff removed this phone from the Table's Order.");
 
     private static readonly Refusal MalformedCode = Refusal.Invalid($"A Table Code is {Table.CodeLength} digits.");
 
@@ -32,10 +40,54 @@ public sealed class TableJoining(KhaidaiDb db, TimeProvider clock)
         return await PhoneAt(table, deviceToken);
     }
 
-    /// <summary>The phone as joined to the Table for its current visit; null when it hasn't entered the Table Code.</summary>
+    /// <summary>
+    /// The phone as joined to the Table for its current visit; null when it hasn't entered the Table Code, or Staff
+    /// removed it.
+    /// </summary>
     public Task<JoinedPhone?> PhoneAt(Table table, string deviceToken) =>
         db.JoinedPhones.SingleOrDefaultAsync(p =>
-            p.TableId == table.Id && p.VisitId == table.VisitId && p.DeviceToken == deviceToken);
+            p.TableId == table.Id && p.VisitId == table.VisitId && p.DeviceToken == deviceToken && p.RemovedAt == null);
+
+    /// <summary>
+    /// Where the phone stands at the Table with this key: joined to its current visit, removed from it by Staff, or
+    /// neither.
+    /// </summary>
+    public async Task<PhoneSeat> SeatAt(string tableKey, string deviceToken)
+    {
+        var table = await db.Tables.SingleAsync(t => t.Key == tableKey);
+        if (await PhoneAt(table, deviceToken) is { } phone)
+        {
+            return new PhoneSeat(phone, Removed: false);
+        }
+
+        return new PhoneSeat(null, await WasRemoved(table, deviceToken), await MovedTo(table, deviceToken));
+    }
+
+    /// <summary>
+    /// The key of the Table that the phone's open Order was moved to, when the phone isn't joined here: it is joined
+    /// to that Table's current visit, whose Order Staff moved. Null otherwise.
+    /// </summary>
+    private Task<string?> MovedTo(Table table, string deviceToken) =>
+        (
+            from phone in db.JoinedPhones
+            join seated in db.Tables on phone.TableId equals seated.Id
+            join order in db.Orders on seated.Id equals order.TableId
+            where phone.DeviceToken == deviceToken
+                && phone.RemovedAt == null
+                && phone.TableId != table.Id
+                && seated.VisitId == phone.VisitId
+                && seated.DeletedAt == null
+                && order.ClosedAt == null
+                && order.MovedAt != null
+                && order.VisitId == phone.VisitId
+            orderby phone.JoinedAt descending
+            select seated.Key)
+        .FirstOrDefaultAsync();
+
+    /// <summary>Whether Staff removed the phone from the Table's current visit, so it can't rejoin it.</summary>
+    public Task<bool> WasRemoved(Table table, string deviceToken) =>
+        db.JoinedPhones.AnyAsync(p =>
+            p.TableId == table.Id && p.VisitId == table.VisitId && p.DeviceToken == deviceToken && p.RemovedAt != null);
 
     /// <summary>
     /// Joins the phone to the Table, under the display name its Guest picked, if <paramref name="code"/> is its
@@ -71,6 +123,13 @@ public sealed class TableJoining(KhaidaiDb db, TimeProvider clock)
         }
 
         var table = await db.Tables.SingleAsync(t => t.Key == tableKey);
+
+        // A phone Staff removed doesn't come back to the same Order, whatever code it has.
+        if (await WasRemoved(table, deviceToken))
+        {
+            return Removed;
+        }
+
         var count = guesses.Lockout.Count(code == table.Code, now, TableCodeGuesses.Rule);
 
         JoinedPhone? joined = null;
