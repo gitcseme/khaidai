@@ -1,5 +1,6 @@
 import { expect, test, type Browser, type Page } from "@playwright/test";
 import { joinTable, newTable } from "./table-code";
+import { GUEST_APP, STAFF_APP } from "./apps";
 
 const DISH = "Kacchi Biryani"; // ৳420 at the demo Restaurant
 const MANAGER_PHONE = "01700000001";
@@ -7,7 +8,7 @@ const PIN = "1234";
 
 async function managerSignedIn(browser: Browser): Promise<Page> {
   const page = await (await browser.newContext({ viewport: { width: 1024, height: 768 } })).newPage();
-  await page.goto("http://localhost:5173/tables");
+  await page.goto(`${STAFF_APP}/tables`);
   await page.getByLabel("Phone number").fill(MANAGER_PHONE);
   await page.getByLabel("PIN").fill(PIN);
   await page.getByRole("button", { name: "Sign in" }).click();
@@ -17,7 +18,7 @@ async function managerSignedIn(browser: Browser): Promise<Page> {
 
 async function guestPhone(browser: Browser, tableKey: string, name: string): Promise<Page> {
   const guest = await (await browser.newContext({ viewport: { width: 360, height: 740 }, isMobile: true })).newPage();
-  await guest.goto(`http://localhost:3000/t/${tableKey}`);
+  await guest.goto(`${GUEST_APP}/t/${tableKey}`);
   await joinTable(guest, tableKey, name);
 
   return guest;

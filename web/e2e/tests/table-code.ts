@@ -1,4 +1,5 @@
 import { expect, request, type Page } from "@playwright/test";
+import { API } from "./apps";
 
 // The demo Staff the API seeds in Development: every Role reads the Table Codes; the Manager adds Tables.
 const KITCHEN_PHONE = "01700000007";
@@ -7,7 +8,7 @@ const PIN = "1234";
 
 /** A Table's current Table Code, as a Staff member reads it on the Tables screen to tell the Guests. */
 export async function tableCode(tableKey: string): Promise<string> {
-  const staff = await request.newContext({ baseURL: "http://localhost:5080" });
+  const staff = await request.newContext({ baseURL: API });
 
   try {
     const signedIn = await staff.post("/api/staff/sign-in", { data: { phone: KITCHEN_PHONE, pin: PIN } });
@@ -32,7 +33,7 @@ export async function tableCode(tableKey: string): Promise<string> {
  * are on it.
  */
 export async function newTable(): Promise<{ key: string; label: string }> {
-  const manager = await request.newContext({ baseURL: "http://localhost:5080" });
+  const manager = await request.newContext({ baseURL: API });
 
   try {
     const signedIn = await manager.post("/api/staff/sign-in", { data: { phone: MANAGER_PHONE, pin: PIN } });

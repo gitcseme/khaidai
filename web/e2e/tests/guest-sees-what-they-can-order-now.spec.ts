@@ -1,10 +1,11 @@
 import { expect, test, type Browser, type Page } from "@playwright/test";
+import { GUEST_APP, STAFF_APP } from "./apps";
 
 // The demo Staff the API seeds in Development, and the demo Restaurant's Table.
 const MANAGER_PHONE = "01700000001";
 const KITCHEN_PHONE = "01700000007";
 const PIN = "1234";
-const TABLE_URL = "http://localhost:3000/t/demo-7";
+const TABLE_URL = `${GUEST_APP}/t/demo-7`;
 
 async function signedIn(browser: Browser, url: string, phone: string) {
   const page = await (await browser.newContext({ viewport: { width: 1024, height: 768 } })).newPage();
@@ -62,7 +63,7 @@ test("Guests see tags and Recommended, filter by Vegetarian and No beef, and can
   const until = dhakaHour(3);
 
   // ---- The Manager builds the Menu: tags, spice, a Recommended pick and Serving Hours ----
-  const manager = await signedIn(browser, "http://localhost:5173/menu", MANAGER_PHONE);
+  const manager = await signedIn(browser, `${STAFF_APP}/menu`, MANAGER_PHONE);
   await expect(manager.getByRole("heading", { name: "Menu", exact: true })).toBeVisible();
 
   await manager.getByLabel("Category name in English").fill(mains);
@@ -82,7 +83,7 @@ test("Guests see tags and Recommended, filter by Vegetarian and No beef, and can
     await addItem(manager, lateNight, { name: shawarma, taka: "220" });
 
     // ---- Kitchen marks the prawns Sold Out ----
-    const kitchen = await signedIn(browser, "http://localhost:5173/kitchen", KITCHEN_PHONE);
+    const kitchen = await signedIn(browser, `${STAFF_APP}/kitchen`, KITCHEN_PHONE);
     await kitchen.locator("summary", { hasText: "Sold Out" }).click();
     await kitchen.getByRole("button", { name: `Mark ${prawn} Sold Out` }).click();
     await expect(kitchen.getByTestId("sold-out-item").filter({ hasText: prawn })).toContainText("Sold out today");

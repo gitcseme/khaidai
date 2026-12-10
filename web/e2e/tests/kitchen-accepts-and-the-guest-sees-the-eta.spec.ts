@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { joinTable, newTable } from "./table-code";
+import { GUEST_APP, STAFF_APP } from "./apps";
 
 const DISH = "Kacchi Biryani";
 
@@ -12,7 +13,7 @@ test("the Kitchen starts its shift, Accepts a Round with an ETA, marks it Ready,
   // ---- The wall tablet: sign in as the demo Kitchen Staff member and start the shift ----
   const kitchenContext = await browser.newContext({ viewport: { width: 1024, height: 768 } });
   const kitchen = await kitchenContext.newPage();
-  await kitchen.goto("http://localhost:5173/kitchen");
+  await kitchen.goto(`${STAFF_APP}/kitchen`);
   await kitchen.getByLabel("Phone number").fill("01700000007");
   await kitchen.getByLabel("PIN").fill("1234");
   await kitchen.getByRole("button", { name: "Sign in" }).click();
@@ -24,7 +25,7 @@ test("the Kitchen starts its shift, Accepts a Round with an ETA, marks it Ready,
 
   // ---- A Guest sends a Round ----
   const guest = await (await browser.newContext({ viewport: { width: 360, height: 740 }, isMobile: true })).newPage();
-  await guest.goto(`http://localhost:3000/t/${table.key}`);
+  await guest.goto(`${GUEST_APP}/t/${table.key}`);
   await joinTable(guest, table.key);
   await guest.getByRole("button", { name: `Add ${DISH}` }).first().click();
   await guest.getByRole("button", { name: /Send Round to kitchen · 1/ }).click();

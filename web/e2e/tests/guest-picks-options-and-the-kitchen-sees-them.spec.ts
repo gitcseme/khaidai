@@ -1,11 +1,12 @@
 import { expect, test, type Browser } from "@playwright/test";
 import { joinTable } from "./table-code";
+import { GUEST_APP, STAFF_APP } from "./apps";
 
 // The demo Staff the API seeds in Development, and the demo Restaurant's Table.
 const MANAGER_PHONE = "01700000001";
 const KITCHEN_PHONE = "01700000007";
 const PIN = "1234";
-const TABLE_URL = "http://localhost:3000/t/demo-7";
+const TABLE_URL = `${GUEST_APP}/t/demo-7`;
 
 async function signedIn(browser: Browser, url: string, phone: string) {
   const page = await (await browser.newContext({ viewport: { width: 1024, height: 768 } })).newPage();
@@ -26,7 +27,7 @@ test("a Manager gives a Menu Item Option Groups; a Guest picks Options and a not
   const dish = `Chicken Tikka ${run}`;
 
   // ---- The Manager adds the dish with a required Portion and up to 2 Extras ----
-  const manager = await signedIn(browser, "http://localhost:5173/menu", MANAGER_PHONE);
+  const manager = await signedIn(browser, `${STAFF_APP}/menu`, MANAGER_PHONE);
   await expect(manager.getByRole("heading", { name: "Menu", exact: true })).toBeVisible();
 
   await manager.getByLabel("Category name in English").fill(category);
@@ -96,7 +97,7 @@ test("a Manager gives a Menu Item Option Groups; a Guest picks Options and a not
   await expect(guest.getByText("Round sent · Waiting for kitchen")).toBeVisible();
 
   // ---- The Kitchen sees the line with its Options and note ----
-  const kitchen = await signedIn(browser, "http://localhost:5173/kitchen", KITCHEN_PHONE);
+  const kitchen = await signedIn(browser, `${STAFF_APP}/kitchen`, KITCHEN_PHONE);
   const round = kitchen.getByTestId("kitchen-round").filter({ hasText: dish });
   await expect(round).toContainText(`1× ${dish}`);
   await expect(round).toContainText("Full · Naan · Salad");

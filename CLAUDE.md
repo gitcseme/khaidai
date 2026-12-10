@@ -45,7 +45,7 @@ dotnet ef migrations add <Name> --project backend/src/Khaidai.Core # migrations 
   - `guest` is Next.js, server-rendered for SEO and for budget phones. It's a new Next.js version: read `web/guest/AGENTS.md` before touching it.
   - `staff` is a Vite React SPA covering Kitchen, Menu editor, Team and the Khaidai Admin back office.
   - `api-client` is the one hand-written TypeScript client both apps share. Money is always in poisha (1 taka = 100 poisha), and Menu text is `Bilingual` (en/bn).
-  - The e2e tests run on a 360 px "budget-android" viewport.
+  - The e2e tests run on a 360 px "budget-android" viewport. They take the apps' URLs from `web/e2e/tests/apps.ts` (`GUEST_APP`, `STAFF_APP`, `API`), never a hard-coded `localhost` port, because a worktree's `.env.local` can move every app to other ports (README, "Run a second checkout side by side").
 - **Tests.** API tests host the whole backend in-process with `WebApplicationFactory` against a real Postgres container, using a `FakeTimeProvider` clock (`Harness/KhaidaiApp.cs`).
   - Tests act only through the public HTTP API and the hub, using actor helpers (`GuestPhone`, `StaffDevice`, `SignedInStaff`, `Arrange`).
   - Don't query the database to assert. The one sanctioned database read is `app.Schema` (`Harness/Schema.cs`), which checks the schema's tenant isolation, never a test's data.

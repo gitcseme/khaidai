@@ -2,6 +2,9 @@
 .claude/worktrees/
 .claude/settings.local.json
 
+# A checkout's own ports and database (see README)
+.env.local
+
 # .NET
 bin/
 obj/

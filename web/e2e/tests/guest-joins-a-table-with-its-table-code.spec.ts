@@ -1,4 +1,5 @@
 import { expect, test, type Browser, type Page } from "@playwright/test";
+import { GUEST_APP, STAFF_APP } from "./apps";
 
 // The demo Manager and Kitchen Staff member the API seeds in Development.
 const MANAGER_PHONE = "01700000001";
@@ -7,7 +8,7 @@ const PIN = "1234";
 
 async function signedIn(browser: Browser, phone: string, path: string): Promise<Page> {
   const page = await (await browser.newContext({ viewport: { width: 1024, height: 768 } })).newPage();
-  await page.goto(`http://localhost:5173${path}`);
+  await page.goto(`${STAFF_APP}${path}`);
   await page.getByLabel("Phone number").fill(phone);
   await page.getByLabel("PIN").fill(PIN);
   await page.getByRole("button", { name: "Sign in" }).click();
@@ -37,7 +38,7 @@ test("a Manager sets up a Table and prints its QR card; a Guest joins it with th
   const code = (await row.getByLabel(`Table Code for Table ${label}`).textContent())!.trim();
   expect(code).toMatch(/^\d{4}$/);
   const shortUrl = (await row.getByRole("link", { name: /^http/ }).textContent())!.trim();
-  expect(shortUrl).toMatch(/^http:\/\/localhost:3000\/t\/[a-z0-9]+$/);
+  expect(shortUrl).toMatch(new RegExp(`^${GUEST_APP}/t/[a-z0-9]+$`));
 
   const download = manager.waitForEvent("download");
   await manager.getByRole("link", { name: "Print QR cards (PDF)" }).click();
@@ -70,7 +71,7 @@ test("a Manager sets up a Table and prints its QR card; a Guest joins it with th
   await expect(guest.getByText("Round sent · Waiting for kitchen")).toBeVisible();
   await expect(guest.getByLabel("Table Code")).toHaveCount(0);
 
-  await kitchen.goto("http://localhost:5173/kitchen");
+  await kitchen.goto(`${STAFF_APP}/kitchen`);
   await expect(kitchen.getByTestId("kitchen-round").filter({ hasText: `Table ${label}` })).toContainText("Kacchi Biryani");
 });
 

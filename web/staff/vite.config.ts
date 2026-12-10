@@ -1,14 +1,15 @@
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
-
-const api = process.env.KHAIDAI_API_URL ?? "http://localhost:5080";
+import { apiUrl, staffPort } from "../local-checkout.mjs";
 
 export default defineConfig({
   plugins: [react()],
   server: {
+    port: staffPort,
+    strictPort: true,
     proxy: {
-      "/api": api,
-      "/hubs": { target: api, ws: true },
+      "/api": apiUrl,
+      "/hubs": { target: apiUrl, ws: true },
     },
   },
 });
