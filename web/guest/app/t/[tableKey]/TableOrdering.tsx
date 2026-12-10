@@ -36,6 +36,7 @@ import {
   type OptionGroup,
   type OrderRound,
   type Outcome,
+  type Joined,
   type PaidBill,
   type TableMenu,
   type TableOrder,
@@ -60,7 +61,29 @@ type SendState =
 
 // Whether this phone has joined the Table: unknown until the API says (or can't be reached; sending then tells).
 // "paid" once the Bill of the visit it joined was paid: the Order closed, and the phone only shows the paid Bill.
-type Seat = "unknown" | "joined" | "needsCode" | "paid";
+// "removed" when Staff removed the phone from the Order, which it can't rejoin; "moving" while it follows its Order
+// to the Table Staff moved it to.
+type Seat = "unknown" | "joined" | "needsCode" | "paid" | "removed" | "moving";
+
+/**
+ * Where a phone not joined at this Table stands: removed by Staff, or on its way to the Table its Order moved to,
+ * with its Cart; otherwise it needs the Table Code.
+ */
+function seatOrFollow(tableKey: string, joined: Joined): Seat {
+  if (joined.movedTo) {
+    const kept = localStorage.getItem(cartKey(tableKey));
+    if (kept) {
+      localStorage.setItem(cartKey(joined.movedTo), kept);
+      localStorage.removeItem(cartKey(tableKey));
+    }
+
+    location.replace(`/t/${encodeURIComponent(joined.movedTo)}`);
+
+    return "moving";
+  }
+
+  return joined.removed ? "removed" : "needsCode";
+}
 
 type Tab = "menu" | "order" | "bill";
 
@@ -258,6 +281,8 @@ const WORDS = {
     paidCash: "Cash",
     paidCard: "Card",
     orderAgain: "To order again, scan the QR code and enter your Table's new Table Code.",
+    discount: "Discount",
+    removedPhone: "Staff removed this phone from the Table's Order. Ask Staff if this is a mistake.",
   },
   bn: {
     table: "টেবিল",
@@ -360,6 +385,8 @@ const WORDS = {
     paidCash: "নগদ",
     paidCard: "কার্ড",
     orderAgain: "আবার অর্ডার করতে QR কোড স্ক্যান করে আপনার টেবিলের নতুন টেবিল কোড দিন।",
+    discount: "ছাড়",
+    removedPhone: "স্টাফ এই ফোনটি টেবিলের অর্ডার থেকে সরিয়ে দিয়েছেন। ভুল হলে স্টাফকে বলুন।",
   },
 } satisfies Record<Language, Record<string, string>>;
 
@@ -483,9 +510,16 @@ export function TableOrdering({ tableKey, menu }: TableOrderingProps) {
     void mirrorDeviceToken().then(async () => {
       const joined = await getJoined(tableKey);
       if (joined.kind === "ok") {
-        setSeat(joined.value.joined ? "joined" : "needsCode");
+        setSeat(joined.value.joined ? "joined" : seatOrFollow(tableKey, joined.value));
       }
     });
+  }, [tableKey]);
+
+  // Not joined here (any more): Staff removed the phone, or moved its Order to another Table, which it follows.
+  const whereNow = useCallback(async () => {
+    const joined = await getJoined(tableKey);
+
+    return joined.kind === "ok" ? seatOrFollow(tableKey, joined.value) : "needsCode";
   }, [tableKey]);
 
   // The Cart lives on the phone: back after a refresh, and kept as it changes.
@@ -547,7 +581,10 @@ export function TableOrdering({ tableKey, menu }: TableOrderingProps) {
         setCart([]);
         setSeat("paid");
       } else {
-        setSeat("needsCode");
+        const seat = await whereNow();
+        if (reload === reloads.current) {
+          setSeat(seat);
+        }
       }
 
       return;
@@ -572,7 +609,7 @@ export function TableOrdering({ tableKey, menu }: TableOrderingProps) {
 
     setOrder(loaded.value);
     setOrderReadAt(Date.now());
-  }, [tableKey]);
+  }, [tableKey, whereNow]);
 
   useEffect(() => {
     if (!latestPick) {
@@ -786,10 +823,11 @@ export function TableOrdering({ tableKey, menu }: TableOrderingProps) {
         setState({ kind: "unreachable" });
         break;
       case "forbidden":
-        // The phone hasn't joined this visit (or the visit moved on): the Cart waits for the Table Code.
+        // The phone hasn't joined this visit (or the visit moved on): the Cart waits for the Table Code, or goes with
+        // the Order to the Table Staff moved it to.
         setPendingRoundId(null);
         setState({ kind: "idle" });
-        setSeat("needsCode");
+        setSeat(await whereNow());
         break;
       default:
         // Refused: sending the same Cart again won't help, and a changed Cart is a new Round.
@@ -1021,7 +1059,11 @@ export function TableOrdering({ tableKey, menu }: TableOrderingProps) {
             </div>
           )}
 
-          {seat === "needsCode" ? (
+          {seat === "removed" ? (
+            <div className="status failed" role="alert">
+              {words.removedPhone}
+            </div>
+          ) : seat === "needsCode" ? (
             <TableCodeEntry tableKey={tableKey} language={language} words={words} onJoined={() => setSeat("joined")} />
           ) : (
             ordering && (
@@ -1132,16 +1174,7 @@ function PaidBillPage({ bill, language, words }: { bill: PaidBill; language: Lan
     dateStyle: "medium",
     timeStyle: "short",
   });
-  const sums: { label: string; poisha: number; className?: string }[] = [
-    { label: words.subtotal, poisha: bill.subtotalPoisha },
-    { label: fill(words.serviceCharge, { n: percent(bill.serviceChargePercent) }), poisha: bill.serviceChargePoisha },
-    {
-      label: fill(bill.pricesIncludeVat ? words.vatIncluded : words.vat, { n: percent(bill.vatPercent) }),
-      poisha: bill.vatPoisha,
-    },
-    { label: words.rounding, poisha: bill.roundingPoisha },
-    { label: words.total, poisha: bill.totalPoisha, className: "total" },
-  ];
+  const sums = billSums(bill, language, words);
 
   return (
     <section className="tab-page paid-bill" aria-label={words.billTab}>
@@ -1209,6 +1242,32 @@ function PaidBillPage({ bill, language, words }: { bill: PaidBill; language: Lan
 }
 
 /**
+ * A Bill's sums, top to bottom: subtotal, any Discount (with its reason), service charge, VAT, rounding and the
+ * total. A Discount and the rounding are taken off, so they are below 0.
+ */
+function billSums(bill: Bill | PaidBill, language: Language, words: Words) {
+  const percent = (n: number) => digits(n, language);
+  const sums: { label: string; poisha: number; className?: string }[] = [
+    { label: words.subtotal, poisha: bill.subtotalPoisha },
+  ];
+  if (bill.discountPoisha > 0) {
+    sums.push({ label: words.discount, poisha: -bill.discountPoisha });
+  }
+
+  sums.push(
+    { label: fill(words.serviceCharge, { n: percent(bill.serviceChargePercent) }), poisha: bill.serviceChargePoisha },
+    {
+      label: fill(bill.pricesIncludeVat ? words.vatIncluded : words.vat, { n: percent(bill.vatPercent) }),
+      poisha: bill.vatPoisha,
+    },
+    { label: words.rounding, poisha: bill.roundingPoisha },
+    { label: words.total, poisha: bill.totalPoisha, className: "total" },
+  );
+
+  return sums;
+}
+
+/**
  * The Bill tab: every item not Voided, then subtotal, service charge, VAT, rounding and the total, the same on every
  * phone at the Table. Any phone can ask for the Bill; every phone then shows that Staff are coming.
  */
@@ -1250,17 +1309,7 @@ function BillTab({
     }
   };
 
-  const percent = (n: number) => digits(n, language);
-  const sums: { label: string; poisha: number; className?: string }[] = [
-    { label: words.subtotal, poisha: bill.subtotalPoisha },
-    { label: fill(words.serviceCharge, { n: percent(bill.serviceChargePercent) }), poisha: bill.serviceChargePoisha },
-    {
-      label: fill(bill.pricesIncludeVat ? words.vatIncluded : words.vat, { n: percent(bill.vatPercent) }),
-      poisha: bill.vatPoisha,
-    },
-    { label: words.rounding, poisha: bill.roundingPoisha },
-    { label: words.total, poisha: bill.totalPoisha, className: "total" },
-  ];
+  const sums = billSums(bill, language, words);
 
   return (
     <section className="tab-page" aria-label={words.billTab}>

@@ -80,6 +80,7 @@ public static class WebApplicationExtensions
         app.MapOrdering();
         app.MapAlerts();
         app.MapBill();
+        app.MapTableActions();
         app.MapHub<LiveHub>(LiveHubPath);
 
         return app;

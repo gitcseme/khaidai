@@ -26,7 +26,8 @@ public sealed record StaffBillDto(
     IReadOnlyList<PaymentDto> Payments,
     long PaidPoisha,
     long OwedPoisha,
-    bool BuyerRequired);
+    bool BuyerRequired,
+    string? DiscountReason = null);
 
 /// <param name="Paid">Whether this Payment settled the Bill: it then has its number, and the Table its new code.</param>
 public sealed record PaymentResultDto(bool Paid, long OwedPoisha, int? BillNumber, string? NewTableCode);
@@ -49,7 +50,8 @@ public sealed record PaidBillDto(
     long VatPoisha,
     long RoundingPoisha,
     long TotalPoisha,
-    IReadOnlyList<PaidPaymentDto> Payments);
+    IReadOnlyList<PaidPaymentDto> Payments,
+    long DiscountPoisha = 0);
 
 /// <param name="UnitPricePoisha">The frozen Menu price, as the Guests saw it.</param>
 /// <param name="UnitPriceBeforeVatPoisha">That price without VAT.</param>

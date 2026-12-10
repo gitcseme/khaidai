@@ -31,9 +31,9 @@ public sealed class TableBill(KhaidaiDb db, TableJoining joining)
 
         var restaurant = await db.Restaurants.SingleAsync(r => r.Id == db.RestaurantId);
         var order = await db.Orders.SingleOrDefaultAsync(o => o.TableId == table.Id && o.ClosedAt == null);
-        var rounds = order is null ? [] : await db.BilledRounds(order.Id);
+        var bill = order is null ? Bill.Of([], BillRules.Of(restaurant)) : await db.BillOf(order, restaurant);
 
-        return new TableBillView(Bill.Of(rounds, BillRules.Of(restaurant)), order?.BillRequestedAt is not null);
+        return new TableBillView(bill, order?.BillRequestedAt is not null);
     }
 
     /// <summary>
@@ -53,20 +53,16 @@ public sealed class TableBill(KhaidaiDb db, TableJoining joining)
         var order = visitId is null
             ? null
             : await db.Orders.SingleOrDefaultAsync(o =>
-                o.TableId == table.Id && o.VisitId == visitId && o.BillNumber != null);
+                o.TableId == table.Id && o.VisitId == visitId && o.PaidAt != null);
         if (order is null)
         {
             return Refusal.NotFound();
         }
 
         var restaurant = await db.Restaurants.SingleAsync(r => r.Id == db.RestaurantId);
-        var rules = new BillRules(
-            order.PaidVatPercent ?? 0,
-            order.PaidPricesIncludeVat ?? false,
-            order.PaidServiceChargePercent ?? 0);
         var payments = await db.PaymentsOf(order.Id);
 
-        return new PaidBillView(order, restaurant, Bill.Of(await db.BilledRounds(order.Id), rules), payments);
+        return new PaidBillView(order, restaurant, await db.BillOf(order, restaurant), payments);
     }
 }
 

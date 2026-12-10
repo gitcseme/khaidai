@@ -49,17 +49,20 @@ public sealed record BillLine(
 /// What a Table owes, in integer poisha, worked out by the Restaurant's <see cref="BillRules"/>:
 /// <list type="bullet">
 /// <item>the subtotal of every item not Voided;</item>
-/// <item>the service charge, the Restaurant's percentage of the subtotal, as its own line;</item>
-/// <item>VAT on subtotal plus service charge at the Restaurant's rate, added to it, or, when prices include VAT,
+/// <item>the Discount a Manager applied, if any, off the subtotal;</item>
+/// <item>the service charge, the Restaurant's percentage of the subtotal less the Discount, as its own line;</item>
+/// <item>VAT on that plus the service charge at the Restaurant's rate, added to it, or, when prices include VAT,
 /// extracted from it as gross × R / (100 + R);</item>
 /// <item>a rounding line, 0 or below, that takes the total down to whole taka.</item>
 /// </list>
-/// A fraction of a poisha, in the service charge or VAT, rounds half up.
+/// A fraction of a poisha, in the Discount, the service charge or VAT, rounds half up.
 /// </summary>
 public sealed record Bill(
     IReadOnlyList<BillLine> Lines,
     BillRules Rules,
     long SubtotalPoisha,
+    BillDiscount? Discount,
+    long DiscountPoisha,
     long ServiceChargePoisha,
     long VatPoisha,
     long RoundingPoisha,
@@ -67,8 +70,11 @@ public sealed record Bill(
 {
     private const long PoishaPerTaka = 100;
 
-    /// <summary>The Bill of these Rounds, oldest first: Voided Rounds and Voided items count toward nothing.</summary>
-    public static Bill Of(IEnumerable<Round> rounds, BillRules rules)
+    /// <summary>
+    /// The Bill of these Rounds, oldest first, less <paramref name="discount"/>: Voided Rounds and Voided items count
+    /// toward nothing.
+    /// </summary>
+    public static Bill Of(IEnumerable<Round> rounds, BillRules rules, BillDiscount? discount = null)
     {
         var lines = rounds
             .Where(r => r.Status != RoundStatus.Voided)
@@ -83,8 +89,9 @@ public sealed record Bill(
             .ToList();
 
         var subtotal = lines.Sum(l => l.TotalPoisha);
-        var serviceCharge = HalfUp(subtotal * (decimal)rules.ServiceChargePercent / 100);
-        var vatBase = subtotal + serviceCharge;
+        var discounted = discount?.Of(subtotal) ?? 0;
+        var serviceCharge = HalfUp((subtotal - discounted) * (decimal)rules.ServiceChargePercent / 100);
+        var vatBase = subtotal - discounted + serviceCharge;
 
         var vat = HalfUp(rules.PricesIncludeVat
             ? vatBase * (decimal)rules.VatPercent / (100 + rules.VatPercent)
@@ -93,7 +100,16 @@ public sealed record Bill(
 
         var total = beforeRounding / PoishaPerTaka * PoishaPerTaka;
 
-        return new Bill(lines, rules, subtotal, serviceCharge, vat, total - beforeRounding, total);
+        return new Bill(
+            lines,
+            rules,
+            subtotal,
+            discount,
+            discounted,
+            serviceCharge,
+            vat,
+            total - beforeRounding,
+            total);
     }
 
     /// <summary>Poisha, a fraction of one rounded half up.</summary>

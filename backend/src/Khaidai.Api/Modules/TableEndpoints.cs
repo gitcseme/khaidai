@@ -58,6 +58,6 @@ public static class TableEndpoints
         return $"{guestApp.TrimEnd('/')}/t/{table.Key}";
     }
 
-    private static TableDto ToDto(Table table, IConfiguration config) =>
+    internal static TableDto ToDto(Table table, IConfiguration config) =>
         new(table.Id, table.Label, table.Key, table.Code, ShortUrl(config, table));
 }

@@ -21,8 +21,19 @@ public sealed record GuestCart(Guid GuestId, string Guest, IReadOnlyList<CartLin
 /// </summary>
 public sealed record OrderRound(Round Round, string By, bool Mine, int? ReadyInSeconds);
 
-/// <summary>A Table and every Round of its open Order, oldest first, as Staff see them.</summary>
-public sealed record StaffTableView(Table Table, IReadOnlyList<Round> Rounds);
+/// <summary>
+/// A Table and every Round of its open Order, oldest first, as Staff see them; with the Table's most recent paid
+/// Bill, which a Manager may reopen, and its reopened Bills, waiting to be settled again.
+/// </summary>
+public sealed record StaffTableView(
+    Table Table,
+    Guid? OrderId,
+    IReadOnlyList<Round> Rounds,
+    TableBillRef? LastPaidBill,
+    IReadOnlyList<TableBillRef> ReopenedBills);
+
+/// <summary>A Bill a Table's visit paid, by its number.</summary>
+public sealed record TableBillRef(Guid OrderId, int Number);
 
 /// <summary>The Table's visit, whose phones are told live when something in it changes.</summary>
 public sealed record TableVisit(Guid VisitId);
@@ -43,7 +54,7 @@ public sealed class TableOrder(KhaidaiDb db, TableJoining joining, TimeProvider 
         }
 
         var others = await db.JoinedPhones
-            .Where(p => p.TableId == table.Id && p.VisitId == table.VisitId && p.Id != me.Id)
+            .Where(p => p.TableId == table.Id && p.VisitId == table.VisitId && p.Id != me.Id && p.RemovedAt == null)
             .OrderBy(p => p.JoinedAt)
             .ToListAsync();
 
@@ -76,7 +87,22 @@ public sealed class TableOrder(KhaidaiDb db, TableJoining joining, TimeProvider 
             return Refusal.NotFound();
         }
 
-        return new StaffTableView(table, await OpenRounds(table.Id));
+        var orderId = await db.Orders
+            .Where(o => o.TableId == table.Id && o.ClosedAt == null)
+            .Select(o => (Guid?)o.Id)
+            .SingleOrDefaultAsync();
+        var lastPaid = await db.Orders
+            .Where(o => o.TableId == table.Id && o.PaidAt != null)
+            .OrderByDescending(o => o.PaidAt)
+            .Select(o => new TableBillRef(o.Id, o.BillNumber!.Value))
+            .FirstOrDefaultAsync();
+        var reopened = await db.Orders
+            .Where(o => o.TableId == table.Id && o.BillNumber != null && o.PaidAt == null)
+            .OrderBy(o => o.BillNumber)
+            .Select(o => new TableBillRef(o.Id, o.BillNumber!.Value))
+            .ToListAsync();
+
+        return new StaffTableView(table, orderId, await OpenRounds(table.Id), lastPaid, reopened);
     }
 
     /// <summary>Every Round of the Table's open Order, oldest first, with its lines; none when none is open.</summary>

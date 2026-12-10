@@ -20,6 +20,7 @@ import { Problem, useSubmit } from "./forms";
 import { Loaded, useScreenData } from "./outcomes";
 import { pathOf } from "./routes";
 import { SettleBill } from "./Payments";
+import { TableActions } from "./TableActions";
 import { sentBy, SentLines } from "./Voids";
 
 const STATUS_WORDS = { WaitingForKitchen: "Waiting for kitchen", Cooking: "Cooking", Ready: "Ready", Voided: "Voided" };
@@ -88,6 +89,8 @@ export function TableOrderScreen({ tableId, me }: { tableId: string; me: StaffMe
           )}
 
           {takesPayments && <SettleBill order={order} />}
+
+          <TableActions order={order} me={me} reload={reload} />
 
           <RoundForGuests order={order} onSent={reload} />
         </main>

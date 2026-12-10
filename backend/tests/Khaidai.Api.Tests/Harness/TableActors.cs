@@ -15,7 +15,9 @@ public sealed record TableCodeRequest(string Code, string? Name);
 
 /// <param name="Joined">Whether this phone has entered the Table Code for the Table's current visit.</param>
 /// <param name="Name">The display name it joined with; null when it hasn't joined.</param>
-public sealed record JoinedDto(bool Joined, string? Name);
+/// <param name="Removed">Staff removed this phone from the visit's Order: it can't rejoin it.</param>
+/// <param name="MovedTo">The key of the Table this phone's Order moved to, when Staff moved it.</param>
+public sealed record JoinedDto(bool Joined, string? Name, bool Removed = false, string? MovedTo = null);
 
 /// <summary>The Tables screen of the Staff app, on a device where a Staff member is signed in.</summary>
 public static class TablesScreen
