@@ -54,6 +54,12 @@ public sealed partial class Restaurant : Entity
     /// </summary>
     public int LastBillNumber { get; set; }
 
+    /// <summary>
+    /// How many photos each of its Menu Items may have, as Khaidai Admin set it to keep storage under control.
+    /// Lowering it keeps the photos already there; it only stops new ones.
+    /// </summary>
+    public int MaxPhotosPerMenuItem { get; set; } = MediaLimits.DefaultMaxPhotosPerMenuItem;
+
     /// <summary>Restaurants are in Bangladesh, which keeps one offset from UTC all year.</summary>
     public static readonly TimeSpan LocalOffset = TimeSpan.FromHours(6);
 

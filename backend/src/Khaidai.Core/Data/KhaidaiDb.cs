@@ -37,6 +37,8 @@ public sealed class KhaidaiDb(DbContextOptions<KhaidaiDb> options) : DbContext(o
 
     public DbSet<MenuItem> MenuItems => Set<MenuItem>();
 
+    public DbSet<MenuItemPhoto> MenuItemPhotos => Set<MenuItemPhoto>();
+
     public DbSet<MenuEdit> MenuEdits => Set<MenuEdit>();
 
     public DbSet<Order> Orders => Set<Order>();
@@ -142,6 +144,7 @@ public sealed class KhaidaiDb(DbContextOptions<KhaidaiDb> options) : DbContext(o
         model.Entity<Category>(e =>
         {
             BilingualColumns(e, c => c.Name, "Name");
+            e.Property(c => c.Colour).HasMaxLength(7);
             e.ComplexProperty(c => c.ServingHours, h =>
             {
                 h.Property(x => x.From).HasColumnName("ServingFrom");
@@ -157,6 +160,17 @@ public sealed class KhaidaiDb(DbContextOptions<KhaidaiDb> options) : DbContext(o
             BilingualColumns(e, m => m.LongDescription, "LongDescription");
             BilingualColumns(e, m => m.Ingredients, "Ingredients");
             e.HasMany(m => m.OptionGroups).WithOne().HasForeignKey(g => g.MenuItemId);
+            e.HasMany(m => m.Photos).WithOne().HasForeignKey(p => p.MenuItemId);
+        });
+
+        model.Entity<MenuItemPhoto>(e =>
+        {
+            e.HasIndex(p => new { p.MenuItemId, p.Position });
+            e.Property(p => p.OriginalKey).HasMaxLength(300);
+            e.Ignore(p => p.Ready);
+
+            // What the worker looks for: photos whose sizes aren't made yet.
+            e.HasIndex(p => p.RestaurantId).HasFilter("\"SizesMadeAt\" IS NULL");
         });
 
         model.Entity<OptionGroup>(e =>

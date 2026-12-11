@@ -29,6 +29,9 @@ public static class AdminEndpoints
 
     public sealed record AdminRestaurantDto(string Slug, Bilingual Name);
 
+    /// <param name="MaxPhotosPerMenuItem">From 0 to 10; lowering it keeps the photos already there.</param>
+    public sealed record MediaLimitsDto(int MaxPhotosPerMenuItem);
+
     public static void MapAdmin(this IEndpointRouteBuilder app)
     {
         var admin = app.MapGroup("/api/admin");
@@ -45,7 +48,16 @@ public static class AdminEndpoints
         signedIn.MapGet("/restaurants", async (RestaurantOnboarding onboarding) => (await onboarding.All())
             .Select(r => new AdminRestaurantDto(r.Slug, new Bilingual(r.NameEn, r.NameBn))));
         signedIn.MapPost("/restaurants", CreateRestaurant);
+
+        // How much media each Restaurant may upload: Khaidai Admin's to set, for the Restaurant in the URL.
+        var restaurant = app.MapAdminRestaurantGroup();
+        restaurant.MapGet("/media-limits", async (MediaLimits limits) => ToDto(await limits.Get()));
+        restaurant.MapPut("/media-limits", async (MediaLimitsDto request, MediaLimits limits) =>
+            await limits.Change(new MediaLimitsSettings(request.MaxPhotosPerMenuItem))
+                .Answer(changed => Results.Ok(ToDto(changed))));
     }
+
+    private static MediaLimitsDto ToDto(MediaLimitsSettings limits) => new(limits.MaxPhotosPerMenuItem);
 
     private static async Task<IResult> SignIn(
         AdminSignInRequest request,

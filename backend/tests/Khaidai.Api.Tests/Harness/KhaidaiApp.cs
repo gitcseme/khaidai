@@ -16,6 +16,9 @@ public sealed class KhaidaiApp : WebApplicationFactory<Program>, IAsyncLifetime
 {
     private readonly PostgreSqlContainer _postgres = new PostgreSqlBuilder("postgres:17-alpine").Build();
 
+    /// <summary>Where the local media store keeps this run's photos; deleted with the app.</summary>
+    private readonly string _mediaRoot = Path.Combine(Path.GetTempPath(), $"khaidai-media-{Guid.NewGuid():N}");
+
     /// <summary>The PIN the harness's Staff members choose, unless a test picks its own.</summary>
     public const string StaffPin = "2580";
 
@@ -61,6 +64,11 @@ public sealed class KhaidaiApp : WebApplicationFactory<Program>, IAsyncLifetime
     {
         await base.DisposeAsync();
         await _postgres.DisposeAsync();
+
+        if (Directory.Exists(_mediaRoot))
+        {
+            Directory.Delete(_mediaRoot, recursive: true);
+        }
     }
 
     /// <summary>A Guest's phone: its own cookie jar, so it keeps its device token.</summary>
@@ -185,6 +193,7 @@ public sealed class KhaidaiApp : WebApplicationFactory<Program>, IAsyncLifetime
         builder.UseSetting("BootstrapAdmin:Email", AdminEmail);
         builder.UseSetting("BootstrapAdmin:Password", AdminPassword);
         builder.UseSetting("BootstrapAdmin:TotpSecret", AdminTotpSecret);
+        builder.UseSetting("Media:LocalRoot", _mediaRoot);
 
         builder.ConfigureServices(services =>
         {

@@ -15,6 +15,24 @@ public sealed class Category : Entity, IRestaurantOwned
 
     /// <summary>When its Menu Items can be ordered at the Table; null for all day.</summary>
     public ServingHours? ServingHours { get; set; }
+
+    /// <summary>Its colour from <see cref="CategoryColours"/>: a Menu Item of it with no photo shows its initials on it.</summary>
+    public string Colour { get; set; } = CategoryColours.All[0];
+}
+
+/// <summary>
+/// The colours a Category can have, "#rrggbb", each dark enough for white initials. A new Category gets the next one
+/// in turn, so neighbouring Categories differ; a Manager can pick another.
+/// </summary>
+public static class CategoryColours
+{
+    public static readonly IReadOnlyList<string> All =
+        ["#d9480f", "#2b8a3e", "#1971c2", "#9c36b5", "#c92a2a", "#0c8599", "#5f3dc4", "#e67700"];
+
+    /// <summary>The colour the Restaurant's next Category gets, after <paramref name="categories"/> others.</summary>
+    public static string InTurn(int categories) => All[categories % All.Count];
+
+    public static bool IsOne(string colour) => All.Contains(colour);
 }
 
 /// <summary>

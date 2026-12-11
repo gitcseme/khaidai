@@ -1,11 +1,6 @@
 import { expect, test } from "@playwright/test";
-import { freshCode } from "./authenticator";
 import { STAFF_APP } from "./apps";
-
-// The first Khaidai Admin the API sets up in Development (appsettings.Development.json).
-const ADMIN_EMAIL = "admin@khaidai.local";
-const ADMIN_PASSWORD = "khaidai demo admin";
-const ADMIN_TOTP_SECRET = "JBSWY3DPEHPK3PXP";
+import { ADMIN_EMAIL, adminSignedIn } from "./people";
 
 test("Khaidai Admin creates a Restaurant, and its Owner claims the account and signs in", async ({ browser }) => {
   test.setTimeout(90_000); // waiting for a fresh authenticator code can take half a minute
@@ -13,12 +8,7 @@ test("Khaidai Admin creates a Restaurant, and its Owner claims the account and s
   const slug = `e2e-${Date.now().toString(36)}`;
   const ownerPhone = `016${String(Math.floor(Math.random() * 100_000_000)).padStart(8, "0")}`;
 
-  const admin = await (await browser.newContext({ viewport: { width: 1024, height: 768 } })).newPage();
-  await admin.goto(`${STAFF_APP}/admin`);
-  await admin.getByLabel("Email").fill(ADMIN_EMAIL);
-  await admin.getByLabel("Password").fill(ADMIN_PASSWORD);
-  await admin.getByLabel("Code from your authenticator app").fill(await freshCode(ADMIN_TOTP_SECRET));
-  await admin.getByRole("button", { name: "Sign in" }).click();
+  const admin = await adminSignedIn(browser, "/admin");
   await expect(admin.getByText(`Khaidai Admin · ${ADMIN_EMAIL}`)).toBeVisible();
 
   await admin.getByLabel("Name in English").fill("Moon Biryani");

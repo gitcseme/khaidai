@@ -104,7 +104,12 @@ export type MenuItem = {
   soldOut: boolean;
   /** Outside its Category's Serving Hours: when they start again, "HH:mm" in Bangladesh time; null when it can be ordered. */
   availableFrom: string | null;
+  /** In order: the first is its thumbnail on the Menu. None: the Menu shows its initials instead. */
+  photos: MenuPhoto[];
 };
+
+/** A Menu Item's photo, 4:3: a small thumbnail for the Menu row, and a large one for the detail page's gallery. */
+export type MenuPhoto = { thumbnailUrl: string; largeUrl: string };
 
 /** Whether a Guest at the Table can add it now: neither Sold Out nor outside its Serving Hours. */
 export const canOrder = (item: MenuItem) => !item.soldOut && item.availableFrom === null;
@@ -140,7 +145,12 @@ export type MenuCategory = {
   /** null: all day. */
   servingHours: ServingHours | null;
   items: MenuItem[];
+  /** One of CATEGORY_COLOURS: a Menu Item of it with no photo shows its initials on it. */
+  colour: string;
 };
+
+/** The colours a Category can have, "#rrggbb", each dark enough for white initials; new ones get them in turn. */
+export const CATEGORY_COLOURS = ["#d9480f", "#2b8a3e", "#1971c2", "#9c36b5", "#c92a2a", "#0c8599", "#5f3dc4", "#e67700"];
 
 /** The Menu as Guests at a Table see it: Hidden Menu Items never reach it. */
 export type TableMenu = {
@@ -854,23 +864,42 @@ export type EditorItem = {
   recommended: boolean;
   /** Marked by Kitchen; changed on the Kitchen screen, not in the editor. */
   soldOut: boolean;
+  /** In order: the first is its thumbnail on the Menu. Added, removed and ordered on their own, not saved with it. */
+  photos: EditorPhoto[];
 };
+
+/** A Menu Item's photo in the editor; `thumbnailUrl` is null while Khaidai is still making its sizes. */
+export type EditorPhoto = { id: string; thumbnailUrl: string | null };
 
 /** An Option Group as the editor sends it: an id keeps an existing one, null makes a new one. */
 export type EditorOptionGroup = Omit<OptionGroup, "id" | "options"> & { id: string | null; options: EditorOption[] };
 
 export type EditorOption = Omit<MenuOption, "id"> & { id: string | null };
 
-export type EditorCategory = { id: string; name: Bilingual; servingHours: ServingHours | null; items: EditorItem[] };
+export type EditorCategory = {
+  id: string;
+  name: Bilingual;
+  servingHours: ServingHours | null;
+  items: EditorItem[];
+  colour: string;
+};
 
 /** A Category to add or change: its name, and its Serving Hours (null for all day). */
-export type CategoryDraft = { name: Bilingual; servingHours: ServingHours | null };
+export type CategoryDraft = {
+  name: Bilingual;
+  servingHours: ServingHours | null;
+  /** One of CATEGORY_COLOURS; null keeps it, or gives a new Category the next in turn. */
+  colour: string | null;
+};
 
-/** The whole Menu, Hidden Menu Items included. */
-export type EditorMenu = { defaultLanguage: Language; categories: EditorCategory[] };
+/**
+ * The whole Menu, Hidden Menu Items included, and how many photos Khaidai Admin lets the Restaurant give each Menu
+ * Item.
+ */
+export type EditorMenu = { defaultLanguage: Language; categories: EditorCategory[]; maxPhotosPerMenuItem: number };
 
 /** A Menu Item to add or change: serves-N is one number (servesMax null) or a range. */
-export type MenuItemDraft = Omit<EditorItem, "id" | "soldOut">;
+export type MenuItemDraft = Omit<EditorItem, "id" | "soldOut" | "photos">;
 
 export type MenuEdit = { at: string; editor: "Staff" | "KhaidaiAdmin"; by: string; what: string };
 
@@ -895,6 +924,13 @@ function menuEditorApi(base: string) {
     /** Every Menu Item of the Category, once each, in the new order. */
     orderItems: (categoryId: string, ids: string[]) => put(`${base}/categories/${categoryId}/item-order`, { ids }),
     setDefaultLanguage: (language: Language) => put(`${base}/default-language`, { language }),
+    /** A photo the browser has cropped and compressed (see `photoForUpload`), added after the Menu Item's others. */
+    addPhoto: (itemId: string, photo: Blob) =>
+      request<EditorPhoto>(`${base}/items/${itemId}/photos`, { method: "POST", body: photo }),
+    removePhoto: (itemId: string, photoId: string) =>
+      request<void>(`${base}/items/${itemId}/photos/${photoId}`, { method: "DELETE" }),
+    /** Every photo of the Menu Item, once each, in the new order; the first is its thumbnail. */
+    orderPhotos: (itemId: string, ids: string[]) => put(`${base}/items/${itemId}/photo-order`, { ids }),
   };
 }
 
@@ -941,6 +977,19 @@ export const finishAdminSetup = (setupToken: string, password: string, code: str
   post(adminSetupPath(setupToken), { password, code });
 
 export type AdminRestaurant = { slug: string; name: Bilingual };
+
+/** How much media a Restaurant may upload; lowering a limit keeps the media already there. */
+export type MediaLimits = { maxPhotosPerMenuItem: number };
+
+/** The most photos Khaidai Admin can let a Restaurant give each Menu Item. */
+export const MOST_PHOTOS_PER_MENU_ITEM = 10;
+
+const mediaLimitsPath = (slug: string) => `/api/admin/restaurants/${encodeURIComponent(slug)}/media-limits`;
+
+export const getMediaLimits = (slug: string) => request<MediaLimits>(mediaLimitsPath(slug));
+
+export const changeMediaLimits = (slug: string, limits: MediaLimits) =>
+  request<MediaLimits>(mediaLimitsPath(slug), { method: "PUT", body: JSON.stringify(limits) });
 
 /** Every Restaurant, for Khaidai Admin to open its Menu. */
 export const getAdminRestaurants = () => request<AdminRestaurant[]>("/api/admin/restaurants");

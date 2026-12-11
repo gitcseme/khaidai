@@ -75,6 +75,26 @@ h1 { font-size: 20px; margin: 0 0 12px; }
 .items .item.hidden { opacity: 0.6; }
 .items .item-form { padding: 12px; border-radius: 8px; background: #111; }
 .item-form .actions { display: flex; gap: 16px; align-items: center; }
+/* A Category's colour: behind the initials of its Menu Items without a photo. */
+.swatch { display: inline-block; flex: none; width: 24px; height: 24px; border-radius: 6px; }
+.colours label.swatch { position: relative; cursor: pointer; }
+.colours label.swatch input { position: absolute; inset: 0; margin: 0; opacity: 0; cursor: pointer; }
+.colours label.swatch:has(input:checked) { outline: 3px solid #f1f3f5; outline-offset: 2px; }
+.colours label.swatch:has(input:focus-visible) { outline: 3px dashed #f1f3f5; outline-offset: 2px; }
+.colours small { color: #adb5bd; }
+/* A Menu Item's photos: the first is its thumbnail on the Menu, so the row shows it too. */
+.items .item .thumb { flex: none; width: 64px; height: 48px; border-radius: 6px; background: #343a40; object-fit: cover; }
+.item-edit { display: grid; gap: 8px; padding: 12px; border-radius: 8px; background: #111; }
+.item-edit .item-form { padding: 0; }
+.photos { display: grid; gap: 8px; border: 1px solid #343a40; border-radius: 8px; padding: 12px; }
+.photos legend { color: #adb5bd; padding: 0 4px; }
+.photos legend small { margin-left: 6px; }
+.photos ol { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 12px; }
+.photos li { display: grid; gap: 4px; justify-items: start; }
+.photos li img, .photos .processing { width: 160px; height: 120px; border-radius: 8px; object-fit: cover; }
+.photos .processing { display: grid; place-items: center; background: #343a40; color: #adb5bd; font-size: 13px; }
+.photos .add-photo { justify-self: start; }
+.photos .add-photo input { width: auto; }
 .history ul { margin: 8px 0 0; padding-left: 18px; display: grid; gap: 4px; font-size: 14px; color: #adb5bd; }
 .history summary { cursor: pointer; font-weight: 700; }
 .round .line .options { font-size: 15px; color: #495057; }

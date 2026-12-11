@@ -20,7 +20,7 @@ public sealed class EscalateLateWaiterCalls(
     public string Cron => "*/15 * * * * *";
 
     public Task Run(CancellationToken cancellationToken) =>
-        ManagerAlerts.ForEachRestaurant(
+        RestaurantSweeps.ForEach(
             units,
             $"SELECT khaidai_restaurants_with_open_waiter_calls() AS \"Value\"",
             Escalate,

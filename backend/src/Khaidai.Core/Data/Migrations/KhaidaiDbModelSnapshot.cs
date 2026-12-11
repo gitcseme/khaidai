@@ -147,6 +147,11 @@ namespace Khaidai.Core.Data.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
 
+                    b.Property<string>("Colour")
+                        .IsRequired()
+                        .HasMaxLength(7)
+                        .HasColumnType("character varying(7)");
+
                     b.Property<int>("Position")
                         .HasColumnType("integer");
 
@@ -316,6 +321,42 @@ namespace Khaidai.Core.Data.Migrations
                     b.HasIndex("RestaurantId");
 
                     b.ToTable("MenuItems");
+                });
+
+            modelBuilder.Entity("Khaidai.Core.Menu.MenuItemPhoto", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("AddedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("MenuItemId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("OriginalKey")
+                        .IsRequired()
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)");
+
+                    b.Property<int>("Position")
+                        .HasColumnType("integer");
+
+                    b.Property<Guid>("RestaurantId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset?>("SizesMadeAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("RestaurantId")
+                        .HasFilter("\"SizesMadeAt\" IS NULL");
+
+                    b.HasIndex("MenuItemId", "Position");
+
+                    b.ToTable("MenuItemPhotos");
                 });
 
             modelBuilder.Entity("Khaidai.Core.Menu.Option", b =>
@@ -1042,6 +1083,9 @@ namespace Khaidai.Core.Data.Migrations
                     b.Property<int>("LastBillNumber")
                         .HasColumnType("integer");
 
+                    b.Property<int>("MaxPhotosPerMenuItem")
+                        .HasColumnType("integer");
+
                     b.Property<string>("NameBn")
                         .IsRequired()
                         .HasColumnType("text");
@@ -1160,6 +1204,21 @@ namespace Khaidai.Core.Data.Migrations
                         .WithMany()
                         .HasForeignKey("CategoryId")
                         .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Khaidai.Core.Tenancy.Restaurant", null)
+                        .WithMany()
+                        .HasForeignKey("RestaurantId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Khaidai.Core.Menu.MenuItemPhoto", b =>
+                {
+                    b.HasOne("Khaidai.Core.Menu.MenuItem", null)
+                        .WithMany("Photos")
+                        .HasForeignKey("MenuItemId")
+                        .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
 
                     b.HasOne("Khaidai.Core.Tenancy.Restaurant", null)
@@ -1364,6 +1423,8 @@ namespace Khaidai.Core.Data.Migrations
             modelBuilder.Entity("Khaidai.Core.Menu.MenuItem", b =>
                 {
                     b.Navigation("OptionGroups");
+
+                    b.Navigation("Photos");
                 });
 
             modelBuilder.Entity("Khaidai.Core.Menu.OptionGroup", b =>

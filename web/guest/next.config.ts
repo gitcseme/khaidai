@@ -9,6 +9,8 @@ const config: NextConfig = {
     return [
       { source: "/api/:path*", destination: `${api}/api/:path*` },
       { source: "/hubs/:path*", destination: `${api}/hubs/:path*` },
+      // Menu photos: the API serves them until a CDN does (their URLs are relative then).
+      { source: "/media/:path*", destination: `${api}/media/:path*` },
     ];
   },
 };

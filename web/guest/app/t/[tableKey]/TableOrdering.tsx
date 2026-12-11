@@ -200,6 +200,8 @@ const WORDS = {
     add: "+ Add",
     back: "← Menu",
     ingredients: "Ingredients",
+    photos: "Photos",
+    photoOf: "{item}, photo {n} of {count}",
     switchTo: "বাংলা",
     categories: "Categories",
     required: "Required",
@@ -316,6 +318,8 @@ const WORDS = {
     add: "+ যোগ করুন",
     back: "← মেনু",
     ingredients: "উপকরণ",
+    photos: "ছবি",
+    photoOf: "{item}, {count}টির মধ্যে {n} নম্বর ছবি",
     switchTo: "English",
     categories: "ক্যাটাগরি",
     required: "আবশ্যক",
@@ -491,6 +495,65 @@ function Labels({ item, language, words }: { item: MenuItem; language: Language;
       ))}
       {spice && <span className="tag spice">{spice}</span>}
     </span>
+  );
+}
+
+/** The first letters of a name's first two words, "ML" for Mango Lassi; whole letters, Bangla ones too. */
+const initials = (name: string) =>
+  name
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((word) => Array.from(word)[0].toLocaleUpperCase())
+    .join("");
+
+/**
+ * A Menu Item's thumbnail on its Menu row: its first photo, loaded only as it scrolls near, or else its initials on
+ * its Category's colour. Either way it only shows what the row says in words, so screen readers skip it.
+ */
+function Thumbnail({ item, name, colour }: { item: MenuItem; name: string; colour: string }) {
+  const photo = item.photos[0];
+
+  return photo ? (
+    <img
+      className="thumb"
+      src={photo.thumbnailUrl}
+      alt=""
+      width={88}
+      height={66}
+      loading="lazy"
+      decoding="async"
+      data-testid="thumbnail"
+    />
+  ) : (
+    <span className="thumb initials" style={{ background: colour }} aria-hidden="true" data-testid="initials">
+      {initials(name)}
+    </span>
+  );
+}
+
+/** A Menu Item's photos on its detail page, swiped through one at a time; the browser does the swiping. */
+function Gallery({ item, name, language, words }: { item: MenuItem; name: string; language: Language; words: Words }) {
+  if (item.photos.length === 0) {
+    return null;
+  }
+
+  const count = digits(item.photos.length, language);
+
+  return (
+    <div className="gallery" role="region" aria-label={words.photos} tabIndex={0}>
+      {item.photos.map((photo, i) => (
+        <img
+          key={photo.largeUrl}
+          src={photo.largeUrl}
+          alt={fill(words.photoOf, { item: name, n: digits(i + 1, language), count })}
+          width={960}
+          height={720}
+          loading={i === 0 ? "eager" : "lazy"}
+          decoding="async"
+        />
+      ))}
+    </div>
   );
 }
 
@@ -1140,13 +1203,16 @@ export function TableOrdering({ tableKey, menu }: TableOrderingProps) {
                 return (
                   <div className={canOrder(item) ? "item" : "item greyed"} key={item.id} data-testid="menu-item">
                     <button type="button" className="open" onClick={() => openDetail(item.id)}>
-                      <b>{t(item.name)}</b>
-                      {t(item.shortDescription) && <span className="short">{t(item.shortDescription)}</span>}
-                      <Labels item={item} language={language} words={words} />
-                      {by.length > 0 && <span className="picked-by">👀 {fill(words.pickedThis, { guests: by.join(", ") })}</span>}
-                      <span className="meta">
-                        {servesLabel(item, language) && <span>{servesLabel(item, language)}</span>}
-                        <span className="price">{formatTaka(item.pricePoisha)}</span>
+                      <Thumbnail item={item} name={t(item.name)} colour={category.colour} />
+                      <span className="text">
+                        <b>{t(item.name)}</b>
+                        {t(item.shortDescription) && <span className="short">{t(item.shortDescription)}</span>}
+                        <Labels item={item} language={language} words={words} />
+                        {by.length > 0 && <span className="picked-by">👀 {fill(words.pickedThis, { guests: by.join(", ") })}</span>}
+                        <span className="meta">
+                          {servesLabel(item, language) && <span>{servesLabel(item, language)}</span>}
+                          <span className="price">{formatTaka(item.pricePoisha)}</span>
+                        </span>
                       </span>
                     </button>
                     {rowControl(item)}
@@ -1717,6 +1783,7 @@ function ItemDetail({
       <button type="button" className="back" onClick={() => history.back()}>
         {words.back}
       </button>
+      <Gallery item={item} name={t(item.name)} language={language} words={words} />
       <h2>{t(item.name)}</h2>
       <Labels item={item} language={language} words={words} />
       {whyNot && <p className="why-not">{whyNot}</p>}

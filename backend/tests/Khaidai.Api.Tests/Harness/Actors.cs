@@ -28,11 +28,13 @@ public sealed record MenuDto(
 }
 
 /// <param name="ServingHours">When its Menu Items can be ordered at the Table; null for all day.</param>
+/// <param name="Colour">"#rrggbb": a Menu Item of it with no photo shows its initials on it.</param>
 public sealed record MenuCategoryDto(
     Guid Id,
     Bilingual Name,
     ServingHoursDto? ServingHours,
-    IReadOnlyList<MenuItemDto> Items);
+    IReadOnlyList<MenuItemDto> Items,
+    string Colour);
 
 /// <param name="Tags">From the fixed list: "Vegetarian", "ContainsBeef", "ContainsSeafood", "ContainsNuts".</param>
 /// <param name="SpiceLevel">0 to 3; null when the Restaurant didn't say.</param>
@@ -51,7 +53,11 @@ public sealed record MenuItemDto(
     int? SpiceLevel,
     bool Recommended,
     bool SoldOut,
-    string? AvailableFrom);
+    string? AvailableFrom,
+    IReadOnlyList<MenuPhotoDto> Photos);
+
+/// <summary>A Menu Item's photo in the sizes Guests see; the first one is its thumbnail on the Menu.</summary>
+public sealed record MenuPhotoDto(string ThumbnailUrl, string LargeUrl);
 
 /// <param name="OptionIds">The Options picked for this line; none when left out.</param>
 /// <param name="Note">The Guest's note for the Kitchen, such as "less oil".</param>

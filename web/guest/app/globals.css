@@ -36,8 +36,20 @@ button { font: inherit; cursor: pointer; border: 0; }
 .chips a { flex: none; padding: 6px 12px; border-radius: 999px; border: 1px solid var(--line); color: var(--ink); text-decoration: none; font-size: 14px; white-space: nowrap; }
 .category { scroll-margin-top: 52px; }
 .category h2 { font-size: 16px; margin: 0; padding: 16px 16px 4px; }
-.open { flex: 1; min-width: 0; display: grid; gap: 2px; text-align: left; background: none; padding: 0; color: inherit; }
+.open { flex: 1; min-width: 0; display: flex; gap: 12px; align-items: flex-start; text-align: left; background: none; padding: 0; color: inherit; }
+.open .text { flex: 1; min-width: 0; display: grid; gap: 2px; }
 .open .short { color: var(--mute); font-size: 13px; }
+/* The Menu row's thumbnail, in the photos' fixed 4:3 shape: the first photo, or the initials on the Category's colour. */
+.thumb { flex: none; width: 88px; height: 66px; border-radius: 8px; object-fit: cover; background: var(--line); }
+.thumb.initials { display: grid; place-items: center; color: #fff; font-weight: 700; font-size: 22px; letter-spacing: 1px; }
+.item.greyed .thumb { filter: grayscale(1); }
+/* The detail page's gallery: swiped sideways, one photo at a time, edge to edge. */
+.gallery { display: flex; overflow-x: auto; scroll-snap-type: x mandatory; margin: 0 -16px; scrollbar-width: none; }
+.gallery::-webkit-scrollbar { display: none; }
+.gallery img { flex: none; width: 100%; height: auto; aspect-ratio: 4 / 3; object-fit: cover; scroll-snap-align: start; background: var(--line); }
+/* With more than one photo, the next one peeks in, so Guests know to swipe. */
+.gallery:has(img + img) { gap: 4px; }
+.gallery:has(img + img) img { width: 88%; }
 .meta { display: flex; gap: 10px; font-size: 13px; color: var(--mute); }
 .meta .price { color: var(--ink); font-weight: 700; }
 .detail { padding: 12px 16px; display: grid; gap: 8px; }

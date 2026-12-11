@@ -10,6 +10,8 @@ export default defineConfig({
     proxy: {
       "/api": apiUrl,
       "/hubs": { target: apiUrl, ws: true },
+      // Menu photos: the API serves them until a CDN does (their URLs are relative then).
+      "/media": apiUrl,
     },
   },
 });

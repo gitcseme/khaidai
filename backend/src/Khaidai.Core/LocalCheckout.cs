@@ -12,16 +12,31 @@ public static class LocalCheckout
 {
     public const string FileName = ".env.local";
 
+    /// <summary>The folder at the repo root that keeps a checkout's uploaded media; gitignored.</summary>
+    public const string MediaFolder = ".media";
+
     /// <summary>
-    /// Reads <c>.env.local</c> from the repo that holds <paramref name="contentRootPath"/>, if there is one, and
-    /// returns the settings it changes: <c>urls</c> (<c>KHAIDAI_API_PORT</c>), <c>GuestApp:BaseUrl</c>
+    /// The settings for the checkout that holds <paramref name="contentRootPath"/>: the local media store's folder
+    /// (<c>Media:LocalRoot</c>) at the repo root, unless configured, so the API and the worker share it. Then, from
+    /// <c>.env.local</c> if there is one, <c>urls</c> (<c>KHAIDAI_API_PORT</c>), <c>GuestApp:BaseUrl</c>
     /// (<c>KHAIDAI_GUEST_PORT</c>) and the connection string's database (<c>KHAIDAI_DATABASE</c>).
     /// </summary>
     public static IReadOnlyDictionary<string, string?> Settings(IConfiguration configuration, string contentRootPath)
     {
         var settings = new Dictionary<string, string?>();
-        var file = Find(contentRootPath);
-        if (file is null)
+        var root = RepoRoot(contentRootPath);
+        if (root is null)
+        {
+            return settings;
+        }
+
+        if (configuration["Media:LocalRoot"] is null)
+        {
+            settings["Media:LocalRoot"] = Path.Combine(root, MediaFolder);
+        }
+
+        var file = Path.Combine(root, FileName);
+        if (!File.Exists(file))
         {
             return settings;
         }
@@ -49,19 +64,13 @@ public static class LocalCheckout
     }
 
     // Walks up to the repo root: the folder with .git, a directory in the main checkout and a file in a worktree.
-    private static string? Find(string from)
+    private static string? RepoRoot(string from)
     {
         for (var dir = new DirectoryInfo(from); dir is not null; dir = dir.Parent)
         {
-            var candidate = Path.Combine(dir.FullName, FileName);
-            if (File.Exists(candidate))
-            {
-                return candidate;
-            }
-
             if (Path.Exists(Path.Combine(dir.FullName, ".git")))
             {
-                return null;
+                return dir.FullName;
             }
         }
 
