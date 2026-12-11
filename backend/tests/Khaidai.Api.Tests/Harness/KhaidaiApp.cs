@@ -194,6 +194,7 @@ public sealed class KhaidaiApp : WebApplicationFactory<Program>, IAsyncLifetime
         builder.UseSetting("BootstrapAdmin:Password", AdminPassword);
         builder.UseSetting("BootstrapAdmin:TotpSecret", AdminTotpSecret);
         builder.UseSetting("Media:LocalRoot", _mediaRoot);
+        builder.UseSetting("Media:Ffmpeg:DockerImage", Videos.FfmpegImage);
 
         builder.ConfigureServices(services =>
         {

@@ -359,6 +359,67 @@ namespace Khaidai.Core.Data.Migrations
                     b.ToTable("MenuItemPhotos");
                 });
 
+            modelBuilder.Entity("Khaidai.Core.Menu.MenuItemVideo", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("AddedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<long>("LargeBytes")
+                        .HasColumnType("bigint");
+
+                    b.Property<int>("LargeHeight")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("LargeWidth")
+                        .HasColumnType("integer");
+
+                    b.Property<Guid>("MenuItemId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("OriginalKey")
+                        .IsRequired()
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)");
+
+                    b.Property<int>("PosterAtMs")
+                        .HasColumnType("integer");
+
+                    b.Property<int?>("PosterMadeAtMs")
+                        .HasColumnType("integer");
+
+                    b.Property<Guid>("RestaurantId")
+                        .HasColumnType("uuid");
+
+                    b.Property<double>("Seconds")
+                        .HasColumnType("double precision");
+
+                    b.Property<DateTimeOffset?>("SizesMadeAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<long>("SmallBytes")
+                        .HasColumnType("bigint");
+
+                    b.Property<int>("SmallHeight")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("SmallWidth")
+                        .HasColumnType("integer");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("MenuItemId")
+                        .IsUnique();
+
+                    b.HasIndex("RestaurantId")
+                        .HasFilter("\"SizesMadeAt\" IS NULL OR \"PosterMadeAtMs\" IS DISTINCT FROM \"PosterAtMs\"");
+
+                    b.ToTable("MenuItemVideos");
+                });
+
             modelBuilder.Entity("Khaidai.Core.Menu.Option", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1107,6 +1168,9 @@ namespace Khaidai.Core.Data.Migrations
                     b.Property<int>("VatPercent")
                         .HasColumnType("integer");
 
+                    b.Property<bool>("VideoAllowed")
+                        .HasColumnType("boolean");
+
                     b.HasKey("Id");
 
                     b.HasIndex("Slug")
@@ -1218,6 +1282,21 @@ namespace Khaidai.Core.Data.Migrations
                     b.HasOne("Khaidai.Core.Menu.MenuItem", null)
                         .WithMany("Photos")
                         .HasForeignKey("MenuItemId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("Khaidai.Core.Tenancy.Restaurant", null)
+                        .WithMany()
+                        .HasForeignKey("RestaurantId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Khaidai.Core.Menu.MenuItemVideo", b =>
+                {
+                    b.HasOne("Khaidai.Core.Menu.MenuItem", null)
+                        .WithOne("Video")
+                        .HasForeignKey("Khaidai.Core.Menu.MenuItemVideo", "MenuItemId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
 
@@ -1425,6 +1504,8 @@ namespace Khaidai.Core.Data.Migrations
                     b.Navigation("OptionGroups");
 
                     b.Navigation("Photos");
+
+                    b.Navigation("Video");
                 });
 
             modelBuilder.Entity("Khaidai.Core.Menu.OptionGroup", b =>

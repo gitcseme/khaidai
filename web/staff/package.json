@@ -8,6 +8,8 @@
     "typecheck": "tsc -p ."
   },
   "dependencies": {
+    "@ffmpeg/core": "^0.12.10",
+    "@ffmpeg/ffmpeg": "^0.12.15",
     "@khaidai/api-client": "*",
     "@microsoft/signalr": "^11.0.0",
     "qrcode": "^1.5.4",

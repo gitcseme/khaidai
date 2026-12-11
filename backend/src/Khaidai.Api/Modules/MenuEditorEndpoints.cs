@@ -5,6 +5,7 @@ using Khaidai.Core.Menu;
 using Khaidai.Core.Staff;
 using Khaidai.Core.Tenancy;
 using static Khaidai.Api.Modules.MenuEndpoints;
+using RequestSizeLimitAttribute = Microsoft.AspNetCore.Mvc.RequestSizeLimitAttribute;
 
 namespace Khaidai.Api.Modules;
 
@@ -66,13 +67,31 @@ public static class MenuEditorEndpoints
 
     /// <param name="DefaultLanguage">"en" or "bn".</param>
     /// <param name="MaxPhotosPerMenuItem">How many photos Khaidai Admin lets the Restaurant give each Menu Item.</param>
+    /// <param name="VideoAllowed">Whether Khaidai Admin lets the Restaurant give each Menu Item a video.</param>
     public sealed record EditorMenuDto(
         string DefaultLanguage,
         IReadOnlyList<EditorCategoryDto> Categories,
-        int MaxPhotosPerMenuItem);
+        int MaxPhotosPerMenuItem,
+        bool VideoAllowed);
 
     /// <param name="ThumbnailUrl">Null while the worker is still making its sizes; Guests don't see it until then.</param>
     public sealed record EditorPhotoDto(Guid Id, string? ThumbnailUrl);
+
+    /// <param name="Seconds">How long it lasts, as uploaded.</param>
+    /// <param name="PosterAtSeconds">The moment its poster shows, as last picked.</param>
+    /// <param name="PosterUrl">Null until the worker has made one; after a change, the old one until the new one is made.</param>
+    /// <param name="PosterPending">The worker is still making the poster at <paramref name="PosterAtSeconds"/>.</param>
+    /// <param name="PlayUrl">Its large size; null while the worker is still making its sizes, and Guests don't see it.</param>
+    public sealed record EditorVideoDto(
+        Guid Id,
+        double Seconds,
+        double PosterAtSeconds,
+        string? PosterUrl,
+        bool PosterPending,
+        string? PlayUrl);
+
+    /// <param name="AtSeconds">The moment into the video its poster shows.</param>
+    public sealed record PosterRequest(double AtSeconds);
 
     /// <param name="Editor">"Staff" or "KhaidaiAdmin".</param>
     /// <param name="By">The Staff member's name, or the Khaidai Admin's email.</param>
@@ -87,6 +106,7 @@ public static class MenuEditorEndpoints
 
     /// <param name="SoldOut">Marked Sold Out by Kitchen for the rest of the business day.</param>
     /// <param name="Photos">In order: the first is the Menu Item's thumbnail on the Menu.</param>
+    /// <param name="Video">Its one video; null when it has none.</param>
     public sealed record EditorItemDto(
         Guid Id,
         Guid CategoryId,
@@ -103,7 +123,8 @@ public static class MenuEditorEndpoints
         int? SpiceLevel,
         bool Recommended,
         bool SoldOut,
-        IReadOnlyList<EditorPhotoDto> Photos);
+        IReadOnlyList<EditorPhotoDto> Photos,
+        EditorVideoDto? Video);
 
     public static void MapMenuEditor(this IEndpointRouteBuilder app)
     {
@@ -139,7 +160,7 @@ public static class MenuEditorEndpoints
         menu.MapPost(
             "/items/{id:guid}/photos",
             async (Guid id, HttpRequest request, ClaimsPrincipal user, MenuPhotos photos, IMediaUrls urls) =>
-                await photos.Add(editorOf(user), id, await Upload(request), request.ContentType)
+                await photos.Add(editorOf(user), id, await Upload(request, MenuPhotos.MaxBytes), request.ContentType)
                     .Answer(photo => Results.Ok(ToDto(photo, urls))));
 
         menu.MapDelete(
@@ -151,6 +172,26 @@ public static class MenuEditorEndpoints
             "/items/{id:guid}/photo-order",
             async (Guid id, OrderRequest request, ClaimsPrincipal user, MenuPhotos photos) =>
                 await photos.Order(editorOf(user), id, request.Ids ?? []).Answer(SavedAnswer));
+
+        // The video as the browser trimmed it, as the request's whole body, typed by Content-Type. It is larger than
+        // the server lets most requests be.
+        menu.MapPost(
+                "/items/{id:guid}/video",
+                async (Guid id, HttpRequest request, ClaimsPrincipal user, MenuVideos videos, IMediaUrls urls) =>
+                    await videos.Add(editorOf(user), id, await Upload(request, MenuVideos.MaxBytes), request.ContentType)
+                        .Answer(video => Results.Ok(ToDto(video, urls))))
+            .WithMetadata(new RequestSizeLimitAttribute(MenuVideos.MaxBytes + 1));
+
+        menu.MapDelete(
+            "/items/{id:guid}/video",
+            async (Guid id, ClaimsPrincipal user, MenuVideos videos) =>
+                await videos.Remove(editorOf(user), id).Answer(SavedAnswer));
+
+        menu.MapPut(
+            "/items/{id:guid}/video/poster",
+            async (Guid id, PosterRequest request, ClaimsPrincipal user, MenuVideos videos, IMediaUrls urls) =>
+                await videos.ChangePoster(editorOf(user), id, request.AtSeconds)
+                    .Answer(video => Results.Ok(ToDto(video, urls))));
 
         menu.MapPut(
             "/default-language",
@@ -230,15 +271,15 @@ public static class MenuEditorEndpoints
     }
 
     /// <summary>
-    /// The upload's bytes, read no further than one past the most a photo may have, so an oversized upload is
-    /// refused by the photo rule (<see cref="MenuPhotos.MaxBytes"/>) without being read in full.
+    /// The upload's bytes, read no further than one past the most it may have, so an oversized upload is refused by
+    /// its rule (such as <see cref="MenuPhotos.MaxBytes"/>) without being read in full.
     /// </summary>
-    private static async Task<byte[]> Upload(HttpRequest request)
+    private static async Task<byte[]> Upload(HttpRequest request, int maxBytes)
     {
         using var bytes = new MemoryStream();
         var buffer = new byte[81_920];
         int read;
-        while (bytes.Length <= MenuPhotos.MaxBytes
+        while (bytes.Length <= maxBytes
                && (read = await request.Body.ReadAsync(buffer, request.HttpContext.RequestAborted)) > 0)
         {
             bytes.Write(buffer, 0, read);
@@ -260,7 +301,8 @@ public static class MenuEditorEndpoints
         menu.Categories
             .Select(c => ToDto(c.Category, c.Items.Select(i => ToDto(i, menu.ReadAt, urls)).ToList()))
             .ToList(),
-        menu.MaxPhotosPerMenuItem);
+        menu.MaxPhotosPerMenuItem,
+        menu.VideoAllowed);
 
     private static EditorCategoryDto ToDto(Category c, IReadOnlyList<EditorItemDto> items) =>
         new(c.Id, c.Name, MenuEndpoints.ToDto(c.ServingHours), items, c.Colour);
@@ -285,5 +327,15 @@ public static class MenuEditorEndpoints
         m.SpiceLevel,
         m.Recommended,
         m.IsSoldOut(now),
-        m.Photos.Select(p => ToDto(p, urls)).ToList());
+        m.Photos.Select(p => ToDto(p, urls)).ToList(),
+        m.Video is { } video ? ToDto(video, urls) : null);
+
+    /// <summary>A video as the editor shows it: its poster and large size once the worker has made them.</summary>
+    private static EditorVideoDto ToDto(MenuItemVideo video, IMediaUrls urls) => new(
+        video.Id,
+        video.Seconds,
+        video.PosterAtMs / 1000.0,
+        urls.PosterUrlOf(video),
+        video.PosterDue,
+        video.Ready ? urls.UrlOf(video.KeyOf(MenuVideoSize.Large)) : null);
 }

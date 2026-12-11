@@ -36,6 +36,16 @@ public static class Images
         return bitmap is not null;
     }
 
+    /// <summary>The image at its own size, as WebP at <paramref name="quality"/> (0–100).</summary>
+    public static byte[] AsWebp(byte[] original, int quality)
+    {
+        using var image = SKImage.FromEncodedData(original)
+            ?? throw new ArgumentException("These bytes aren't an image Khaidai can read.", nameof(original));
+        using var webp = image.Encode(SKEncodedImageFormat.Webp, quality);
+
+        return webp.ToArray();
+    }
+
     /// <summary>
     /// The image filling exactly <paramref name="width"/> × <paramref name="height"/>, cropped around its centre
     /// where its shape differs, as WebP at <paramref name="quality"/> (0–100).

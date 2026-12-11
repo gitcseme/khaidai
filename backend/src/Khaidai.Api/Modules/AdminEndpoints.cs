@@ -30,7 +30,8 @@ public static class AdminEndpoints
     public sealed record AdminRestaurantDto(string Slug, Bilingual Name);
 
     /// <param name="MaxPhotosPerMenuItem">From 0 to 10; lowering it keeps the photos already there.</param>
-    public sealed record MediaLimitsDto(int MaxPhotosPerMenuItem);
+    /// <param name="VideoAllowed">Whether each Menu Item may have a video; turning it off keeps the videos already there.</param>
+    public sealed record MediaLimitsDto(int MaxPhotosPerMenuItem, bool VideoAllowed);
 
     public static void MapAdmin(this IEndpointRouteBuilder app)
     {
@@ -53,11 +54,11 @@ public static class AdminEndpoints
         var restaurant = app.MapAdminRestaurantGroup();
         restaurant.MapGet("/media-limits", async (MediaLimits limits) => ToDto(await limits.Get()));
         restaurant.MapPut("/media-limits", async (MediaLimitsDto request, MediaLimits limits) =>
-            await limits.Change(new MediaLimitsSettings(request.MaxPhotosPerMenuItem))
+            await limits.Change(new MediaLimitsSettings(request.MaxPhotosPerMenuItem, request.VideoAllowed))
                 .Answer(changed => Results.Ok(ToDto(changed))));
     }
 
-    private static MediaLimitsDto ToDto(MediaLimitsSettings limits) => new(limits.MaxPhotosPerMenuItem);
+    private static MediaLimitsDto ToDto(MediaLimitsSettings limits) => new(limits.MaxPhotosPerMenuItem, limits.VideoAllowed);
 
     private static async Task<IResult> SignIn(
         AdminSignInRequest request,

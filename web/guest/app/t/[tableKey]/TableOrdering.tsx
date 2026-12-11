@@ -44,6 +44,7 @@ import {
   type Language,
   type LineRequest,
   type MenuItem,
+  type MenuVideo,
   type OptionGroup,
   type OrderRound,
   type Outcome,
@@ -202,6 +203,10 @@ const WORDS = {
     ingredients: "Ingredients",
     photos: "Photos",
     photoOf: "{item}, photo {n} of {count}",
+    videoOf: "Video of {item}",
+    playVideo: "Play the video, {length}, about {size}",
+    hasVideo: "Has a video",
+    videoAndPhotos: "Video and photos",
     switchTo: "বাংলা",
     categories: "Categories",
     required: "Required",
@@ -320,6 +325,10 @@ const WORDS = {
     ingredients: "উপকরণ",
     photos: "ছবি",
     photoOf: "{item}, {count}টির মধ্যে {n} নম্বর ছবি",
+    videoOf: "{item}-এর ভিডিও",
+    playVideo: "ভিডিও চালান, {length}, প্রায় {size}",
+    hasVideo: "ভিডিও আছে",
+    videoAndPhotos: "ভিডিও ও ছবি",
     switchTo: "English",
     categories: "ক্যাটাগরি",
     required: "আবশ্যক",
@@ -509,39 +518,130 @@ const initials = (name: string) =>
 
 /**
  * A Menu Item's thumbnail on its Menu row: its first photo, loaded only as it scrolls near, or else its initials on
- * its Category's colour. Either way it only shows what the row says in words, so screen readers skip it.
+ * its Category's colour. Either way it only shows what the row says in words, so screen readers skip it. A ▶ on it
+ * says the Menu Item has a video, which screen readers do read.
  */
-function Thumbnail({ item, name, colour }: { item: MenuItem; name: string; colour: string }) {
+function Thumbnail({ item, name, colour, words }: { item: MenuItem; name: string; colour: string; words: Words }) {
   const photo = item.photos[0];
 
-  return photo ? (
-    <img
-      className="thumb"
-      src={photo.thumbnailUrl}
-      alt=""
-      width={88}
-      height={66}
-      loading="lazy"
-      decoding="async"
-      data-testid="thumbnail"
-    />
-  ) : (
-    <span className="thumb initials" style={{ background: colour }} aria-hidden="true" data-testid="initials">
-      {initials(name)}
+  return (
+    <span className="thumb-box">
+      {photo ? (
+        <img
+          className="thumb"
+          src={photo.thumbnailUrl}
+          alt=""
+          width={88}
+          height={66}
+          loading="lazy"
+          decoding="async"
+          data-testid="thumbnail"
+        />
+      ) : (
+        <span className="thumb initials" style={{ background: colour }} aria-hidden="true" data-testid="initials">
+          {initials(name)}
+        </span>
+      )}
+      {item.video && (
+        <span className="has-video" role="img" aria-label={words.hasVideo}>
+          ▶
+        </span>
+      )}
     </span>
   );
 }
 
-/** A Menu Item's photos on its detail page, swiped through one at a time; the browser does the swiping. */
+/** A length as a video player shows it: "0:12". */
+const videoLength = (seconds: number, language: Language) => {
+  const whole = Math.round(seconds);
+  return digits(Math.floor(whole / 60), language) + ":" + digits(whole % 60, language).padStart(2, language === "bn" ? "০" : "0");
+};
+
+/** Roughly how much a Guest downloads: "850 KB", "1.4 MB". */
+const roughSize = (bytes: number, language: Language) =>
+  bytes < 1_000_000
+    ? `${digits(Math.max(1, Math.round(bytes / 1000)), language)} KB`
+    : `${language === "bn" ? toBanglaDigits((bytes / 1_000_000).toFixed(1)) : (bytes / 1_000_000).toFixed(1)} MB`;
+
+/**
+ * Whether this phone says it is on a fast connection, with data saving off: then a video plays in its larger size.
+ * Phones that don't say get the smaller one, kind to mobile data.
+ */
+function onFastConnection() {
+  const connection = (navigator as Navigator & { connection?: { effectiveType?: string; saveData?: boolean } }).connection;
+  return connection?.effectiveType === "4g" && !connection.saveData;
+}
+
+/**
+ * A Menu Item's video, first in its gallery. It never plays or downloads by itself: its poster shows how long it is
+ * and about how much it costs to watch, and it starts, muted, only when the Guest taps. The smaller size is the
+ * default; a phone on a fast connection plays the larger.
+ */
+function GalleryVideo({ video, name, language, words }: { video: MenuVideo; name: string; language: Language; words: Words }) {
+  const player = useRef<HTMLVideoElement>(null);
+  const [started, setStarted] = useState(false);
+  const [file, setFile] = useState(video.small);
+
+  // Read after the page appears, since the server can't know the phone's connection.
+  useEffect(() => setFile(onFastConnection() ? video.large : video.small), [video]);
+
+  const play = () => {
+    const element = player.current;
+    if (!element) {
+      return;
+    }
+
+    // React sets `muted` as a property only after the first render, so set it here too before playing.
+    element.muted = true;
+    setStarted(true);
+    void element.play();
+  };
+
+  return (
+    <div className="gallery-video">
+      <video
+        ref={player}
+        src={file.url}
+        poster={video.posterUrl}
+        width={file.width}
+        height={file.height}
+        preload="none"
+        muted
+        playsInline
+        controls={started}
+        aria-label={fill(words.videoOf, { item: name })}
+      />
+      {!started && (
+        <button
+          type="button"
+          className="play"
+          onClick={play}
+          aria-label={fill(words.playVideo, { length: videoLength(video.seconds, language), size: roughSize(file.bytes, language) })}
+        >
+          <span className="triangle">▶</span>
+          <span className="about">
+            {videoLength(video.seconds, language)} · ~{roughSize(file.bytes, language)}
+          </span>
+        </button>
+      )}
+    </div>
+  );
+}
+
+/**
+ * A Menu Item's video and photos on its detail page, swiped through one at a time; the browser does the swiping.
+ * The video comes first.
+ */
 function Gallery({ item, name, language, words }: { item: MenuItem; name: string; language: Language; words: Words }) {
-  if (item.photos.length === 0) {
+  if (item.photos.length === 0 && !item.video) {
     return null;
   }
 
   const count = digits(item.photos.length, language);
 
   return (
-    <div className="gallery" role="region" aria-label={words.photos} tabIndex={0}>
+    <div className="gallery" role="region" aria-label={item.video ? words.videoAndPhotos : words.photos} tabIndex={0}>
+      {item.video && <GalleryVideo video={item.video} name={name} language={language} words={words} />}
       {item.photos.map((photo, i) => (
         <img
           key={photo.largeUrl}
@@ -1203,7 +1303,7 @@ export function TableOrdering({ tableKey, menu }: TableOrderingProps) {
                 return (
                   <div className={canOrder(item) ? "item" : "item greyed"} key={item.id} data-testid="menu-item">
                     <button type="button" className="open" onClick={() => openDetail(item.id)}>
-                      <Thumbnail item={item} name={t(item.name)} colour={category.colour} />
+                      <Thumbnail item={item} name={t(item.name)} colour={category.colour} words={words} />
                       <span className="text">
                         <b>{t(item.name)}</b>
                         {t(item.shortDescription) && <span className="short">{t(item.shortDescription)}</span>}

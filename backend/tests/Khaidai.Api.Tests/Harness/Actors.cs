@@ -54,10 +54,17 @@ public sealed record MenuItemDto(
     bool Recommended,
     bool SoldOut,
     string? AvailableFrom,
-    IReadOnlyList<MenuPhotoDto> Photos);
+    IReadOnlyList<MenuPhotoDto> Photos,
+    MenuVideoDto? Video);
 
 /// <summary>A Menu Item's photo in the sizes Guests see; the first one is its thumbnail on the Menu.</summary>
 public sealed record MenuPhotoDto(string ThumbnailUrl, string LargeUrl);
+
+/// <summary>A Menu Item's video, once it is ready: its poster, its length, and the two sizes a phone picks from.</summary>
+public sealed record MenuVideoDto(string PosterUrl, double Seconds, MenuVideoFileDto Small, MenuVideoFileDto Large);
+
+/// <param name="Bytes">How much a Guest downloads to watch it.</param>
+public sealed record MenuVideoFileDto(string Url, long Bytes, int Width, int Height);
 
 /// <param name="OptionIds">The Options picked for this line; none when left out.</param>
 /// <param name="Note">The Guest's note for the Kitchen, such as "less oil".</param>

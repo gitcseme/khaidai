@@ -20,7 +20,8 @@ public static class MediaEndpoints
 
             http.Response.Headers[HeaderNames.CacheControl] = "public, max-age=31536000, immutable";
 
-            return Results.Stream(stored, contentType);
+            // Ranges let a phone start a video before it has all of it, and seek in it.
+            return Results.Stream(stored, contentType, enableRangeProcessing: true);
         });
     }
 }

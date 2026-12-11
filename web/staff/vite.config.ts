@@ -4,6 +4,8 @@ import { apiUrl, staffPort } from "../local-checkout.mjs";
 
 export default defineConfig({
   plugins: [react()],
+  // The video trimmer starts its own worker from a file next to it, which pre-bundling would move away.
+  optimizeDeps: { exclude: ["@ffmpeg/ffmpeg"] },
   server: {
     port: staffPort,
     strictPort: true,

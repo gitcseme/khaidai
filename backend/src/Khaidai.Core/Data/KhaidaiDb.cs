@@ -39,6 +39,8 @@ public sealed class KhaidaiDb(DbContextOptions<KhaidaiDb> options) : DbContext(o
 
     public DbSet<MenuItemPhoto> MenuItemPhotos => Set<MenuItemPhoto>();
 
+    public DbSet<MenuItemVideo> MenuItemVideos => Set<MenuItemVideo>();
+
     public DbSet<MenuEdit> MenuEdits => Set<MenuEdit>();
 
     public DbSet<Order> Orders => Set<Order>();
@@ -161,6 +163,7 @@ public sealed class KhaidaiDb(DbContextOptions<KhaidaiDb> options) : DbContext(o
             BilingualColumns(e, m => m.Ingredients, "Ingredients");
             e.HasMany(m => m.OptionGroups).WithOne().HasForeignKey(g => g.MenuItemId);
             e.HasMany(m => m.Photos).WithOne().HasForeignKey(p => p.MenuItemId);
+            e.HasOne(m => m.Video).WithOne().HasForeignKey<MenuItemVideo>(v => v.MenuItemId);
         });
 
         model.Entity<MenuItemPhoto>(e =>
@@ -171,6 +174,21 @@ public sealed class KhaidaiDb(DbContextOptions<KhaidaiDb> options) : DbContext(o
 
             // What the worker looks for: photos whose sizes aren't made yet.
             e.HasIndex(p => p.RestaurantId).HasFilter("\"SizesMadeAt\" IS NULL");
+        });
+
+        model.Entity<MenuItemVideo>(e =>
+        {
+            // One video per Menu Item: the relationship makes MenuItemId unique.
+            e.Property(v => v.OriginalKey).HasMaxLength(300);
+            e.Ignore(v => v.Ready);
+            e.Ignore(v => v.PosterDue);
+            e.Ignore(v => v.Keys);
+            MadeVideoColumns(e, v => v.Small, "Small");
+            MadeVideoColumns(e, v => v.Large, "Large");
+
+            // What the worker looks for: videos whose sizes or poster aren't made yet.
+            e.HasIndex(v => v.RestaurantId)
+                .HasFilter("\"SizesMadeAt\" IS NULL OR \"PosterMadeAtMs\" IS DISTINCT FROM \"PosterAtMs\"");
         });
 
         model.Entity<OptionGroup>(e =>
@@ -338,6 +356,18 @@ public sealed class KhaidaiDb(DbContextOptions<KhaidaiDb> options) : DbContext(o
         {
             t.Property(b => b.En).HasColumnName($"{prefix}En");
             t.Property(b => b.Bn).HasColumnName($"{prefix}Bn");
+        });
+
+    /// <summary>One size made of a Menu video in its video's own columns, such as SmallWidth, SmallHeight, SmallBytes.</summary>
+    private static void MadeVideoColumns(
+        EntityTypeBuilder<MenuItemVideo> video,
+        Expression<Func<MenuItemVideo, MadeVideoFile>> file,
+        string prefix) =>
+        video.ComplexProperty(file, f =>
+        {
+            f.Property(x => x.Width).HasColumnName($"{prefix}Width");
+            f.Property(x => x.Height).HasColumnName($"{prefix}Height");
+            f.Property(x => x.Bytes).HasColumnName($"{prefix}Bytes");
         });
 
     /// <summary>A sign-in's lockout in the account's own columns: its wrong tries, and LockedUntil.</summary>

@@ -4,7 +4,8 @@ using SkiaSharp;
 namespace Khaidai.Api.Tests.Harness;
 
 /// <summary>What Khaidai Admin sets for a Restaurant's media.</summary>
-public sealed record MediaLimitsDto(int MaxPhotosPerMenuItem);
+/// <param name="VideoAllowed">Whether its Menu Items may have a video; off until Khaidai Admin turns it on.</param>
+public sealed record MediaLimitsDto(int MaxPhotosPerMenuItem, bool VideoAllowed = false);
 
 /// <summary>A photo as a browser sends or a phone receives it: its bytes, and what kind of image they are.</summary>
 public sealed record PhotoFile(byte[] Bytes, string ContentType)
@@ -119,6 +120,14 @@ public static class MediaLimitsScreens
 {
     public static Task<HttpResponseMessage> SetMediaLimits(this AdminDevice device, string slug, int maxPhotosPerMenuItem) =>
         device.Http.PutMediaLimits(slug, maxPhotosPerMenuItem);
+
+    public static Task<HttpResponseMessage> SetMediaLimits(this AdminDevice device, string slug, MediaLimitsDto limits) =>
+        device.Http.PutAsJsonAsync(MediaLimitsPath(slug), limits);
+
+    /// <summary>Khaidai Admin lets the Restaurant's Menu Items have a video, keeping its photo limit.</summary>
+    public static async Task AllowVideo(this AdminDevice device, string slug, bool allowed = true) =>
+        (await device.SetMediaLimits(slug, (await device.MediaLimits(slug)) with { VideoAllowed = allowed }))
+            .EnsureSuccessStatusCode();
 
     /// <summary>Sets the media limits from any device, signed in as anyone, to see who may.</summary>
     public static Task<HttpResponseMessage> PutMediaLimits(this HttpClient http, string slug, int maxPhotosPerMenuItem) =>

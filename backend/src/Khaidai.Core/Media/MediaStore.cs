@@ -34,6 +34,9 @@ public static partial class MediaKeys
         [".jpg"] = "image/jpeg",
         [".png"] = "image/png",
         [".webp"] = "image/webp",
+        [".mp4"] = "video/mp4",
+        [".mov"] = "video/quicktime",
+        [".webm"] = "video/webm",
     };
 
     /// <summary>The media type a key's extension says it holds; null for an extension media never has.</summary>
