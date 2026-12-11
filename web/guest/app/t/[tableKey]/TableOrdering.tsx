@@ -22,20 +22,15 @@ import {
   joinTable,
   LIVE_HUB_PATH,
   MAX_NAME_LENGTH,
-  MAX_NOTE_LENGTH,
   MAX_LINES_PER_ROUND,
   MAX_PHONES_PER_ORDER,
   MAX_QUANTITY_PER_LINE,
   mirrorDeviceToken,
-  mostPicks,
   publishCart,
   ROUND_WAIT_SECONDS,
   sendRound,
-  servesLabel,
-  spiceLabel,
   TABLE_CODE_LENGTH,
   tableMessageText,
-  tagLabel,
   type Bilingual,
   type Bill,
   type CopiedPicks,
@@ -44,7 +39,6 @@ import {
   type Language,
   type LineRequest,
   type MenuItem,
-  type OptionGroup,
   type OrderRound,
   type Outcome,
   type Joined,
@@ -54,6 +48,8 @@ import {
   type TableOrder,
   type WaiterCall,
 } from "@khaidai/api-client";
+import { ItemDetail, MenuSections, whyNotOrderable, type Filters } from "../../menu/MenuParts";
+import { digits, fill, LANGUAGE_KEY, toBanglaDigits, WORDS, type Words } from "../../menu/words";
 
 /** A Cart line: a Menu Item with its picked Options and note. The same picks and note add up on one line. */
 type CartLine = {
@@ -111,7 +107,6 @@ type TableOrderingProps = {
 };
 
 /** The Guest's own choice of language, kept on the phone across visits. */
-const LANGUAGE_KEY = "kd_language";
 
 /** The phone's Cart at one Table, kept on the phone so it survives a refresh or a dropped connection. */
 const cartKey = (tableKey: string) => `kd_cart:${tableKey}`;
@@ -194,262 +189,6 @@ function useNow(everyMs: number) {
   return now;
 }
 
-const WORDS = {
-  en: {
-    table: "Table",
-    add: "+ Add",
-    back: "← Menu",
-    ingredients: "Ingredients",
-    photos: "Photos",
-    photoOf: "{item}, photo {n} of {count}",
-    switchTo: "বাংলা",
-    categories: "Categories",
-    required: "Required",
-    pickUpTo: "Pick up to",
-    none: "None",
-    note: "Note for the kitchen",
-    notePlaceholder: "Such as less oil",
-    addToCart: "Add to Cart",
-    cart: "Your Cart",
-    send: "Send Round to kitchen",
-    sending: "Sending…",
-    retry: "Retry",
-    sent: "Round sent · Waiting for kitchen",
-    unreachable: "Not sent. Check your connection and retry.",
-    rejected: "Not sent: the kitchen can't take something in your Cart. Change your Cart and send again.",
-    tooSoon: "You just sent a Round. Wait {n} seconds, then send again.",
-    tooManyLines: "A Round can have up to {n} lines. Send the rest in another Round.",
-    tooManyOfOne: "Up to {n} of one item per line. Send more in another Round.",
-    tableFull: "{n} phones have joined this Table already. Share a phone with someone at the Table.",
-    filters: "Filters",
-    vegetarian: "Vegetarian",
-    noBeef: "No beef",
-    nothingFits: "Nothing on the Menu fits these filters.",
-    recommended: "Recommended",
-    soldOut: "Sold out today",
-    availableFrom: "available from",
-    tableCode: "Enter your Table Code",
-    askStaff: "Ask Staff for your Table's 4-digit code.",
-    codeLabel: "Table Code",
-    nameLabel: "Your name",
-    namePlaceholder: "So your Table knows your picks",
-    join: "Join Table",
-    joining: "Checking…",
-    wrongCode: "Wrong code. {n} tries left.",
-    wrongCodeOneLeft: "Wrong code. 1 try left.",
-    lockedOut: "Too many wrong codes. Wait 5 minutes or ask Staff.",
-    tabs: "Menu, Order and Bill",
-    menuTab: "Menu",
-    orderTab: "Order",
-    billTab: "Bill",
-    justPicked: "{guest} just picked {item}",
-    seeTablePicks: "see Table picks →",
-    pickedThis: "{guests} picked this",
-    meToo: "+ Me too",
-    picked: "{n} picked",
-    show: "Show ▸",
-    hide: "Hide ▾",
-    ourOrder: "Table {table} · our Order",
-    everyoneSees: "Everyone at this Table sees the same list.",
-    pickingNow: "Picking now",
-    notSentYet: "Picking · not sent yet",
-    sentToKitchen: "Sent to kitchen",
-    nothingSent: "Nothing sent yet.",
-    round: "Round {n}",
-    byYou: "by you",
-    by: "by {guest}",
-    WaitingForKitchen: "Waiting for kitchen",
-    Cooking: "Cooking · ~{n} min",
-    CookingLate: "Cooking · taking a little longer",
-    Ready: "Ready",
-    Voided: "Removed by Staff",
-    acceptedNotice: "Round {round} is cooking · ~{n} min",
-    etaNotice: "Round {round} has a new ETA · ~{n} min",
-    readyNotice: "Round {round} is Ready",
-    voidedNotice: "Round {round} was removed by Staff",
-    itemVoidedNotice: "{item} was removed by Staff",
-    byStaff: "by Staff",
-    removedByStaff: "removed by Staff",
-    copyPicks: "Copy {guest}'s picks to my Cart",
-    copyMyPicks: "Copy my picks to my Cart",
-    copyStaffPicks: "Copy these picks to my Cart",
-    copied: "Added to your Cart. Change anything before you send.",
-    skipped: "Not added: {items}.",
-    skippedVoided: "{item} (removed by Staff)",
-    skippedSoldOut: "{item} (sold out)",
-    skippedNotOrderable: "{item} (can't be ordered now)",
-    copyFailed: "Couldn't copy. Check your connection and try again.",
-    alreadyOrdered: "Your Table has already ordered {n}× of this.",
-    billLater: "The Bill will show here as your Table orders.",
-    billEveryone: "Everyone at this Table sees the same Bill.",
-    subtotal: "Subtotal",
-    serviceCharge: "Service charge {n}%",
-    vat: "VAT {n}%",
-    vatIncluded: "VAT {n}% (included in prices)",
-    rounding: "Rounding",
-    total: "Total",
-    askForBill: "Ask for the Bill",
-    asking: "Asking…",
-    askFailed: "Couldn't ask. Check your connection and try again.",
-    staffComing: "Staff are coming with your Bill",
-    callWaiter: "Call Waiter",
-    waiterCalledBy: "Waiter called by {guest}",
-    waiterComing: "A waiter is coming",
-    cancelCall: "Cancel call",
-    callFailed: "Couldn't call. Check your connection and try again.",
-    callTooSoon: "A waiter is coming. You can call again a minute after Staff answered.",
-    fromRestaurant: "from the Restaurant",
-    closeMessage: "Close message",
-    payAtCounter: "Pay at the counter in cash or by card. You can still order more until it's paid.",
-    paidThanks: "Paid, thank you",
-    billNumber: "Bill No. {n}",
-    restaurantBin: "BIN {bin}",
-    vatChallan: "VAT challan {n}",
-    buyer: "Buyer: {name} · BIN {bin}",
-    lineVat: "{price} each before VAT · VAT {rate}% {vat} · {total} with VAT",
-    paidCash: "Cash",
-    paidCard: "Card",
-    orderAgain: "To order again, scan the QR code and enter your Table's new Table Code.",
-    discount: "Discount",
-    removedPhone: "Staff removed this phone from the Table's Order. Ask Staff if this is a mistake.",
-  },
-  bn: {
-    table: "টেবিল",
-    add: "+ যোগ করুন",
-    back: "← মেনু",
-    ingredients: "উপকরণ",
-    photos: "ছবি",
-    photoOf: "{item}, {count}টির মধ্যে {n} নম্বর ছবি",
-    switchTo: "English",
-    categories: "ক্যাটাগরি",
-    required: "আবশ্যক",
-    pickUpTo: "সর্বোচ্চ বাছুন",
-    none: "কিছু না",
-    note: "রান্নাঘরের জন্য নোট",
-    notePlaceholder: "যেমন কম তেল",
-    addToCart: "কার্টে যোগ করুন",
-    cart: "আপনার কার্ট",
-    send: "রান্নাঘরে পাঠান",
-    sending: "পাঠানো হচ্ছে…",
-    retry: "আবার চেষ্টা করুন",
-    sent: "পাঠানো হয়েছে · রান্নাঘরের অপেক্ষায়",
-    unreachable: "পাঠানো যায়নি। সংযোগ দেখে আবার চেষ্টা করুন।",
-    rejected: "পাঠানো যায়নি: কার্টের কিছু রান্নাঘর এখন নিতে পারছে না। কার্ট বদলে আবার পাঠান।",
-    tooSoon: "আপনি এইমাত্র একটি রাউন্ড পাঠিয়েছেন। {n} সেকেন্ড অপেক্ষা করে আবার পাঠান।",
-    tooManyLines: "একটি রাউন্ডে সর্বোচ্চ {n}টি লাইন থাকতে পারে। বাকিগুলো আরেকটি রাউন্ডে পাঠান।",
-    tooManyOfOne: "এক লাইনে একটি আইটেম সর্বোচ্চ {n}টি। আরও লাগলে আরেকটি রাউন্ডে পাঠান।",
-    tableFull: "এই টেবিলে ইতিমধ্যে {n}টি ফোন যোগ দিয়েছে। টেবিলের কারও সাথে একটি ফোন শেয়ার করুন।",
-    filters: "ফিল্টার",
-    vegetarian: "নিরামিষ",
-    noBeef: "গরুর মাংস ছাড়া",
-    nothingFits: "এই ফিল্টারে মেনুতে কিছু নেই।",
-    recommended: "প্রস্তাবিত",
-    soldOut: "আজ শেষ",
-    availableFrom: "পাওয়া যাবে",
-    tableCode: "আপনার টেবিল কোড দিন",
-    askStaff: "টেবিলের ৪ সংখ্যার কোডের জন্য স্টাফকে জিজ্ঞাসা করুন।",
-    codeLabel: "টেবিল কোড",
-    nameLabel: "আপনার নাম",
-    namePlaceholder: "যাতে টেবিলের সবাই আপনার পছন্দ বোঝে",
-    join: "টেবিলে যোগ দিন",
-    joining: "দেখা হচ্ছে…",
-    wrongCode: "ভুল কোড। আর {n} বার চেষ্টা করা যাবে।",
-    wrongCodeOneLeft: "ভুল কোড। আর ১ বার চেষ্টা করা যাবে।",
-    lockedOut: "অনেকবার ভুল কোড দেওয়া হয়েছে। ৫ মিনিট অপেক্ষা করুন বা স্টাফকে জিজ্ঞাসা করুন।",
-    tabs: "মেনু, অর্ডার ও বিল",
-    menuTab: "মেনু",
-    orderTab: "অর্ডার",
-    billTab: "বিল",
-    justPicked: "{guest} এইমাত্র {item} বাছলেন",
-    seeTablePicks: "টেবিলের পছন্দ দেখুন →",
-    pickedThis: "{guests} এটি বেছেছেন",
-    meToo: "+ আমিও",
-    picked: "{n}টি বাছা হয়েছে",
-    show: "দেখুন ▸",
-    hide: "লুকান ▾",
-    ourOrder: "টেবিল {table} · আমাদের অর্ডার",
-    everyoneSees: "এই টেবিলের সবাই একই তালিকা দেখে।",
-    pickingNow: "এখন বাছা হচ্ছে",
-    notSentYet: "বাছা হচ্ছে · এখনো পাঠানো হয়নি",
-    sentToKitchen: "রান্নাঘরে পাঠানো হয়েছে",
-    nothingSent: "এখনো কিছু পাঠানো হয়নি।",
-    round: "রাউন্ড {n}",
-    byYou: "আপনি পাঠিয়েছেন",
-    by: "{guest} পাঠিয়েছেন",
-    WaitingForKitchen: "রান্নাঘরের অপেক্ষায়",
-    Cooking: "রান্না হচ্ছে · ~{n} মিনিট",
-    CookingLate: "রান্না হচ্ছে · একটু বেশি সময় লাগছে",
-    Ready: "তৈরি",
-    Voided: "স্টাফ সরিয়ে দিয়েছেন",
-    acceptedNotice: "রাউন্ড {round} রান্না হচ্ছে · ~{n} মিনিট",
-    etaNotice: "রাউন্ড {round}-এর নতুন সময় · ~{n} মিনিট",
-    readyNotice: "রাউন্ড {round} তৈরি",
-    voidedNotice: "রাউন্ড {round} স্টাফ সরিয়ে দিয়েছেন",
-    itemVoidedNotice: "{item} স্টাফ সরিয়ে দিয়েছেন",
-    byStaff: "স্টাফ পাঠিয়েছেন",
-    removedByStaff: "স্টাফ সরিয়ে দিয়েছেন",
-    copyPicks: "{guest}-এর পছন্দ আমার কার্টে নিন",
-    copyMyPicks: "আমার পছন্দ আবার কার্টে নিন",
-    copyStaffPicks: "এই পছন্দগুলো আমার কার্টে নিন",
-    copied: "আপনার কার্টে যোগ হয়েছে। পাঠানোর আগে বদলাতে পারেন।",
-    skipped: "যোগ হয়নি: {items}।",
-    skippedVoided: "{item} (স্টাফ সরিয়ে দিয়েছেন)",
-    skippedSoldOut: "{item} (আজ শেষ)",
-    skippedNotOrderable: "{item} (এখন অর্ডার করা যাবে না)",
-    copyFailed: "নেওয়া যায়নি। সংযোগ দেখে আবার চেষ্টা করুন।",
-    alreadyOrdered: "আপনার টেবিল এটি আগেই {n}টি অর্ডার করেছে।",
-    billLater: "আপনার টেবিল অর্ডার করলে বিল এখানে দেখা যাবে।",
-    billEveryone: "এই টেবিলের সবাই একই বিল দেখে।",
-    subtotal: "উপমোট",
-    serviceCharge: "সার্ভিস চার্জ {n}%",
-    vat: "ভ্যাট {n}%",
-    vatIncluded: "ভ্যাট {n}% (দামের মধ্যে ধরা)",
-    rounding: "রাউন্ডিং",
-    total: "মোট",
-    askForBill: "বিল চান",
-    asking: "চাওয়া হচ্ছে…",
-    askFailed: "চাওয়া যায়নি। সংযোগ দেখে আবার চেষ্টা করুন।",
-    staffComing: "স্টাফ আপনার বিল নিয়ে আসছেন",
-    callWaiter: "ওয়েটার ডাকুন",
-    waiterCalledBy: "{guest} ওয়েটার ডেকেছেন",
-    waiterComing: "একজন ওয়েটার আসছেন",
-    cancelCall: "ডাক বাতিল করুন",
-    callFailed: "ডাকা যায়নি। সংযোগ দেখে আবার চেষ্টা করুন।",
-    callTooSoon: "একজন ওয়েটার আসছেন। স্টাফ সাড়া দেওয়ার এক মিনিট পরে আবার ডাকতে পারবেন।",
-    fromRestaurant: "রেস্টুরেন্ট থেকে",
-    closeMessage: "বার্তা বন্ধ করুন",
-    payAtCounter: "কাউন্টারে নগদ বা কার্ডে পরিশোধ করুন। পরিশোধের আগ পর্যন্ত আরও অর্ডার করতে পারেন।",
-    paidThanks: "পরিশোধ হয়েছে, ধন্যবাদ",
-    billNumber: "বিল নং {n}",
-    restaurantBin: "বিআইএন {bin}",
-    vatChallan: "ভ্যাট চালান {n}",
-    buyer: "ক্রেতা: {name} · বিআইএন {bin}",
-    lineVat: "প্রতিটি ভ্যাট ছাড়া {price} · ভ্যাট {rate}% {vat} · ভ্যাটসহ {total}",
-    paidCash: "নগদ",
-    paidCard: "কার্ড",
-    orderAgain: "আবার অর্ডার করতে QR কোড স্ক্যান করে আপনার টেবিলের নতুন টেবিল কোড দিন।",
-    discount: "ছাড়",
-    removedPhone: "স্টাফ এই ফোনটি টেবিলের অর্ডার থেকে সরিয়ে দিয়েছেন। ভুল হলে স্টাফকে বলুন।",
-  },
-} satisfies Record<Language, Record<string, string>>;
-
-type Words = (typeof WORDS)[Language];
-
-/** What the Guest has asked to see: only Vegetarian Menu Items, only those without beef, or both. */
-type Filters = { vegetarian: boolean; noBeef: boolean };
-
-const fits = (item: MenuItem, filters: Filters) =>
-  (!filters.vegetarian || item.tags.includes("Vegetarian")) && (!filters.noBeef || !item.tags.includes("ContainsBeef"));
-
-const toBanglaDigits = (text: string) => text.replace(/[0-9]/g, (d) => "০১২৩৪৫৬৭৮৯"[Number(d)]);
-
-/** A number as the Guest reads it: Bangla digits in Bangla. */
-const digits = (n: number, language: Language) => (language === "bn" ? toBanglaDigits(String(n)) : String(n));
-
-/** Words with their {placeholders} filled in. */
-const fill = (text: string, values: Record<string, string>) =>
-  text.replace(/\{(\w+)\}/g, (_, name: string) => values[name] ?? "");
-
 /** What a Guest who hit one of Khaidai's spam limits is told; `seconds` is how long to wait, for a Round too soon. */
 const limitWords = (limit: GuestLimit, seconds: number | null, language: Language, words: Words) => {
   const said: Record<GuestLimit, [text: string, n: number]> = {
@@ -462,100 +201,6 @@ const limitWords = (limit: GuestLimit, seconds: number | null, language: Languag
 
   return fill(text, { n: digits(n, language) });
 };
-
-/** Why a Menu Item can't be added now, "Sold out today" or "available from 7:00"; null when it can. */
-function whyNotOrderable(item: MenuItem, language: Language, words: Words): string | null {
-  if (item.soldOut) {
-    return words.soldOut;
-  }
-
-  if (item.availableFrom === null) {
-    return null;
-  }
-
-  const time = item.availableFrom.replace(/^0(?=\d:)/, "");
-
-  return language === "bn" ? `${toBanglaDigits(time)} থেকে ${words.availableFrom}` : `${words.availableFrom} ${time}`;
-}
-
-/** A Menu Item's badges and tags, the same on its Menu row and its detail page. */
-function Labels({ item, language, words }: { item: MenuItem; language: Language; words: Words }) {
-  const spice = spiceLabel(item.spiceLevel, language);
-  if (!item.recommended && item.tags.length === 0 && spice === null) {
-    return null;
-  }
-
-  return (
-    <span className="labels">
-      {item.recommended && <span className="badge">★ {words.recommended}</span>}
-      {item.tags.map((tag) => (
-        <span key={tag} className={`tag ${tag}`}>
-          {tagLabel(tag, language)}
-        </span>
-      ))}
-      {spice && <span className="tag spice">{spice}</span>}
-    </span>
-  );
-}
-
-/** The first letters of a name's first two words, "ML" for Mango Lassi; whole letters, Bangla ones too. */
-const initials = (name: string) =>
-  name
-    .split(/\s+/)
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((word) => Array.from(word)[0].toLocaleUpperCase())
-    .join("");
-
-/**
- * A Menu Item's thumbnail on its Menu row: its first photo, loaded only as it scrolls near, or else its initials on
- * its Category's colour. Either way it only shows what the row says in words, so screen readers skip it.
- */
-function Thumbnail({ item, name, colour }: { item: MenuItem; name: string; colour: string }) {
-  const photo = item.photos[0];
-
-  return photo ? (
-    <img
-      className="thumb"
-      src={photo.thumbnailUrl}
-      alt=""
-      width={88}
-      height={66}
-      loading="lazy"
-      decoding="async"
-      data-testid="thumbnail"
-    />
-  ) : (
-    <span className="thumb initials" style={{ background: colour }} aria-hidden="true" data-testid="initials">
-      {initials(name)}
-    </span>
-  );
-}
-
-/** A Menu Item's photos on its detail page, swiped through one at a time; the browser does the swiping. */
-function Gallery({ item, name, language, words }: { item: MenuItem; name: string; language: Language; words: Words }) {
-  if (item.photos.length === 0) {
-    return null;
-  }
-
-  const count = digits(item.photos.length, language);
-
-  return (
-    <div className="gallery" role="region" aria-label={words.photos} tabIndex={0}>
-      {item.photos.map((photo, i) => (
-        <img
-          key={photo.largeUrl}
-          src={photo.largeUrl}
-          alt={fill(words.photoOf, { item: name, n: digits(i + 1, language), count })}
-          width={960}
-          height={720}
-          loading={i === 0 ? "eager" : "lazy"}
-          decoding="async"
-        />
-      ))}
-    </div>
-  );
-}
 
 const lineKey = (menuItemId: string, optionIds: string[], note: string | null) =>
   JSON.stringify([menuItemId, [...optionIds].sort(), note ?? ""]);
@@ -908,11 +553,6 @@ export function TableOrdering({ tableKey, menu }: TableOrderingProps) {
     return item ? picked(item, line.optionIds).unitPricePoisha : 0;
   };
 
-  // The Menu as filtered: a Category left with nothing that fits isn't shown.
-  const shown = menu.categories
-    .map((category) => ({ category, items: category.items.filter((item) => fits(item, filters)) }))
-    .filter(({ items }) => items.length > 0);
-
   const count = cart.reduce((sum, l) => sum + l.quantity, 0);
   const total = cart.reduce((sum, l) => sum + unitPrice(l) * l.quantity, 0);
 
@@ -1170,57 +810,16 @@ export function TableOrdering({ tableKey, menu }: TableOrderingProps) {
         />
       ) : (
         <>
-          <nav className="chips" aria-label={words.categories}>
-            {shown.map(({ category }) => (
-              <a key={category.id} href={`#c-${category.id}`}>
-                {t(category.name)}
-              </a>
-            ))}
-          </nav>
-
-          <div className="filters" role="group" aria-label={words.filters}>
-            {(["vegetarian", "noBeef"] as const).map((filter) => (
-              <button
-                key={filter}
-                type="button"
-                aria-pressed={filters[filter]}
-                onClick={() => setFilters({ ...filters, [filter]: !filters[filter] })}
-              >
-                {words[filter]}
-              </button>
-            ))}
-          </div>
-
-          {shown.length === 0 && <p className="nothing">{words.nothingFits}</p>}
-
-          {shown.map(({ category, items }) => (
-            <section key={category.id} id={`c-${category.id}`} className="category">
-              <h2>{t(category.name)}</h2>
-
-              {items.map((item) => {
-                const by = pickedBy(item.id);
-
-                return (
-                  <div className={canOrder(item) ? "item" : "item greyed"} key={item.id} data-testid="menu-item">
-                    <button type="button" className="open" onClick={() => openDetail(item.id)}>
-                      <Thumbnail item={item} name={t(item.name)} colour={category.colour} />
-                      <span className="text">
-                        <b>{t(item.name)}</b>
-                        {t(item.shortDescription) && <span className="short">{t(item.shortDescription)}</span>}
-                        <Labels item={item} language={language} words={words} />
-                        {by.length > 0 && <span className="picked-by">👀 {fill(words.pickedThis, { guests: by.join(", ") })}</span>}
-                        <span className="meta">
-                          {servesLabel(item, language) && <span>{servesLabel(item, language)}</span>}
-                          <span className="price">{formatTaka(item.pricePoisha)}</span>
-                        </span>
-                      </span>
-                    </button>
-                    {rowControl(item)}
-                  </div>
-                );
-              })}
-            </section>
-          ))}
+          <MenuSections
+            categories={menu.categories}
+            language={language}
+            words={words}
+            filters={filters}
+            onFilters={setFilters}
+            onOpen={openDetail}
+            pickedBy={pickedBy}
+            control={rowControl}
+          />
         </>
       )}
 
@@ -1738,132 +1337,6 @@ function timeline(rounds: OrderRound[], messages: TableMessage[]) {
   ];
 
   return entries.sort((a, b) => a.at - b.at);
-}
-
-/**
- * A Menu Item's detail page: everything about it, its Option Groups to answer and a note to add. The price and
- * serves-N follow the picks, and it can't be added until every required group is answered.
- */
-function ItemDetail({
-  item,
-  language,
-  words,
-  alreadyOrdered,
-  onAdd,
-}: {
-  item: MenuItem;
-  language: Language;
-  words: Words;
-  /** How many of it the Table's Rounds hold already. */
-  alreadyOrdered: number;
-  onAdd: (optionIds: string[], note: string | null) => void;
-}) {
-  const [picks, setPicks] = useState<string[]>([]);
-  const [note, setNote] = useState("");
-  const t = (text: Bilingual) => inLanguage(text, language);
-
-  const withPicks = picked(item, picks);
-  const serves = servesLabel(withPicks.serves, language);
-  const whyNot = whyNotOrderable(item, language, words);
-
-  /** Picks within one group: one replaces the other in a pick-one group; several add up to the maximum. */
-  const pick = (group: OptionGroup, optionId: string | null, on: boolean) => {
-    const others = picks.filter((id) => !group.options.some((o) => o.id === id));
-    const inGroup = picks.filter((id) => group.options.some((o) => o.id === id));
-
-    if (!group.pickSeveral) {
-      setPicks(optionId ? [...others, optionId] : others);
-    } else if (optionId) {
-      setPicks(on ? [...picks, optionId] : [...others, ...inGroup.filter((id) => id !== optionId)]);
-    }
-  };
-
-  return (
-    <article className="detail">
-      <button type="button" className="back" onClick={() => history.back()}>
-        {words.back}
-      </button>
-      <Gallery item={item} name={t(item.name)} language={language} words={words} />
-      <h2>{t(item.name)}</h2>
-      <Labels item={item} language={language} words={words} />
-      {whyNot && <p className="why-not">{whyNot}</p>}
-      <p className="price">
-        <b>{formatTaka(withPicks.unitPricePoisha)}</b>
-        {serves && <span className="serves">{serves}</span>}
-      </p>
-      {alreadyOrdered > 0 && <p className="already">{fill(words.alreadyOrdered, { n: digits(alreadyOrdered, language) })}</p>}
-      {t(item.shortDescription) && <p className="short">{t(item.shortDescription)}</p>}
-      {t(item.longDescription) && <p className="long">{t(item.longDescription)}</p>}
-      {t(item.ingredients) && (
-        <section>
-          <h3>{words.ingredients}</h3>
-          <p>{t(item.ingredients)}</p>
-        </section>
-      )}
-
-      {item.optionGroups.map((group) => {
-        const picked = group.options.filter((o) => picks.includes(o.id)).length;
-        const full = picked >= mostPicks(group);
-
-        return (
-          <fieldset key={group.id} className="group">
-            <legend>
-              {t(group.name)}
-              <small>
-                {group.required ? words.required : ""}
-                {group.pickSeveral && group.maxPicks !== null && ` ${words.pickUpTo} ${group.maxPicks}`}
-              </small>
-            </legend>
-
-            {!group.pickSeveral && !group.required && (
-              <label className="pick">
-                <input type="radio" name={group.id} checked={picked === 0} onChange={() => pick(group, null, true)} />
-                <span>{words.none}</span>
-              </label>
-            )}
-
-            {group.options.map((option) => {
-              const on = picks.includes(option.id);
-
-              return (
-                <label key={option.id} className="pick">
-                  <input
-                    type={group.pickSeveral ? "checkbox" : "radio"}
-                    name={group.id}
-                    checked={on}
-                    disabled={group.pickSeveral && !on && full}
-                    onChange={(e) => pick(group, option.id, e.target.checked)}
-                  />
-                  <span>{t(option.name)}</span>
-                  {option.priceAdditionPoisha > 0 && <span className="extra">+ {formatTaka(option.priceAdditionPoisha)}</span>}
-                </label>
-              );
-            })}
-          </fieldset>
-        );
-      })}
-
-      <label className="note-field">
-        {words.note}
-        <textarea
-          rows={2}
-          maxLength={MAX_NOTE_LENGTH}
-          placeholder={words.notePlaceholder}
-          value={note}
-          onChange={(e) => setNote(e.target.value)}
-        />
-      </label>
-
-      <button
-        type="button"
-        className="send"
-        disabled={!withPicks.complete || whyNot !== null}
-        onClick={() => onAdd(withPicks.options.map((o) => o.id), note.trim() || null)}
-      >
-        {words.addToCart} · {formatTaka(withPicks.unitPricePoisha)}
-      </button>
-    </article>
-  );
 }
 
 /**

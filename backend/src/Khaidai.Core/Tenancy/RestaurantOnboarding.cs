@@ -7,10 +7,16 @@ namespace Khaidai.Core.Tenancy;
 public sealed record NewRestaurant(string NameEn, string NameBn, string Slug, string OwnerName, string OwnerPhone);
 
 /// <summary>
-/// Khaidai Admin creates a Restaurant together with its first Owner, who claims the account by choosing a PIN.
+/// Khaidai Admin creates a Restaurant together with its first Owner, who claims the account by choosing a PIN, and
+/// alone changes its slug later.
 /// </summary>
 public sealed class RestaurantOnboarding(KhaidaiDb db, TimeProvider clock)
 {
+    private static readonly Refusal BadSlug = Refusal.Invalid(
+        "A slug is 3 to 40 lowercase letters and digits, joined by single hyphens, like star-kabab.");
+
+    private static readonly Refusal SlugTaken = Refusal.Conflict("Another Restaurant has that slug.");
+
     /// <summary>Every Restaurant on Khaidai, by English name, for Khaidai Admin to pick one.</summary>
     public async Task<IReadOnlyList<Restaurant>> All() => await db.Restaurants.OrderBy(r => r.NameEn).ToListAsync();
 
@@ -48,8 +54,36 @@ public sealed class RestaurantOnboarding(KhaidaiDb db, TimeProvider clock)
             db.ChangeTracker.Clear();
 
             return unique.TableName == "Restaurants"
-                ? Refusal.Conflict("Another Restaurant has that slug.")
+                ? SlugTaken
                 : Refusal.Conflict(PhoneNumber.Taken);
+        }
+
+        return restaurant;
+    }
+
+    /// <summary>
+    /// Gives the Restaurant a new slug, which breaks its old public link on every poster: Khaidai Admin's to do
+    /// alone, and deliberately. The unit of work is scoped to the Restaurant already.
+    /// </summary>
+    public async Task<Outcome<Restaurant>> ChangeSlug(string slug)
+    {
+        if (!Restaurant.IsWellFormedSlug(slug))
+        {
+            return BadSlug;
+        }
+
+        var restaurant = await db.Restaurants.SingleAsync(r => r.Id == db.RestaurantId);
+        restaurant.Slug = slug;
+
+        try
+        {
+            await db.SaveChangesAsync();
+        }
+        catch (DbUpdateException e) when (e.UniqueViolation() is not null)
+        {
+            db.ChangeTracker.Clear();
+
+            return SlugTaken;
         }
 
         return restaurant;
@@ -64,7 +98,7 @@ public sealed class RestaurantOnboarding(KhaidaiDb db, TimeProvider clock)
 
         if (!Restaurant.IsWellFormedSlug(request.Slug))
         {
-            return "A slug is 3 to 40 lowercase letters and digits, joined by single hyphens, like star-kabab.";
+            return BadSlug.Message;
         }
 
         if (string.IsNullOrWhiteSpace(request.OwnerName))

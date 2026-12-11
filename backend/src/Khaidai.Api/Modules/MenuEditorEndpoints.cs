@@ -139,7 +139,7 @@ public static class MenuEditorEndpoints
         menu.MapPost(
             "/items/{id:guid}/photos",
             async (Guid id, HttpRequest request, ClaimsPrincipal user, MenuPhotos photos, IMediaUrls urls) =>
-                await photos.Add(editorOf(user), id, await Upload(request), request.ContentType)
+                await photos.Add(editorOf(user), id, await request.ReadPhoto(), request.ContentType)
                     .Answer(photo => Results.Ok(ToDto(photo, urls))));
 
         menu.MapDelete(
@@ -227,24 +227,6 @@ public static class MenuEditorEndpoints
             tags,
             r.SpiceLevel,
             r.Recommended);
-    }
-
-    /// <summary>
-    /// The upload's bytes, read no further than one past the most a photo may have, so an oversized upload is
-    /// refused by the photo rule (<see cref="MenuPhotos.MaxBytes"/>) without being read in full.
-    /// </summary>
-    private static async Task<byte[]> Upload(HttpRequest request)
-    {
-        using var bytes = new MemoryStream();
-        var buffer = new byte[81_920];
-        int read;
-        while (bytes.Length <= MenuPhotos.MaxBytes
-               && (read = await request.Body.ReadAsync(buffer, request.HttpContext.RequestAborted)) > 0)
-        {
-            bytes.Write(buffer, 0, read);
-        }
-
-        return bytes.ToArray();
     }
 
     /// <summary>A Category added or changed, as the editor shows it; its Menu Items aren't sent again.</summary>

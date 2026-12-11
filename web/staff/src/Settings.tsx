@@ -11,10 +11,11 @@ import {
 } from "@khaidai/api-client";
 import { Field, Problem, useSubmit } from "./forms";
 import { Loaded, useScreenData } from "./outcomes";
+import { ProfileSettings } from "./Profile";
 
 /**
- * The Settings screen at /settings, for Managers and Owners: when the server raises things on the Alerts screen, and
- * how Bills are worked out.
+ * The Settings screen at /settings, for Managers and Owners: Go live and the profile Guests read, when the server
+ * raises things on the Alerts screen, and how Bills are worked out.
  */
 export function Settings() {
   const { state, reload } = useScreenData(getSettings);
@@ -23,6 +24,9 @@ export function Settings() {
   return (
     <main className="settings">
       <h1>Settings</h1>
+      <ProfileSettings />
+
+      <h2>Alerts</h2>
       <Loaded state={state} loading="Loading the settings…">
         {(settings) => <SettingsForm settings={settings} onSaved={reload} />}
       </Loaded>

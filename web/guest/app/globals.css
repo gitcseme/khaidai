@@ -147,3 +147,15 @@ button { font: inherit; cursor: pointer; border: 0; }
 .notice.staffComing { background: #fff9db; color: #e67700; }
 .paid-thanks { margin: 4px 0 8px; padding: 10px 12px; border-radius: 10px; background: #ebfbee; color: #2b8a3e; font-weight: 700; }
 .bill-lines .row small { display: block; }
+/* A Restaurant's public page: its cover, then its logo and names, where it is, its hours and a number to call. */
+.public { padding-bottom: 24px; }
+.cover { display: block; width: 100%; height: auto; aspect-ratio: 640 / 336; object-fit: cover; background: var(--line); }
+.profile .logo { flex: none; width: 56px; height: 56px; border-radius: 12px; object-fit: cover; background: var(--line); }
+.profile .about { flex-basis: 100%; margin: 0; display: grid; gap: 4px; font-size: 14px; }
+.profile .about div { display: flex; flex-wrap: wrap; gap: 0 6px; }
+.profile .about dt { color: var(--mute); }
+.profile .about dd { margin: 0; white-space: pre-line; }
+.profile .call { flex-basis: 100%; display: block; text-align: center; background: var(--brand); color: #fff; border-radius: 10px; padding: 11px; font-weight: 700; text-decoration: none; }
+/* From a distance nothing is ordered: the strip says so above the Menu. */
+.distance { margin: 0; padding: 8px 16px; background: #eef4ff; color: #1c4587; font-size: 13px; font-weight: 700; border-bottom: 1px solid var(--line); }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }

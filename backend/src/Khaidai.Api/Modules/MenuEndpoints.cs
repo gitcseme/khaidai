@@ -63,24 +63,69 @@ public static class MenuEndpoints
     /// <param name="ServesMin">With <paramref name="ServesMax"/>, the serves-N picking it gives; null leaves the Menu Item's.</param>
     public sealed record OptionDto(Guid Id, Bilingual Name, long PriceAdditionPoisha, int? ServesMin, int? ServesMax);
 
+    /// <summary>A Restaurant's public page: its profile, above the same Menu as at its Tables.</summary>
+    /// <param name="Area">The Area it is in; null until its Manager picks one.</param>
+    /// <param name="Phone">The number Guests tap to call, as the Restaurant wrote it; null for none.</param>
+    /// <param name="LogoUrl">Its logo, 192 × 192; null for none.</param>
+    /// <param name="CoverUrl">Its cover photo for the page, 640 × 336; null for none.</param>
+    /// <param name="PreviewImageUrl">Its cover in the shape link previews show, 1200 × 630; null for none.</param>
+    /// <param name="DefaultLanguage">"en" or "bn": the language the Restaurant shows Guests first.</param>
+    public sealed record PublicRestaurantDto(
+        Bilingual Name,
+        string Slug,
+        RestaurantEndpoints.AreaDto? Area,
+        string? Address,
+        string? Phone,
+        string? OpeningHours,
+        string? LogoUrl,
+        string? CoverUrl,
+        string? PreviewImageUrl,
+        string DefaultLanguage,
+        IReadOnlyList<MenuCategoryDto> Categories);
+
     public static void MapMenu(this IEndpointRouteBuilder app)
     {
         app.MapTableGroup().MapGet("/menu", async (string tableKey, GuestMenu guestMenu, IMediaUrls urls) =>
             ToDto(await guestMenu.AtTable(tableKey), urls));
+
+        // The public link khaidai.app/r/<slug>, opened from anywhere: nothing is ordered from it.
+        app.MapPublicRestaurantGroup().MapGet("", async (GuestMenu guestMenu, IMediaUrls urls) =>
+            ToDto(await guestMenu.FromADistance(), urls));
     }
 
     private static MenuDto ToDto(GuestMenuView menu, IMediaUrls urls) => new(
         new Bilingual(menu.Restaurant.NameEn, menu.Restaurant.NameBn),
         menu.Table.Label,
         menu.Restaurant.DefaultLanguage.Code(),
-        menu.Categories
+        ToDto(menu.Categories, urls));
+
+    private static PublicRestaurantDto ToDto(PublicMenuView menu, IMediaUrls urls)
+    {
+        var r = menu.Restaurant;
+
+        return new PublicRestaurantDto(
+            new Bilingual(r.NameEn, r.NameBn),
+            r.Slug,
+            menu.Area is { } area ? RestaurantEndpoints.ToDto(area) : null,
+            r.Address,
+            r.Phone,
+            r.OpeningHours,
+            RestaurantEndpoints.UrlOf(r, ProfilePhoto.Logo, ProfilePhoto.LogoSize, urls),
+            RestaurantEndpoints.UrlOf(r, ProfilePhoto.Cover, ProfilePhoto.CoverSize, urls),
+            RestaurantEndpoints.UrlOf(r, ProfilePhoto.Cover, ProfilePhoto.PreviewSize, urls),
+            r.DefaultLanguage.Code(),
+            ToDto(menu.Categories, urls));
+    }
+
+    private static List<MenuCategoryDto> ToDto(IReadOnlyList<GuestSection> sections, IMediaUrls urls) =>
+        sections
             .Select(c => new MenuCategoryDto(
                 c.Category.Id,
                 c.Category.Name,
                 ToDto(c.Category.ServingHours),
                 c.Items.Select(i => ToDto(i, urls)).ToList(),
                 c.Category.Colour))
-            .ToList());
+            .ToList();
 
     private static MenuItemDto ToDto(GuestItem shown, IMediaUrls urls)
     {

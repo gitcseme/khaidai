@@ -13,16 +13,7 @@ namespace Khaidai.Core.Menu;
 /// </summary>
 public sealed class MenuPhotos(KhaidaiDb db, IMediaStore store, TimeProvider clock, ILogger<MenuPhotos> logger)
 {
-    /// <summary>The largest upload: far above what the browser sends after compressing, far below a raw photo.</summary>
-    public const int MaxBytes = 5 * 1024 * 1024;
-
-    /// <summary>The most pixels a photo may have: more than any phone camera takes, and safe to decode.</summary>
-    public const long MaxPixels = 50_000_000;
-
     private static readonly MenuPhotoSize Largest = MenuPhotoSize.Large;
-
-    private static readonly Refusal Unreadable =
-        Refusal.Invalid("That file isn't a photo Khaidai can read. Use a JPEG, PNG or WebP image.");
 
     /// <summary>
     /// Adds a photo after the Menu Item's others, if it is an image big enough for every size, and the Menu Item has
@@ -30,35 +21,10 @@ public sealed class MenuPhotos(KhaidaiDb db, IMediaStore store, TimeProvider clo
     /// </summary>
     public async Task<Outcome<MenuItemPhoto>> Add(Editor editor, Guid itemId, byte[] content, string? contentType)
     {
-        if (contentType is null || MediaKeys.ExtensionOf(contentType) is not { } extension)
+        var check = PhotoUploads.Check(content, contentType, Largest.Width, Largest.Height);
+        if (check is not Outcome<string>.Done { Value: var extension })
         {
-            return Refusal.Invalid("A photo is a JPEG, PNG or WebP image.");
-        }
-
-        if (content.Length > MaxBytes)
-        {
-            return Refusal.Invalid($"A photo is at most {MaxBytes / 1024 / 1024} MB.");
-        }
-
-        if (Images.SizeOf(content) is not { } size)
-        {
-            return Unreadable;
-        }
-
-        // Checked before it is decoded: a small file can claim a huge image, which would take gigabytes to decode.
-        if (size.Pixels > MaxPixels)
-        {
-            return Refusal.Invalid($"A photo is at most {MaxPixels / 1_000_000} megapixels.");
-        }
-
-        if (size.Width < Largest.Width || size.Height < Largest.Height)
-        {
-            return Refusal.Invalid($"A photo is at least {Largest.Width} × {Largest.Height} pixels, so it stays sharp.");
-        }
-
-        if (!Images.Decodes(content))
-        {
-            return Unreadable;
+            return ((Outcome<string>.Refused)check).Refusal;
         }
 
         await using var transaction = await db.Database.BeginTransactionAsync();

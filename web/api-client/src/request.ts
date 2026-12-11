@@ -95,7 +95,9 @@ export async function request<T>(
 function failure(status: number, problem: Problem, rejects: readonly number[]): Failure {
   const detail = problem.detail ?? null;
 
-  if (status >= 500) {
+  // A server error, or a proxy that couldn't reach the API. A 503 the API itself answered with words, such as
+  // "Opening soon.", is a refusal like any other.
+  if (status >= 500 && !(status === 503 && detail !== null)) {
     return { kind: "unreachable" };
   }
 

@@ -1,6 +1,15 @@
 import { useCallback, useMemo, useState, type FormEvent } from "react";
 import {
   addAdmin,
+  addArea,
+  areaLabel,
+  changeArea,
+  changeSlug,
+  getAreas,
+  removeArea,
+  setOffline,
+  type AdminRestaurant,
+  type Area,
   adminMenuEditor,
   adminSignIn,
   adminSignOut,
@@ -55,6 +64,7 @@ export function AdminApp({ route }: { route: Extract<Route, { name: "backOffice"
             ) : (
               <main className="back-office">
                 <Restaurants />
+                <Areas />
                 <CreateRestaurant />
                 <AddAdmin />
               </main>
@@ -191,9 +201,12 @@ function MediaLimitsForm({ slug, limits, onSaved }: { slug: string; limits: Medi
   );
 }
 
-/** Every Restaurant, each with a link to edit its Menu on its behalf. */
+/**
+ * Every Restaurant: whether Guests can open it, a link to edit its Menu on its behalf, taking it offline and back,
+ * and changing its slug, which only Khaidai Admin does.
+ */
 function Restaurants() {
-  const { state } = useScreenData(getAdminRestaurants);
+  const { state, reload } = useScreenData(getAdminRestaurants);
 
   return (
     <section className="panel">
@@ -205,18 +218,168 @@ function Restaurants() {
           ) : (
             <ul className="restaurants">
               {restaurants.map((r) => (
-                <li key={r.slug}>
-                  <span>
-                    {r.name.en} <span lang="bn">{r.name.bn}</span>
-                  </span>
-                  <a href={pathOf({ name: "adminMenu", slug: r.slug })}>Edit Menu</a>
-                </li>
+                <AdminRestaurantRow key={r.slug} restaurant={r} onChanged={reload} />
               ))}
             </ul>
           )
         }
       </Loaded>
     </section>
+  );
+}
+
+function AdminRestaurantRow({ restaurant: r, onChanged }: { restaurant: AdminRestaurant; onChanged: () => Promise<void> }) {
+  const [editingSlug, setEditingSlug] = useState(false);
+  const [slug, setSlug] = useState(r.slug);
+  const { error, busy, run, submit } = useSubmit();
+  const state = r.offline ? "Offline" : r.live ? "Live" : "Not live yet";
+
+  const saveSlug = (e: FormEvent) =>
+    submit(
+      e,
+      () => changeSlug(r.slug, slug),
+      async () => {
+        setEditingSlug(false);
+        await onChanged();
+      },
+    );
+
+  return (
+    <li data-testid="admin-restaurant">
+      <span>
+        {r.name.en} <span lang="bn">{r.name.bn}</span> · {r.slug} <span className="state">{state}</span>
+      </span>
+      <a href={pathOf({ name: "adminMenu", slug: r.slug })}>Edit Menu</a>
+      <button type="button" className="link" disabled={busy} onClick={() => void run(() => setOffline(r.slug, !r.offline), onChanged)}>
+        {r.offline ? `Bring ${r.name.en} back online` : `Take ${r.name.en} offline`}
+      </button>
+      <button type="button" className="link" onClick={() => setEditingSlug(!editingSlug)}>
+        Change slug
+      </button>
+      {editingSlug && (
+        <form onSubmit={saveSlug}>
+          <p className="hint">The old public link stops working, on every poster and QR card that prints it.</p>
+          <Field label={`New slug for ${r.name.en}`}>
+            <input
+              required
+              pattern="[a-z0-9]+(-[a-z0-9]+)*"
+              minLength={3}
+              maxLength={40}
+              value={slug}
+              onChange={(e) => setSlug(e.target.value.toLowerCase())}
+            />
+          </Field>
+          <button type="submit" disabled={busy}>
+            Save slug
+          </button>
+        </form>
+      )}
+      <Problem error={error} />
+    </li>
+  );
+}
+
+/** Khaidai Admin's Area list (city › area): Restaurants pick their Area from it, and Guests filter the finder by it. */
+function Areas() {
+  const { state, reload } = useScreenData(getAreas);
+
+  return (
+    <section className="panel">
+      <h1>Areas</h1>
+      <Loaded state={state} loading="Loading…">
+        {(areas) => (
+          <>
+            {areas.length === 0 ? (
+              <p className="empty">No Areas yet.</p>
+            ) : (
+              <ul className="areas">
+                {areas.map((area) => (
+                  <AreaRow key={area.id} area={area} onChanged={reload} />
+                ))}
+              </ul>
+            )}
+            <AreaForm onSaved={reload} />
+          </>
+        )}
+      </Loaded>
+    </section>
+  );
+}
+
+function AreaRow({ area, onChanged }: { area: Area; onChanged: () => Promise<void> }) {
+  const [editing, setEditing] = useState(false);
+  const { error, busy, run } = useSubmit();
+  const label = areaLabel(area, "en");
+
+  return (
+    <li>
+      <span>
+        {label} <span lang="bn">{areaLabel(area, "bn")}</span>
+      </span>
+      <button type="button" className="link" onClick={() => setEditing(!editing)}>
+        Correct
+      </button>
+      <button type="button" className="link danger" disabled={busy} onClick={() => void run(() => removeArea(area.id), onChanged)}>
+        Remove {label}
+      </button>
+      {editing && (
+        <AreaForm
+          area={area}
+          onSaved={async () => {
+            setEditing(false);
+            await onChanged();
+          }}
+        />
+      )}
+      <Problem error={error} />
+    </li>
+  );
+}
+
+/** Adds an Area, or corrects `area`: its city and name, each in English and Bangla. */
+function AreaForm({ area, onSaved }: { area?: Area; onSaved: () => Promise<void> }) {
+  const [cityEn, setCityEn] = useState(area?.city.en ?? "");
+  const [cityBn, setCityBn] = useState(area?.city.bn ?? "");
+  const [nameEn, setNameEn] = useState(area?.name.en ?? "");
+  const [nameBn, setNameBn] = useState(area?.name.bn ?? "");
+  const { error, busy, submit } = useSubmit();
+
+  const save = (e: FormEvent) =>
+    submit(
+      e,
+      () => {
+        const draft = { cityEn, cityBn, nameEn, nameBn };
+
+        return area ? changeArea(area.id, draft) : addArea(draft);
+      },
+      async () => {
+        if (!area) {
+          setNameEn("");
+          setNameBn("");
+        }
+        await onSaved();
+      },
+    );
+
+  return (
+    <form onSubmit={save}>
+      <Field label="City in English">
+        <input required maxLength={60} placeholder="Dhaka" value={cityEn} onChange={(e) => setCityEn(e.target.value)} />
+      </Field>
+      <Field label="City in Bangla">
+        <input required lang="bn" maxLength={60} placeholder="ঢাকা" value={cityBn} onChange={(e) => setCityBn(e.target.value)} />
+      </Field>
+      <Field label="Area in English">
+        <input required maxLength={60} placeholder="Dhanmondi" value={nameEn} onChange={(e) => setNameEn(e.target.value)} />
+      </Field>
+      <Field label="Area in Bangla">
+        <input required lang="bn" maxLength={60} placeholder="ধানমন্ডি" value={nameBn} onChange={(e) => setNameBn(e.target.value)} />
+      </Field>
+      <Problem error={error} />
+      <button type="submit" disabled={busy}>
+        {area ? "Save Area" : "Add Area"}
+      </button>
+    </form>
   );
 }
 

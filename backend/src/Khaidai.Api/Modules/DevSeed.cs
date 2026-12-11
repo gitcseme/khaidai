@@ -22,7 +22,7 @@ public static class DevSeed
     public static async Task Run(KhaidaiDb db, TimeProvider clock)
     {
         var restaurant = await db.Restaurants.SingleOrDefaultAsync(r => r.Slug == RestaurantSlug)
-            ?? await AddRestaurant(db);
+            ?? await AddRestaurant(db, clock);
 
         await db.ScopeTo(restaurant.Id);
         await AddStaff(db, clock, restaurant, "Demo Kitchen", KitchenPhone, StaffRoles.Kitchen);
@@ -50,7 +50,7 @@ public static class DevSeed
         await db.SaveChangesAsync();
     }
 
-    private static async Task<Restaurant> AddRestaurant(KhaidaiDb db)
+    private static async Task<Restaurant> AddRestaurant(KhaidaiDb db, TimeProvider clock)
     {
         var restaurant = new Restaurant
         {
@@ -58,6 +58,9 @@ public static class DevSeed
             NameEn = "Star Kabab",
             NameBn = "স্টার কাবাব",
             Slug = RestaurantSlug,
+
+            // Gone live, so its Table opens straight away.
+            LiveSince = clock.GetUtcNow(),
         };
 
         var table = new Table

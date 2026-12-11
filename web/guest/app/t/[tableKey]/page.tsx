@@ -1,5 +1,6 @@
 import { notFound } from "next/navigation";
-import { getTableMenu } from "@khaidai/api-client";
+import { getTableMenu, isOpeningSoon } from "@khaidai/api-client";
+import { OpeningSoon } from "../../menu/OpeningSoon";
 import { TableOrdering } from "./TableOrdering";
 
 const api = process.env.KHAIDAI_API_URL ?? "http://localhost:5080";
@@ -20,6 +21,11 @@ export default async function TablePage({ params }: TablePageProps) {
   // A Manager deleted the Table, so its QR code no longer works.
   if (menu.kind === "rejected" && menu.status === 410) {
     return <TableGone />;
+  }
+
+  // The Restaurant hasn't gone live, or Khaidai Admin has taken it offline.
+  if (isOpeningSoon(menu)) {
+    return <OpeningSoon />;
   }
 
   if (menu.kind !== "ok") {

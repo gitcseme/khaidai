@@ -1057,10 +1057,51 @@ namespace Khaidai.Core.Data.Migrations
                     b.ToTable("StaffSessions");
                 });
 
+            modelBuilder.Entity("Khaidai.Core.Tenancy.Area", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("CityBn")
+                        .IsRequired()
+                        .HasMaxLength(60)
+                        .HasColumnType("character varying(60)");
+
+                    b.Property<string>("CityEn")
+                        .IsRequired()
+                        .HasMaxLength(60)
+                        .HasColumnType("character varying(60)");
+
+                    b.Property<string>("NameBn")
+                        .IsRequired()
+                        .HasMaxLength(60)
+                        .HasColumnType("character varying(60)");
+
+                    b.Property<string>("NameEn")
+                        .IsRequired()
+                        .HasMaxLength(60)
+                        .HasColumnType("character varying(60)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CityEn", "NameEn")
+                        .IsUnique();
+
+                    b.ToTable("Areas");
+                });
+
             modelBuilder.Entity("Khaidai.Core.Tenancy.Restaurant", b =>
                 {
                     b.Property<Guid>("Id")
                         .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Address")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<Guid?>("AreaId")
                         .HasColumnType("uuid");
 
                     b.Property<string>("Bin")
@@ -1069,6 +1110,9 @@ namespace Khaidai.Core.Data.Migrations
 
                     b.Property<TimeOnly>("BusinessDayCutoff")
                         .HasColumnType("time without time zone");
+
+                    b.Property<Guid?>("CoverId")
+                        .HasColumnType("uuid");
 
                     b.Property<string>("DefaultLanguage")
                         .IsRequired()
@@ -1083,6 +1127,12 @@ namespace Khaidai.Core.Data.Migrations
                     b.Property<int>("LastBillNumber")
                         .HasColumnType("integer");
 
+                    b.Property<DateTimeOffset?>("LiveSince")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("LogoId")
+                        .HasColumnType("uuid");
+
                     b.Property<int>("MaxPhotosPerMenuItem")
                         .HasColumnType("integer");
 
@@ -1093,6 +1143,17 @@ namespace Khaidai.Core.Data.Migrations
                     b.Property<string>("NameEn")
                         .IsRequired()
                         .HasColumnType("text");
+
+                    b.Property<DateTimeOffset?>("OfflineSince")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("OpeningHours")
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)");
+
+                    b.Property<string>("Phone")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
 
                     b.Property<bool>("PricesIncludeVat")
                         .HasColumnType("boolean");
@@ -1108,6 +1169,8 @@ namespace Khaidai.Core.Data.Migrations
                         .HasColumnType("integer");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("AreaId");
 
                     b.HasIndex("Slug")
                         .IsUnique();
@@ -1409,6 +1472,14 @@ namespace Khaidai.Core.Data.Migrations
                         .HasForeignKey("StaffMemberId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
+                });
+
+            modelBuilder.Entity("Khaidai.Core.Tenancy.Restaurant", b =>
+                {
+                    b.HasOne("Khaidai.Core.Tenancy.Area", null)
+                        .WithMany()
+                        .HasForeignKey("AreaId")
+                        .OnDelete(DeleteBehavior.Restrict);
                 });
 
             modelBuilder.Entity("Khaidai.Core.Tenancy.Table", b =>
