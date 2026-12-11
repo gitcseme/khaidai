@@ -578,6 +578,41 @@ export const getWaiterCalls = () => request<StaffWaiterCall[]>("/api/staff/waite
 export const goToWaiterCall = (callId: string) =>
   request<void>(`/api/staff/waiter-calls/${callId}/going`, { method: "POST" });
 
+// ---- Table Messages: any Staff member sends one from a Table's card; every phone at the Table reads it ----
+
+/** The fixed Table Messages, sent with one tap. */
+export type TableMessagePreset = "FoodLate" | "ComeToCounter" | "KitchenClosingSoon" | "ItemNoLongerAvailable";
+
+/** Each preset's words in English and Bangla, in the order Staff see them; each phone reads its Guest's language. */
+export const TABLE_MESSAGE_PRESETS: Record<TableMessagePreset, { en: string; bn: string }> = {
+  FoodLate: { en: "Your food will be a little late", bn: "আপনার খাবার আসতে একটু দেরি হবে" },
+  ComeToCounter: { en: "Please come to the counter", bn: "অনুগ্রহ করে কাউন্টারে আসুন" },
+  KitchenClosingSoon: { en: "The kitchen closes in 15 minutes", bn: "১৫ মিনিট পর রান্নাঘর বন্ধ হয়ে যাবে" },
+  ItemNoLongerAvailable: {
+    en: "We're sorry, an item you ordered is no longer available",
+    bn: "দুঃখিত, আপনার অর্ডার করা একটি আইটেম আর পাওয়া যাচ্ছে না",
+  },
+};
+
+/** The longest text Staff may write in a Table Message. */
+export const MAX_TABLE_MESSAGE_LENGTH = 160;
+
+/** A Table Message as every phone at the Table reads it: a preset or Staff's own text, signed by the Restaurant. */
+export type TableMessage =
+  | { id: string; preset: TableMessagePreset; text: null; sentAt: string }
+  | { id: string; preset: null; text: string; sentAt: string };
+
+/** What a Table Message says in `language`: a preset in the Guest's language, or Staff's own text as written. */
+export const tableMessageText = (message: TableMessage, language: Language) =>
+  message.preset ? TABLE_MESSAGE_PRESETS[message.preset][language] : message.text;
+
+/** The visit's messages, oldest first. Only a phone that entered the Table Code reads them (forbidden otherwise). */
+export const getTableMessages = (tableKey: string) => request<TableMessage[]>(`${tablePath(tableKey)}/messages`);
+
+/** Sends a preset or free text; rejected (429) over the Table's limit, saying how long to wait. */
+export const sendTableMessage = (tableId: string, message: { preset: TableMessagePreset } | { text: string }) =>
+  request<void>(`/api/staff/tables/${tableId}/messages`, { method: "POST", body: JSON.stringify(message) });
+
 // ---- Settling the Bill: Payments at the counter, the Bill number, and the paid Bill the phones keep ----
 
 export type PaymentMethod = "Cash" | "Card";

@@ -824,6 +824,50 @@ namespace Khaidai.Core.Data.Migrations
                     b.ToTable("TableCodeGuesses");
                 });
 
+            modelBuilder.Entity("Khaidai.Core.Ordering.TableMessage", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Preset")
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)");
+
+                    b.Property<Guid>("RestaurantId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("SentAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("SentByName")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<Guid>("SentByStaffId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("TableId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Text")
+                        .HasMaxLength(160)
+                        .HasColumnType("character varying(160)");
+
+                    b.Property<Guid>("VisitId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("RestaurantId");
+
+                    b.HasIndex("TableId", "SentAt");
+
+                    b.HasIndex("VisitId", "SentAt");
+
+                    b.ToTable("TableMessages");
+                });
+
             modelBuilder.Entity("Khaidai.Core.Ordering.WaiterCall", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1250,6 +1294,21 @@ namespace Khaidai.Core.Data.Migrations
                     b.HasOne("Khaidai.Core.Tenancy.Restaurant", null)
                         .WithMany()
                         .HasForeignKey("RestaurantId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Khaidai.Core.Ordering.TableMessage", b =>
+                {
+                    b.HasOne("Khaidai.Core.Tenancy.Restaurant", null)
+                        .WithMany()
+                        .HasForeignKey("RestaurantId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("Khaidai.Core.Tenancy.Table", null)
+                        .WithMany()
+                        .HasForeignKey("TableId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });

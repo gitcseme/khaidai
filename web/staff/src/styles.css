@@ -188,3 +188,8 @@ h1 { font-size: 20px; margin: 0 0 12px; }
 .table-actions .methods label { display: flex; align-items: center; gap: 6px; }
 .table-actions select { font: inherit; padding: 10px 12px; border-radius: 8px; border: 1px solid #495057; background: #111; color: #f1f3f5; }
 .table-actions .phones ul { margin: 0; padding-left: 18px; display: grid; gap: 6px; }
+.table-code .table-message { grid-column: 1 / -1; display: grid; gap: 8px; border-top: 1px solid #343a40; padding-top: 8px; }
+.table-code .table-message .presets { display: flex; flex-wrap: wrap; gap: 6px; }
+.table-code .table-message .presets button { font-size: 14px; }
+.table-code .table-message form { display: flex; flex-wrap: wrap; align-items: end; gap: 8px; }
+.table-code .table-message .sent { color: #8ce99a; margin: 0; }

@@ -29,6 +29,9 @@ button { font: inherit; cursor: pointer; border: 0; }
 .waiter-call.coming { background: #e7f6ec; color: #1b7a3d; }
 .waiter-call.failed { background: #fdecec; color: #b42318; font-weight: 400; }
 .waiter-call .link { background: none; color: inherit; text-decoration: underline; font-weight: 400; padding: 0; }
+.table-message { flex-basis: 100%; display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; background: #fff4e0; color: #7a4b00; border-left: 4px solid #f0a020; border-radius: 8px; padding: 8px 10px; font-weight: 700; font-size: 14px; }
+.table-message small { display: block; font-weight: 400; font-size: 12px; }
+.table-message .link { background: none; border: 0; color: inherit; font-size: 16px; padding: 0 2px; }
 .chips { position: sticky; top: 0; z-index: 2; display: flex; gap: 8px; overflow-x: auto; padding: 10px 16px; background: #fff; border-bottom: 1px solid var(--line); scrollbar-width: none; }
 .chips a { flex: none; padding: 6px 12px; border-radius: 999px; border: 1px solid var(--line); color: var(--ink); text-decoration: none; font-size: 14px; white-space: nowrap; }
 .category { scroll-margin-top: 52px; }
@@ -98,6 +101,7 @@ button { font: inherit; cursor: pointer; border: 0; }
 .tab-page p { margin: 2px 0 0; font-size: 13px; }
 .card { border: 1px solid var(--line); border-radius: 10px; padding: 10px; margin: 8px 0; display: grid; gap: 2px; }
 .card.picking { border: 1px dashed var(--brand); background: #fffaf6; }
+.card.message { border-left: 4px solid #f0a020; background: #fffaf0; }
 .card .head { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
 .card .line, .folded .line { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 3px 0; }
 .card .line div, .folded .line div { display: grid; min-width: 0; }

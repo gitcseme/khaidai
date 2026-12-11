@@ -26,8 +26,16 @@ export type Failure =
 
 export type Outcome<T> = { kind: "ok"; value: T } | Failure;
 
-/** Khaidai's fixed spam limits, as a refusal names them: Rounds per phone, lines per Round, quantity per line, phones per Order. */
-export type Limit = "RoundsPerPhone" | "LinesPerRound" | "QuantityPerLine" | "PhonesPerOrder";
+/** The spam limits a Guest meets: Rounds per phone, lines per Round, quantity per line, phones per Order. */
+export const GUEST_LIMITS = ["RoundsPerPhone", "LinesPerRound", "QuantityPerLine", "PhonesPerOrder"] as const;
+
+export type GuestLimit = (typeof GUEST_LIMITS)[number];
+
+/** Khaidai's fixed limits, as a refusal names them: the Guests' spam limits, and Table Messages per Table for Staff. */
+export type Limit = GuestLimit | "TableMessagesPerTable";
+
+/** The limit a refusal names, if it is one a Guest meets; Staff's own limits are never theirs. */
+export const guestLimit = (limit: Limit | null): GuestLimit | null => GUEST_LIMITS.find((l) => l === limit) ?? null;
 
 export type RequestOptions = {
   /** Where the API is; left out, the app's own origin (which proxies /api to it). */
