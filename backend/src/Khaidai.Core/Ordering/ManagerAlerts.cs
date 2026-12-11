@@ -93,61 +93,17 @@ public sealed class ManagerAlerts(KhaidaiDb db, TimeProvider clock)
         db.Database.ExecuteSqlAsync($"SELECT pg_notify({Channel}, {db.RestaurantId.ToString()})");
 
     /// <summary>
-    /// Runs <paramref name="sweep"/> for each Restaurant with an open Order (see <see cref="ForEachRestaurant"/>).
+    /// Runs <paramref name="sweep"/> for each Restaurant with an open Order (see <see cref="RestaurantSweeps.ForEach"/>).
     /// </summary>
     internal static Task ForEachRestaurantWithOpenOrders(
         IDbContextFactory<KhaidaiDb> units,
         Func<KhaidaiDb, Task> sweep,
         ILogger logger,
         CancellationToken cancellationToken) =>
-        ForEachRestaurant(
+        RestaurantSweeps.ForEach(
             units,
             $"SELECT khaidai_restaurants_with_open_orders() AS \"Value\"",
             sweep,
             logger,
             cancellationToken);
-
-    /// <summary>
-    /// Runs <paramref name="sweep"/> for each Restaurant that <paramref name="restaurants"/> finds, each in a unit of
-    /// work of its own scoped to that Restaurant (ADR 0002), inside a transaction. A Restaurant whose sweep fails is
-    /// logged and left for the next run, so it never holds up the others.
-    /// </summary>
-    /// <param name="restaurants">
-    /// A query on a database function that finds the Restaurants with something to sweep: an unscoped unit of work
-    /// sees no Restaurant's rows, so the function sees across them, and tells nothing else.
-    /// </param>
-    internal static async Task ForEachRestaurant(
-        IDbContextFactory<KhaidaiDb> units,
-        FormattableString restaurants,
-        Func<KhaidaiDb, Task> sweep,
-        ILogger logger,
-        CancellationToken cancellationToken)
-    {
-        List<Guid> restaurantIds;
-        await using (var lookup = await units.CreateDbContextAsync(cancellationToken))
-        {
-            restaurantIds = await lookup.Database.SqlQuery<Guid>(restaurants).ToListAsync(cancellationToken);
-        }
-
-        foreach (var restaurantId in restaurantIds)
-        {
-            try
-            {
-                await using var db = await units.CreateDbContextAsync(cancellationToken);
-                await db.ScopeTo(restaurantId);
-                await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
-
-                await sweep(db);
-
-                await transaction.CommitAsync(cancellationToken);
-            }
-            catch (Exception e) when (e is not OperationCanceledException)
-            {
-                logger.LogError(
-                    e,
-                    "The sweep failed for Restaurant {RestaurantId}; the next run tries again.",
-                    restaurantId);
-            }
-        }
-    }
 }

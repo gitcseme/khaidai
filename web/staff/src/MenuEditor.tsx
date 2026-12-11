@@ -1,5 +1,6 @@
-import { useCallback, useState, type FormEvent, type ReactNode } from "react";
+import { useCallback, useEffect, useState, type ChangeEvent, type FormEvent, type ReactNode } from "react";
 import {
+  CATEGORY_COLOURS,
   formatTaka,
   inLanguage,
   MAX_SPICE_LEVEL,
@@ -23,6 +24,7 @@ import {
 } from "@khaidai/api-client";
 import { Field, Problem, useSubmit } from "./forms";
 import { Loaded, useScreenData } from "./outcomes";
+import { photoForUpload } from "./photoUpload";
 import { Sortable } from "./Sortable";
 
 const EMPTY: Bilingual = { en: null, bn: null };
@@ -101,6 +103,7 @@ function Editor({
             api={api}
             category={category}
             categories={menu.categories}
+            mostPhotos={menu.maxPhotosPerMenuItem}
             handle={handle}
             onChanged={onChanged}
             onReorder={(ids) => save(() => api.orderItems(category.id, ids))}
@@ -137,7 +140,7 @@ function DefaultLanguage({ language, onChange }: { language: Language; onChange:
   );
 }
 
-const NEW_CATEGORY: CategoryDraft = { name: EMPTY, servingHours: null };
+const NEW_CATEGORY: CategoryDraft = { name: EMPTY, servingHours: null, colour: null };
 
 function AddCategory({ api, onAdded }: { api: MenuEditorApi; onAdded: () => Promise<void> }) {
   const [category, setCategory] = useState<CategoryDraft>(NEW_CATEGORY);
@@ -194,6 +197,21 @@ function CategoryFields({ value, onChange }: { value: CategoryDraft; onChange: (
           />
         </Field>
       </div>
+      <fieldset className="choice colours">
+        <legend>Colour, behind the initials of a Menu Item with no photo</legend>
+        {CATEGORY_COLOURS.map((colour, i) => (
+          <label key={colour} className="swatch" style={{ background: colour }}>
+            <input
+              type="radio"
+              name="category-colour"
+              aria-label={`Colour ${i + 1}`}
+              checked={value.colour === colour}
+              onChange={() => onChange({ ...value, colour })}
+            />
+          </label>
+        ))}
+        {value.colour === null && <small>Left as it is, a new Category gets the next colour.</small>}
+      </fieldset>
     </>
   );
 }
@@ -202,6 +220,7 @@ function CategoryPanel({
   api,
   category,
   categories,
+  mostPhotos,
   handle,
   onChanged,
   onReorder,
@@ -209,6 +228,7 @@ function CategoryPanel({
   api: MenuEditorApi;
   category: EditorCategory;
   categories: EditorCategory[];
+  mostPhotos: number;
   handle: ReactNode;
   onChanged: () => Promise<void>;
   onReorder: (ids: string[]) => void;
@@ -221,7 +241,7 @@ function CategoryPanel({
   const change = (e: FormEvent) =>
     submit(
       e,
-      () => api.updateCategory(category.id, { name: draft.name, servingHours: draft.servingHours }),
+      () => api.updateCategory(category.id, { name: draft.name, servingHours: draft.servingHours, colour: draft.colour }),
       async () => {
         setChanging(false);
         await onChanged();
@@ -232,6 +252,7 @@ function CategoryPanel({
     <section className="panel category" data-testid="category">
       <div className="head">
         {handle}
+        <span className="swatch" style={{ background: category.colour }} aria-hidden="true" />
         <h2>
           {category.name.en ?? "—"} <span lang="bn">{category.name.bn ?? "—"}</span>
           {servedLabel(category.servingHours) && <small className="served"> · {servedLabel(category.servingHours)}</small>}
@@ -260,7 +281,14 @@ function CategoryPanel({
 
       <Sortable items={category.items} label={(i) => display(i.name)} onReorder={onReorder} className="items">
         {(item, itemHandle) => (
-          <ItemRow api={api} item={item} categories={categories} handle={itemHandle} onChanged={onChanged} />
+          <ItemRow
+            api={api}
+            item={item}
+            categories={categories}
+            mostPhotos={mostPhotos}
+            handle={itemHandle}
+            onChanged={onChanged}
+          />
         )}
       </Sortable>
 
@@ -289,12 +317,14 @@ function ItemRow({
   api,
   item,
   categories,
+  mostPhotos,
   handle,
   onChanged,
 }: {
   api: MenuEditorApi;
   item: EditorItem;
   categories: EditorCategory[];
+  mostPhotos: number;
   handle: ReactNode;
   onChanged: () => Promise<void>;
 }) {
@@ -302,23 +332,29 @@ function ItemRow({
 
   if (editing) {
     return (
-      <ItemForm
-        categories={categories}
-        initial={item}
-        submitLabel="Save"
-        onSave={(draft) => api.updateItem(item.id, draft)}
-        onSaved={async () => {
-          setEditing(false);
-          await onChanged();
-        }}
-        onCancel={() => setEditing(false)}
-      />
+      <div className="item-edit">
+        <ItemPhotos api={api} item={item} most={mostPhotos} onChanged={onChanged} />
+        <ItemForm
+          categories={categories}
+          initial={item}
+          submitLabel="Save"
+          onSave={(draft) => api.updateItem(item.id, draft)}
+          onSaved={async () => {
+            setEditing(false);
+            await onChanged();
+          }}
+          onCancel={() => setEditing(false)}
+        />
+      </div>
     );
   }
+
+  const thumbnail = item.photos[0]?.thumbnailUrl;
 
   return (
     <div className={item.hidden ? "item hidden" : "item"} data-testid="editor-item">
       {handle}
+      {thumbnail ? <img className="thumb" src={thumbnail} alt="" width={64} height={48} /> : <span className="thumb" />}
       <span className="name">
         {item.name.en ?? "—"} <span lang="bn">{item.name.bn ?? ""}</span>
         {item.hidden && <em> · Hidden</em>}
@@ -330,6 +366,116 @@ function ItemRow({
         Edit
       </button>
     </div>
+  );
+}
+
+/** How often the editor looks again while Khaidai is still making a photo's sizes. */
+const PROCESSING_CHECK_MS = 2_000;
+
+/**
+ * A Menu Item's photos, up to the most Khaidai Admin allows: taken with the phone's camera or picked from its
+ * gallery, then cropped to 4:3 and compressed here before they are sent. Each is saved at once, not with the Menu
+ * Item's Save. The first is the Menu Item's thumbnail on the Menu.
+ */
+function ItemPhotos({
+  api,
+  item,
+  most,
+  onChanged,
+}: {
+  api: MenuEditorApi;
+  item: EditorItem;
+  most: number;
+  onChanged: () => Promise<void>;
+}) {
+  const { error, busy, run } = useSubmit();
+  const [unreadable, setUnreadable] = useState(false);
+  const name = display(item.name);
+  const ids = item.photos.map((p) => p.id);
+
+  // Guests see a photo once its sizes are made, which takes a few seconds; until then, keep checking.
+  const processing = item.photos.some((p) => p.thumbnailUrl === null);
+  useEffect(() => {
+    if (!processing) {
+      return;
+    }
+
+    const check = setTimeout(() => void onChanged(), PROCESSING_CHECK_MS);
+
+    return () => clearTimeout(check);
+  }, [processing, item.photos, onChanged]);
+
+  const add = async (e: ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    setUnreadable(false);
+    if (!file) {
+      return;
+    }
+
+    const photo = await photoForUpload(file);
+    if (!photo) {
+      setUnreadable(true);
+      return;
+    }
+
+    await run(() => api.addPhoto(item.id, photo), onChanged);
+  };
+
+  return (
+    <fieldset className="photos">
+      <legend>
+        Photos{" "}
+        <small>
+          {item.photos.length} of {most} · the first is the thumbnail on the Menu
+        </small>
+      </legend>
+
+      <ol>
+        {item.photos.map((photo, i) => (
+          <li key={photo.id}>
+            {photo.thumbnailUrl ? (
+              <img src={photo.thumbnailUrl} alt={`Photo ${i + 1} of ${name}`} width={160} height={120} />
+            ) : (
+              <span className="processing">Getting it ready…</span>
+            )}
+            {i > 0 && (
+              <button
+                type="button"
+                className="link"
+                disabled={busy}
+                onClick={() => void run(() => api.orderPhotos(item.id, [photo.id, ...ids.filter((id) => id !== photo.id)]), onChanged)}
+              >
+                Make first
+              </button>
+            )}
+            <button
+              type="button"
+              className="link danger"
+              disabled={busy}
+              onClick={() => void run(() => api.removePhoto(item.id, photo.id), onChanged)}
+            >
+              Remove photo
+            </button>
+          </li>
+        ))}
+      </ol>
+
+      {item.photos.length < most && (
+        <label className="add-photo">
+          {busy ? "Sending the photo…" : "Add a photo"}
+          {/* No `capture`: phones then offer both the camera and the gallery. */}
+          <input type="file" accept="image/*" disabled={busy} onChange={(e) => void add(e)} />
+        </label>
+      )}
+
+      {unreadable && (
+        <p className="error" role="alert">
+          That file isn't a photo. Take one with the camera, or pick one from the gallery.
+        </p>
+      )}
+      <Problem error={error} />
+    </fieldset>
   );
 }
 

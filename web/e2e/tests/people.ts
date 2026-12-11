@@ -1,4 +1,5 @@
 import type { Browser, Page } from "@playwright/test";
+import { freshCode } from "./authenticator";
 import { joinTable } from "./table-code";
 import { GUEST_APP, STAFF_APP } from "./apps";
 
@@ -10,6 +11,26 @@ export async function staffSignedIn(browser: Browser, path: string, phone: strin
   await page.goto(`${STAFF_APP}${path}`);
   await page.getByLabel("Phone number").fill(phone);
   await page.getByLabel("PIN").fill(PIN);
+  await page.getByRole("button", { name: "Sign in" }).click();
+
+  return page;
+}
+
+// The first Khaidai Admin the API sets up in Development (appsettings.Development.json).
+export const ADMIN_EMAIL = "admin@khaidai.local";
+const ADMIN_PASSWORD = "khaidai demo admin";
+const ADMIN_TOTP_SECRET = "JBSWY3DPEHPK3PXP";
+
+/**
+ * A back office device, on a counter screen's width, open at this path with the first Khaidai Admin signed in.
+ * Waiting for a fresh authenticator code can take half a minute.
+ */
+export async function adminSignedIn(browser: Browser, path: string): Promise<Page> {
+  const page = await (await browser.newContext({ viewport: { width: 1024, height: 768 } })).newPage();
+  await page.goto(`${STAFF_APP}${path}`);
+  await page.getByLabel("Email").fill(ADMIN_EMAIL);
+  await page.getByLabel("Password").fill(ADMIN_PASSWORD);
+  await page.getByLabel("Code from your authenticator app").fill(await freshCode(ADMIN_TOTP_SECRET));
   await page.getByRole("button", { name: "Sign in" }).click();
 
   return page;

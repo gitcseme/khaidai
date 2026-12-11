@@ -1,3 +1,4 @@
+using System.Net.Http.Headers;
 using System.Net.Http.Json;
 
 namespace Khaidai.Api.Tests.Harness;
@@ -8,7 +9,8 @@ namespace Khaidai.Api.Tests.Harness;
 public sealed record Bilingual(string? En, string? Bn);
 
 /// <param name="ServingHours">When its Menu Items can be ordered; null for all day.</param>
-public sealed record CategoryRequest(Bilingual Name, ServingHoursDto? ServingHours = null);
+/// <param name="Colour">"#rrggbb" from the fixed palette; null to keep it, or for a new one to get the next.</param>
+public sealed record CategoryRequest(Bilingual Name, ServingHoursDto? ServingHours = null, string? Colour = null);
 
 /// <summary>Serving Hours in Bangladesh time, "HH:mm"; <paramref name="Until"/> may be past midnight.</summary>
 public sealed record ServingHoursDto(string From, string Until);
@@ -75,13 +77,18 @@ public sealed record OrderRequest(IReadOnlyList<Guid> Ids);
 
 public sealed record DefaultLanguageRequest(string Language);
 
-public sealed record EditorMenuDto(string DefaultLanguage, IReadOnlyList<EditorCategoryDto> Categories);
+/// <param name="MaxPhotosPerMenuItem">How many photos Khaidai Admin lets the Restaurant give each Menu Item.</param>
+public sealed record EditorMenuDto(
+    string DefaultLanguage,
+    IReadOnlyList<EditorCategoryDto> Categories,
+    int MaxPhotosPerMenuItem);
 
 public sealed record EditorCategoryDto(
     Guid Id,
     Bilingual Name,
     ServingHoursDto? ServingHours,
-    IReadOnlyList<EditorItemDto> Items);
+    IReadOnlyList<EditorItemDto> Items,
+    string Colour);
 
 public sealed record EditorItemDto(
     Guid Id,
@@ -98,7 +105,8 @@ public sealed record EditorItemDto(
     IReadOnlyList<string> Tags,
     int? SpiceLevel,
     bool Recommended,
-    bool SoldOut)
+    bool SoldOut,
+    IReadOnlyList<EditorPhotoDto> Photos)
 {
     public OptionGroupDto Group(string nameEn) => OptionGroups.Single(g => g.Name.En == nameEn);
 
@@ -119,6 +127,9 @@ public sealed record EditorItemDto(
         Recommended);
 }
 
+/// <param name="ThumbnailUrl">Null while the worker is still making its sizes.</param>
+public sealed record EditorPhotoDto(Guid Id, string? ThumbnailUrl);
+
 /// <param name="Editor">"Staff" or "KhaidaiAdmin".</param>
 public sealed record MenuEditDto(DateTimeOffset At, string Editor, string By, string What);
 
@@ -127,6 +138,7 @@ public sealed record AdminRestaurantDto(string Slug, Bilingual Name);
 /// <summary>The Menu editor, on a device where a Manager or a Khaidai Admin is signed in.</summary>
 public sealed class MenuEditor(HttpClient http, string basePath)
 {
+
     public Task<HttpResponseMessage> MenuResponse() => http.GetAsync(basePath);
 
     public async Task<EditorMenuDto> Menu() => await Read<EditorMenuDto>(await MenuResponse());
@@ -158,6 +170,28 @@ public sealed class MenuEditor(HttpClient http, string basePath)
         http.PostAsJsonAsync($"{basePath}/items", item);
 
     public async Task<EditorItemDto> AddedItem(MenuItemRequest item) => await Read<EditorItemDto>(await AddItem(item));
+
+    /// <summary>Uploads a photo for a Menu Item, as the Menu editor does once the browser has cropped it.</summary>
+    public Task<HttpResponseMessage> AddPhoto(Guid itemId, PhotoFile photo)
+    {
+        var content = new ByteArrayContent(photo.Bytes);
+        content.Headers.ContentType = new MediaTypeHeaderValue(photo.ContentType);
+
+        return http.PostAsync($"{basePath}/items/{itemId}/photos", content);
+    }
+
+    public async Task<EditorPhotoDto> AddedPhoto(Guid itemId, PhotoFile? photo = null) =>
+        await Read<EditorPhotoDto>(await AddPhoto(itemId, photo ?? Photos.Dish()));
+
+    public Task<HttpResponseMessage> RemovePhoto(Guid itemId, Guid photoId) =>
+        http.DeleteAsync($"{basePath}/items/{itemId}/photos/{photoId}");
+
+    /// <summary>Puts a Menu Item's photos in this order; the first is its thumbnail.</summary>
+    public Task<HttpResponseMessage> OrderPhotos(Guid itemId, params Guid[] ids) =>
+        http.PutAsJsonAsync($"{basePath}/items/{itemId}/photo-order", new OrderRequest(ids));
+
+    public async Task<EditorItemDto> Item(Guid itemId) =>
+        (await Menu()).Categories.SelectMany(c => c.Items).Single(i => i.Id == itemId);
 
     public Task<HttpResponseMessage> UpdateItem(Guid id, MenuItemRequest item) =>
         http.PutAsJsonAsync($"{basePath}/items/{id}", item);

@@ -99,7 +99,7 @@ internal static class MenuSections
     public static async Task<IReadOnlyList<MenuSection>> Load(KhaidaiDb db, IQueryable<MenuItem> items)
     {
         var categories = await db.Categories.OrderBy(c => c.Position).ToListAsync();
-        var itemsByCategory = (await items.WithOptionGroups().OrderBy(m => m.Position).ToListAsync())
+        var itemsByCategory = (await items.WithOptionGroups().WithPhotos().OrderBy(m => m.Position).ToListAsync())
             .ToLookup(m => m.CategoryId);
 
         return categories.Select(c => new MenuSection(c, itemsByCategory[c.Id].ToList())).ToList();
@@ -111,4 +111,8 @@ internal static class MenuSections
             .Include(m => m.OptionGroups.OrderBy(g => g.Position))
             .ThenInclude(g => g.Options.OrderBy(o => o.Position))
             .AsSplitQuery();
+
+    /// <summary>The Menu Items with their photos, in order.</summary>
+    public static IQueryable<MenuItem> WithPhotos(this IQueryable<MenuItem> items) =>
+        items.Include(m => m.Photos.OrderBy(p => p.Position)).AsSplitQuery();
 }

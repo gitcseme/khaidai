@@ -61,7 +61,8 @@ export async function request<T>(
     headers.set(DEVICE_HEADER, mirrored);
   }
 
-  if (init.body) {
+  // A file, such as a photo, goes as itself, typed by the browser; everything else is JSON.
+  if (init.body && !(init.body instanceof Blob)) {
     headers.set("Content-Type", "application/json");
   }
 

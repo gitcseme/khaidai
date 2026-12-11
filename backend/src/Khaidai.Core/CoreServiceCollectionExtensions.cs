@@ -1,6 +1,7 @@
 using Khaidai.Core.Admin;
 using Khaidai.Core.Billing;
 using Khaidai.Core.Data;
+using Khaidai.Core.Media;
 using Khaidai.Core.Menu;
 using Khaidai.Core.Ordering;
 using Khaidai.Core.Staff;
@@ -82,11 +83,31 @@ public static class CoreServiceCollectionExtensions
         services.AddScoped<WaiterCalls>();
         services.AddScoped<TableMessages>();
         services.AddScoped<BillCorrections>();
+        services.AddScoped<MenuPhotos>();
+        services.AddScoped<MediaLimits>();
+
+        services.AddKhaidaiMedia(configuration);
 
         // What the worker runs on a schedule; tests run them on demand.
         services.AddScoped<IScheduledJob, EscalateLateRounds>();
         services.AddScoped<IScheduledJob, FlagIdleOrders>();
         services.AddScoped<IScheduledJob, EscalateLateWaiterCalls>();
+        services.AddScoped<IScheduledJob, MakeMenuPhotoSizes>();
+
+        return services;
+    }
+
+    /// <summary>
+    /// Where uploaded media is kept and served from. Until hosting is decided, that is the local media store, a
+    /// folder (<c>Media:LocalRoot</c>) the API and the worker share, and the CDN-style URLs under
+    /// <c>Media:BaseUrl</c> (none: relative URLs the API serves).
+    /// </summary>
+    private static IServiceCollection AddKhaidaiMedia(this IServiceCollection services, IConfiguration configuration)
+    {
+        services.AddSingleton<IMediaStore>(_ => new LocalMediaStore(
+            configuration["Media:LocalRoot"]
+            ?? throw new InvalidOperationException("Media:LocalRoot is not configured: the folder media is kept in.")));
+        services.AddSingleton<IMediaUrls>(new CdnStyleMediaUrls(configuration["Media:BaseUrl"] ?? ""));
 
         return services;
     }

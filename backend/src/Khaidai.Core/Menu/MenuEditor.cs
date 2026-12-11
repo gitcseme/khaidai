@@ -21,7 +21,8 @@ public sealed record MenuItemDraft(
     bool Recommended = false);
 
 /// <summary>A Category as the Menu editor sends it, to add or to change.</summary>
-public sealed record CategoryDraft(Bilingual Name, ServingHours? ServingHours = null);
+/// <param name="Colour">From <see cref="CategoryColours"/>; null keeps it, or gives a new Category the next in turn.</param>
+public sealed record CategoryDraft(Bilingual Name, ServingHours? ServingHours = null, string? Colour = null);
 
 /// <summary>An Option Group as the Menu editor sends it; <paramref name="Id"/> names one to keep, null a new one.</summary>
 public sealed record OptionGroupDraft(
@@ -36,7 +37,12 @@ public sealed record OptionGroupDraft(
 public sealed record OptionDraft(Guid? Id, Bilingual Name, long PriceAdditionPoisha, int? ServesMin, int? ServesMax);
 
 /// <param name="ReadAt">When it was read: a Menu Item is Sold Out or not as of then.</param>
-public sealed record EditorMenu(Language DefaultLanguage, IReadOnlyList<MenuSection> Categories, DateTimeOffset ReadAt);
+/// <param name="MaxPhotosPerMenuItem">How many photos Khaidai Admin lets the Restaurant give each Menu Item.</param>
+public sealed record EditorMenu(
+    Language DefaultLanguage,
+    IReadOnlyList<MenuSection> Categories,
+    DateTimeOffset ReadAt,
+    int MaxPhotosPerMenuItem);
 
 /// <summary>
 /// Managers build their Restaurant's Menu, and Khaidai Admin can do it on the Restaurant's behalf. The unit of
@@ -61,7 +67,11 @@ public sealed class MenuEditor(KhaidaiDb db, TimeProvider clock)
     {
         var restaurant = await ScopedRestaurant();
 
-        return new EditorMenu(restaurant.DefaultLanguage, await MenuSections.Load(db, db.MenuItems), clock.GetUtcNow());
+        return new EditorMenu(
+            restaurant.DefaultLanguage,
+            await MenuSections.Load(db, db.MenuItems),
+            clock.GetUtcNow(),
+            restaurant.MaxPhotosPerMenuItem);
     }
 
     public async Task<Outcome<Category>> AddCategory(Editor editor, CategoryDraft draft)
@@ -78,6 +88,7 @@ public sealed class MenuEditor(KhaidaiDb db, TimeProvider clock)
             RestaurantId = db.RestaurantId,
             Name = draft.Name,
             ServingHours = draft.ServingHours,
+            Colour = draft.Colour ?? CategoryColours.InTurn(await db.Categories.CountAsync()),
             Position = await NextPosition(db.Categories.Select(c => c.Position)),
         };
 
@@ -144,6 +155,7 @@ public sealed class MenuEditor(KhaidaiDb db, TimeProvider clock)
 
         category.Name = draft.Name;
         category.ServingHours = draft.ServingHours;
+        category.Colour = draft.Colour ?? category.Colour;
         await Save(editor, what + ServedWhen(draft.ServingHours));
 
         return category;
@@ -160,7 +172,7 @@ public sealed class MenuEditor(KhaidaiDb db, TimeProvider clock)
 
         await using var transaction = await db.Database.BeginTransactionAsync();
 
-        if (await db.MenuItems.WithOptionGroups().SingleOrDefaultAsync(m => m.Id == id) is not { } item
+        if (await db.MenuItems.WithOptionGroups().WithPhotos().SingleOrDefaultAsync(m => m.Id == id) is not { } item
             || !await db.Categories.AnyAsync(c => c.Id == draft.CategoryId))
         {
             return Refusal.NotFound();
@@ -322,6 +334,11 @@ public sealed class MenuEditor(KhaidaiDb db, TimeProvider clock)
         if (!draft.Name.Fits(MaxNameLength))
         {
             return $"A Category name has at most {MaxNameLength} characters.";
+        }
+
+        if (draft.Colour is { } colour && !CategoryColours.IsOne(colour))
+        {
+            return "Pick the Category's colour from Khaidai's colours.";
         }
 
         return draft.ServingHours is { } hours && hours.From == hours.Until

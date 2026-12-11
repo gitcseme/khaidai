@@ -33,6 +33,10 @@ KHAIDAI_DATABASE=khaidai_46
 
 The API, the worker, both web apps and the e2e tests read this file; the API creates and seeds the database on first start. The file is gitignored. Without it, the apps use ports 5080, 3000 and 5173 and the `khaidai` database. All checkouts share the one Postgres container: `docker compose up -d postgres` finds it from any of them.
 
+### Uploaded media
+
+Menu photos go to the local media store until hosting is decided. In Development, the API and the worker share the `.media` folder at the root of the checkout, which is gitignored, so each checkout keeps its own. The worker makes each photo's sizes within a few seconds, so run it as well when you try photos out. Elsewhere, set `Media:LocalRoot` to the folder to use. To serve media from a CDN instead of the API, set `Media:BaseUrl` to the CDN's address.
+
 ### The first Khaidai Admin
 
 Elsewhere, set `BootstrapAdmin:Email`, `BootstrapAdmin:Password` and `BootstrapAdmin:TotpSecret` (a base32 key for the authenticator app) through user secrets or environment variables. They are used only while there is no Khaidai Admin at all, so remove them once the first Khaidai Admin has signed in. That Khaidai Admin adds the others in the back office, and each new Khaidai Admin sets up their own password and authenticator from a one-time link.

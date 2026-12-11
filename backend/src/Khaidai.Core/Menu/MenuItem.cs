@@ -52,6 +52,9 @@ public sealed class MenuItem : Entity, IRestaurantOwned
     /// <summary>The questions a Guest answers about it, in order; read with the Menu Item wherever it is shown.</summary>
     public List<OptionGroup> OptionGroups { get; set; } = [];
 
+    /// <summary>Its photos, in order: the first is its thumbnail on the Menu. Read with the Menu, not when ordering.</summary>
+    public List<MenuItemPhoto> Photos { get; set; } = [];
+
     /// <summary>
     /// This Menu Item with these Options picked, read with its Option Groups: the Options in Menu order, and the
     /// price of one (its own plus what the Options add).

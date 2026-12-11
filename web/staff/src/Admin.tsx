@@ -1,12 +1,16 @@
-import { useMemo, useState, type FormEvent } from "react";
+import { useCallback, useMemo, useState, type FormEvent } from "react";
 import {
   addAdmin,
   adminMenuEditor,
   adminSignIn,
   adminSignOut,
+  changeMediaLimits,
   createRestaurant,
   getAdminMe,
   getAdminRestaurants,
+  getMediaLimits,
+  MOST_PHOTOS_PER_MENU_ITEM,
+  type MediaLimits,
 } from "@khaidai/api-client";
 import { Field, Problem, useSubmit } from "./forms";
 import { MenuEditor } from "./MenuEditor";
@@ -106,15 +110,84 @@ function AdminSignIn({ onSignedIn }: { onSignedIn: () => void }) {
   );
 }
 
-/** Khaidai Admin editing one Restaurant's Menu on its behalf, with the Staff app's Menu editor. */
+/**
+ * Khaidai Admin on one Restaurant: its media limits, and its Menu, edited on its behalf with the Staff app's Menu
+ * editor.
+ */
 function AdminMenu({ slug }: { slug: string }) {
   const api = useMemo(() => adminMenuEditor(slug), [slug]);
+  // The editor shows the limits too, so it loads again once they change.
+  const [limitsSaved, setLimitsSaved] = useState(0);
 
   return (
     <>
+      <MediaLimitsPanel slug={slug} onSaved={() => setLimitsSaved((n) => n + 1)} />
       <p className="on-behalf">Editing the Menu of {slug} on its behalf. Every change is recorded against you.</p>
-      <MenuEditor api={api} />
+      <MenuEditor key={limitsSaved} api={api} />
     </>
+  );
+}
+
+/** How many photos each of the Restaurant's Menu Items may have; lowering it keeps the photos already there. */
+function MediaLimitsPanel({ slug, onSaved }: { slug: string; onSaved: () => void }) {
+  const load = useCallback(() => getMediaLimits(slug), [slug]);
+  const { state } = useScreenData(load);
+
+  return (
+    <section className="panel media-limits">
+      <h1>Media limits</h1>
+      <Loaded state={state} loading="Loading…">
+        {(limits) => <MediaLimitsForm slug={slug} limits={limits} onSaved={onSaved} />}
+      </Loaded>
+    </section>
+  );
+}
+
+function MediaLimitsForm({ slug, limits, onSaved }: { slug: string; limits: MediaLimits; onSaved: () => void }) {
+  const [photos, setPhotos] = useState(String(limits.maxPhotosPerMenuItem));
+  const [saved, setSaved] = useState(false);
+  const { error, busy, submit } = useSubmit();
+
+  const save = (e: FormEvent) =>
+    submit(
+      e,
+      () => changeMediaLimits(slug, { maxPhotosPerMenuItem: Number(photos) }),
+      () => {
+        setSaved(true);
+        onSaved();
+      },
+    );
+
+  return (
+    <form onSubmit={save}>
+      <Field label="Photos per Menu Item">
+        <input
+          type="number"
+          inputMode="numeric"
+          min={0}
+          max={MOST_PHOTOS_PER_MENU_ITEM}
+          step={1}
+          required
+          value={photos}
+          onChange={(e) => {
+            setPhotos(e.target.value);
+            setSaved(false);
+          }}
+        />
+      </Field>
+
+      <Problem error={error} />
+
+      <button type="submit" disabled={busy}>
+        Save media limits
+      </button>
+
+      {saved && (
+        <p className="done" role="status">
+          Saved. Menu Items keep the photos they have.
+        </p>
+      )}
+    </form>
   );
 }
 

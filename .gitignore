@@ -5,6 +5,9 @@
 # A checkout's own ports and database (see README)
 .env.local
 
+# A checkout's uploaded media, kept by the local media store (see README)
+.media/
+
 # .NET
 bin/
 obj/
