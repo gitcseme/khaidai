@@ -1,10 +1,9 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { GUEST_APP } from "./apps";
-import { adminSignedIn, staffSignedIn } from "./people";
+import { adminSignedIn, MANAGER, newPhone, staffSignedIn } from "./people";
 
-// The demo Restaurant the API seeds in Development, and its Manager.
+// The demo Restaurant the API seeds in Development.
 const DEMO_SLUG = "star-kabab";
-const MANAGER_PHONE = "01700000001";
 
 test("Khaidai Admin limits the photos, a Manager adds them from the phone, and Guests see thumbnails and a gallery", async ({
   browser,
@@ -22,7 +21,7 @@ test("Khaidai Admin limits the photos, a Manager adds them from the phone, and G
   await admin.getByRole("button", { name: "Save media limits" }).click();
   await expect(admin.getByRole("status")).toHaveText("Saved. Menu Items keep the photos and videos they have.");
 
-  const manager = await staffSignedIn(browser, "/menu", MANAGER_PHONE);
+  const manager = await staffSignedIn(browser, "/menu", MANAGER);
   await manager.getByLabel("Category name in English").fill(category);
   await manager.getByLabel("Colour 3").check(); // #1971c2
   await manager.getByRole("button", { name: "Add Category" }).click();
@@ -49,7 +48,7 @@ test("Khaidai Admin limits the photos, a Manager adds them from the phone, and G
   await expect(photos).toContainText("2 of 2");
   await expect(photos.getByLabel("Add a photo")).toHaveCount(0);
 
-  const guest = await (await browser.newContext({ viewport: { width: 360, height: 740 }, isMobile: true })).newPage();
+  const guest = await newPhone(browser);
   await guest.goto(`${GUEST_APP}/t/demo-7`);
 
   // Thumbnails load as their rows scroll near, so the first screen stays small.

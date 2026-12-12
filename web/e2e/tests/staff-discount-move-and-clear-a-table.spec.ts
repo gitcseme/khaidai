@@ -1,28 +1,8 @@
-import { expect, test, type Browser, type Page } from "@playwright/test";
-import { joinTable, newTable } from "./table-code";
-import { GUEST_APP, STAFF_APP } from "./apps";
+import { expect, test } from "@playwright/test";
+import { newTable } from "./arrange";
+import { guestPhone, MANAGER, PIN, staffSignedIn } from "./people";
 
 const DISH = "Kacchi Biryani"; // ৳420 at the demo Restaurant
-const MANAGER_PHONE = "01700000001";
-const PIN = "1234";
-
-async function managerSignedIn(browser: Browser): Promise<Page> {
-  const page = await (await browser.newContext({ viewport: { width: 1024, height: 768 } })).newPage();
-  await page.goto(`${STAFF_APP}/tables`);
-  await page.getByLabel("Phone number").fill(MANAGER_PHONE);
-  await page.getByLabel("PIN").fill(PIN);
-  await page.getByRole("button", { name: "Sign in" }).click();
-
-  return page;
-}
-
-async function guestPhone(browser: Browser, tableKey: string, name: string): Promise<Page> {
-  const guest = await (await browser.newContext({ viewport: { width: 360, height: 740 }, isMobile: true })).newPage();
-  await guest.goto(`${GUEST_APP}/t/${tableKey}`);
-  await joinTable(guest, tableKey, name);
-
-  return guest;
-}
 
 test("a Manager discounts the Bill, removes a stranger's phone, moves the Order and Clears the Table", async ({ browser }) => {
   // ---- Asha orders at one Table; a stranger has the code too ----
@@ -34,7 +14,7 @@ test("a Manager discounts the Bill, removes a stranger's phone, moves the Order 
   await expect(asha.getByText("Round sent · Waiting for kitchen")).toBeVisible();
   const stranger = await guestPhone(browser, table.key, "Stranger");
 
-  const manager = await managerSignedIn(browser);
+  const manager = await staffSignedIn(browser, "/tables", MANAGER);
   await manager.getByRole("link", { name: `Order at Table ${table.label}` }).click();
   const actions = manager.getByRole("region", { name: "Table actions" });
 

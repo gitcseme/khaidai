@@ -1,9 +1,8 @@
 import { expect, test } from "@playwright/test";
-import { GUEST_APP, STAFF_APP } from "./apps";
+import { GUEST_APP } from "./apps";
+import { MANAGER, newPhone, staffSignedIn } from "./people";
 
-// The demo Manager the API seeds in Development, and the demo Restaurant's Table.
-const MANAGER_PHONE = "01700000001";
-const PIN = "1234";
+// The demo Restaurant's Table.
 const TABLE_URL = `${GUEST_APP}/t/demo-7`;
 
 test("a Manager adds a Category and Menu Items; a Guest at the Table sees them in English and Bangla", async ({
@@ -15,11 +14,7 @@ test("a Manager adds a Category and Menu Items; a Guest at the Table sees them i
   const dish = `Doi Fuchka ${run}`;
   const hiddenDish = `Secret Fuchka ${run}`;
 
-  const manager = await (await browser.newContext({ viewport: { width: 1024, height: 768 } })).newPage();
-  await manager.goto(`${STAFF_APP}/menu`);
-  await manager.getByLabel("Phone number").fill(MANAGER_PHONE);
-  await manager.getByLabel("PIN").fill(PIN);
-  await manager.getByRole("button", { name: "Sign in" }).click();
+  const manager = await staffSignedIn(browser, "/menu", MANAGER);
   await expect(manager.getByRole("heading", { name: "Menu", exact: true })).toBeVisible();
 
   await manager.getByLabel("Category name in English").fill(category);
@@ -46,9 +41,9 @@ test("a Manager adds a Category and Menu Items; a Guest at the Table sees them i
   await expect(panel.getByTestId("editor-item")).toHaveCount(2);
 
   await manager.getByText(/^Changes/).click();
-  await expect(manager.getByText(`Added ${dish} to ${category} · Demo Manager`)).toBeVisible();
+  await expect(manager.getByText(`Added ${dish} to ${category} · ${MANAGER.name}`)).toBeVisible();
 
-  const guest = await (await browser.newContext({ viewport: { width: 360, height: 740 }, isMobile: true })).newPage();
+  const guest = await newPhone(browser);
   await guest.goto(TABLE_URL);
   await expect(guest.getByRole("link", { name: category })).toBeVisible();
 

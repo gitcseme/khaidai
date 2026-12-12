@@ -1,6 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { STAFF_APP } from "./apps";
-import { ADMIN_EMAIL, adminSignedIn } from "./people";
+import { ADMIN_EMAIL, adminSignedIn, choosePinAndSignIn, newPhone } from "./people";
 
 test("Khaidai Admin creates a Restaurant, and its Owner claims the account and signs in", async ({ browser }) => {
   test.setTimeout(150_000); // waiting for a fresh authenticator code can take half a minute, or a minute if another spec took it
@@ -19,12 +18,8 @@ test("Khaidai Admin creates a Restaurant, and its Owner claims the account and s
   await admin.getByRole("button", { name: "Create Restaurant" }).click();
   await expect(admin.getByRole("status")).toContainText(`Created ${slug}`);
 
-  const owner = await (await browser.newContext({ viewport: { width: 360, height: 740 }, isMobile: true })).newPage();
-  await owner.goto(`${STAFF_APP}/kitchen`);
-  await owner.getByRole("button", { name: "New here? Choose your PIN" }).click();
-  await owner.getByLabel("Phone number").fill(ownerPhone);
-  await owner.getByLabel("New 4-digit PIN").fill("4821");
-  await owner.getByRole("button", { name: "Save PIN and sign in" }).click();
+  const owner = await newPhone(browser);
+  await choosePinAndSignIn(owner, "/kitchen", ownerPhone);
 
   await expect(owner.getByText("Karim · Owner")).toBeVisible();
   await expect(owner.getByRole("heading", { name: "Kitchen" })).toBeVisible();

@@ -1,25 +1,15 @@
-import { expect, request, test, type Browser } from "@playwright/test";
-import { joinTable, newTable } from "./table-code";
-import { staffSignedIn } from "./people";
-import { API, GUEST_APP } from "./apps";
+import { expect, test } from "@playwright/test";
+import { asStaff, newTable } from "./arrange";
+import { GUEST_APP } from "./apps";
+import { guestPhone, joinTable, KITCHEN, MANAGER, newPhone, staffSignedIn } from "./people";
 
 const DISH = "Kacchi Biryani";
-const MANAGER_PHONE = "01700000001";
-const KITCHEN_PHONE = "01700000007";
-const PIN = "1234";
-
-async function phone(browser: Browser) {
-  return (await browser.newContext({ viewport: { width: 360, height: 740 }, isMobile: true })).newPage();
-}
 
 /**
  * A dish of this run's own on the demo Menu, added by the demo Manager, so marking it Sold Out touches no other spec.
  */
 async function newDish(name: string): Promise<string> {
-  const manager = await request.newContext({ baseURL: API });
-
-  try {
-    await manager.post("/api/staff/sign-in", { data: { phone: MANAGER_PHONE, pin: PIN } });
+  return asStaff(MANAGER, async (manager) => {
     const category = await manager.post("/api/staff/menu/categories", {
       data: { name: { en: `Drinks ${name}`, bn: null }, servingHours: null, colour: null },
     });
@@ -44,9 +34,7 @@ async function newDish(name: string): Promise<string> {
     expect(item.ok()).toBe(true);
 
     return ((await item.json()) as { id: string }).id;
-  } finally {
-    await manager.dispose();
-  }
+  });
 }
 
 test("a Guest at the Table chooses the group's Plan: everyone's picks land in their Cart and go as one Round", async ({
@@ -59,7 +47,7 @@ test("a Guest at the Table chooses the group's Plan: everyone's picks land in th
   const table = await newTable();
 
   // ---- At home, Asha starts a Plan with Kacchi, and Rafi joins and picks Kacchi and the Borhani ----
-  const asha = await phone(browser);
+  const asha = await newPhone(browser);
   await asha.goto(`${GUEST_APP}/r/star-kabab`);
   await asha.getByRole("button", { name: `Plan ${DISH}` }).first().click();
   const start = asha.getByRole("dialog", { name: "Start a Plan" });
@@ -71,7 +59,7 @@ test("a Guest at the Table chooses the group's Plan: everyone's picks land in th
   const code = (await share.getByTestId("plan-code").textContent())!;
   await share.getByRole("button", { name: "Close" }).click();
 
-  const rafi = await phone(browser);
+  const rafi = await newPhone(browser);
   await rafi.goto(planUrl);
   const join = rafi.getByRole("dialog", { name: `Join “${planName}”` });
   await join.getByLabel("Your name").fill("Rafi");
@@ -82,7 +70,7 @@ test("a Guest at the Table chooses the group's Plan: everyone's picks land in th
   await expect(rafi.getByRole("button", { name: "Plan · 3 items · 2 people ›" })).toBeVisible();
 
   // ---- At the Restaurant the Borhani has sold out ----
-  const kitchen = await staffSignedIn(browser, "/kitchen", KITCHEN_PHONE);
+  const kitchen = await staffSignedIn(browser, "/kitchen", KITCHEN);
   await kitchen.locator("summary", { hasText: "Sold Out" }).click();
   const soldOut = kitchen.getByTestId("sold-out-item").filter({ hasText: borhani });
   await kitchen.getByRole("button", { name: `Mark ${borhani} Sold Out` }).click();
@@ -130,10 +118,8 @@ test("a Guest at the Table chooses the group's Plan: everyone's picks land in th
   await expect(asha.getByText("Round sent · Waiting for kitchen")).toBeVisible();
 
   // ---- The Plan is not used up: a friend at another Table can choose it by its code ----
-  const mina = await phone(browser);
   const other = await newTable();
-  await mina.goto(`${GUEST_APP}/t/${other.key}`);
-  await joinTable(mina, other.key, "Mina");
+  const mina = await guestPhone(browser, other.key, "Mina");
   await mina.getByRole("button", { name: "Choose Plan" }).click();
   const minasChoose = mina.getByRole("dialog", { name: "Choose Plan" });
   await minasChoose.getByLabel("Plan Code or Plan link").fill(code.toLowerCase());

@@ -1,20 +1,6 @@
-import { expect, test, type Browser, type Page } from "@playwright/test";
+import { expect, test } from "@playwright/test";
 import { GUEST_APP, STAFF_APP } from "./apps";
-
-// The demo Manager and Kitchen Staff member the API seeds in Development.
-const MANAGER_PHONE = "01700000001";
-const KITCHEN_PHONE = "01700000007";
-const PIN = "1234";
-
-async function signedIn(browser: Browser, phone: string, path: string): Promise<Page> {
-  const page = await (await browser.newContext({ viewport: { width: 1024, height: 768 } })).newPage();
-  await page.goto(`${STAFF_APP}${path}`);
-  await page.getByLabel("Phone number").fill(phone);
-  await page.getByLabel("PIN").fill(PIN);
-  await page.getByRole("button", { name: "Sign in" }).click();
-
-  return page;
-}
+import { KITCHEN, MANAGER, newPhone, staffSignedIn } from "./people";
 
 /** A Table label of this run's own, as other runs add Tables to the same demo Restaurant. */
 const newLabel = (prefix: string) => `${prefix} ${Math.random().toString(36).slice(2, 7)}`;
@@ -26,7 +12,7 @@ test("a Manager sets up a Table and prints its QR card; a Guest joins it with th
   browser,
 }) => {
   // ---- The Manager adds a Table and prints the QR cards ----
-  const manager = await signedIn(browser, MANAGER_PHONE, "/tables");
+  const manager = await staffSignedIn(browser, "/tables", MANAGER);
   await expect(manager.getByRole("heading", { name: "Tables" })).toBeVisible();
 
   const label = newLabel("Patio");
@@ -45,12 +31,12 @@ test("a Manager sets up a Table and prints its QR card; a Guest joins it with th
   expect((await download).suggestedFilename()).toMatch(/qr-cards\.pdf$/);
 
   // ---- Kitchen reads the same Table Code, to tell the Guests ----
-  const kitchen = await signedIn(browser, KITCHEN_PHONE, "/tables");
+  const kitchen = await staffSignedIn(browser, "/tables", KITCHEN);
   await expect(kitchen.getByLabel(`Table Code for Table ${label}`)).toHaveText(code);
   await expect(kitchen.getByRole("button", { name: "Add Table" })).toHaveCount(0);
 
   // ---- The Guest scans the QR code: a wrong code says the tries left, the right one joins ----
-  const guest = await (await browser.newContext({ viewport: { width: 360, height: 740 }, isMobile: true })).newPage();
+  const guest = await newPhone(browser);
   await guest.goto(shortUrl);
   await expect(guest.getByText(`Table ${label}`)).toBeVisible();
   await expect(guest.getByText("Ask Staff for your Table's 4-digit code.")).toBeVisible();
@@ -76,7 +62,7 @@ test("a Manager sets up a Table and prints its QR card; a Guest joins it with th
 });
 
 test("a deleted Table's QR code tells the Guest the table no longer exists", async ({ browser }) => {
-  const manager = await signedIn(browser, MANAGER_PHONE, "/tables");
+  const manager = await staffSignedIn(browser, "/tables", MANAGER);
   const label = newLabel("Old");
   await manager.getByLabel("Table label").fill(label);
   await manager.getByRole("button", { name: "Add Table" }).click();
@@ -87,7 +73,7 @@ test("a deleted Table's QR code tells the Guest the table no longer exists", asy
   await row.getByRole("button", { name: `Delete Table ${label}: its QR code stops working` }).click();
   await expect(row).toHaveCount(0);
 
-  const guest = await (await browser.newContext({ viewport: { width: 360, height: 740 }, isMobile: true })).newPage();
+  const guest = await newPhone(browser);
   await guest.goto(shortUrl);
   await expect(guest.getByRole("heading", { name: "This table no longer exists" })).toBeVisible();
 });

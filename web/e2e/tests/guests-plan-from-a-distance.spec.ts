@@ -1,11 +1,8 @@
-import { expect, test, type Browser } from "@playwright/test";
+import { expect, test } from "@playwright/test";
 import { GUEST_APP } from "./apps";
+import { newPhone } from "./people";
 
 const DISH = "Kacchi Biryani";
-
-async function phone(browser: Browser) {
-  return (await browser.newContext({ viewport: { width: 360, height: 740 }, isMobile: true })).newPage();
-}
 
 test("a Guest starts a Plan from the public page and shares it, and a friend joins and picks along live", async ({
   browser,
@@ -13,7 +10,7 @@ test("a Guest starts a Plan from the public page and shares it, and a friend joi
   const planName = `Friday dinner ${Date.now().toString(36)}`;
 
   // ---- Asha, at home, taps "+ Plan" on the demo Restaurant's public page ----
-  const asha = await phone(browser);
+  const asha = await newPhone(browser);
   await asha.goto(`${GUEST_APP}/r/star-kabab`);
   await expect(asha.getByText("Planning from a distance · nothing is sent to the kitchen")).toBeVisible();
   await asha.getByRole("button", { name: `Plan ${DISH}` }).first().click();
@@ -45,7 +42,7 @@ test("a Guest starts a Plan from the public page and shares it, and a friend joi
   await expect(ashasOwn).toContainText(`1× ${DISH}`);
 
   // ---- Rafi opens the link: he sees who is picking, gives his name and lands on the Plan tab ----
-  const rafi = await phone(browser);
+  const rafi = await newPhone(browser);
   await rafi.goto(planUrl.replace(/^https?:\/\/[^/]+/, GUEST_APP));
   const join = rafi.getByRole("dialog", { name: `Join “${planName}”` });
   await expect(join.getByText("Asha is picking at Star Kabab. Everyone sees everyone's picks.")).toBeVisible();

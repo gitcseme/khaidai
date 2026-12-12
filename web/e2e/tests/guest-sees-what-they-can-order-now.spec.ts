@@ -1,21 +1,9 @@
-import { expect, test, type Browser, type Page } from "@playwright/test";
-import { GUEST_APP, STAFF_APP } from "./apps";
+import { expect, test, type Page } from "@playwright/test";
+import { GUEST_APP } from "./apps";
+import { KITCHEN, MANAGER, newPhone, staffSignedIn } from "./people";
 
-// The demo Staff the API seeds in Development, and the demo Restaurant's Table.
-const MANAGER_PHONE = "01700000001";
-const KITCHEN_PHONE = "01700000007";
-const PIN = "1234";
+// The demo Restaurant's Table.
 const TABLE_URL = `${GUEST_APP}/t/demo-7`;
-
-async function signedIn(browser: Browser, url: string, phone: string) {
-  const page = await (await browser.newContext({ viewport: { width: 1024, height: 768 } })).newPage();
-  await page.goto(url);
-  await page.getByLabel("Phone number").fill(phone);
-  await page.getByLabel("PIN").fill(PIN);
-  await page.getByRole("button", { name: "Sign in" }).click();
-
-  return page;
-}
 
 /** An hour of today in Bangladesh (UTC+6), `hoursFromNow` on from now: "09:00". */
 function dhakaHour(hoursFromNow: number) {
@@ -63,7 +51,7 @@ test("Guests see tags and Recommended, filter by Vegetarian and No beef, and can
   const until = dhakaHour(3);
 
   // ---- The Manager builds the Menu: tags, spice, a Recommended pick and Serving Hours ----
-  const manager = await signedIn(browser, `${STAFF_APP}/menu`, MANAGER_PHONE);
+  const manager = await staffSignedIn(browser, "/menu", MANAGER);
   await expect(manager.getByRole("heading", { name: "Menu", exact: true })).toBeVisible();
 
   await manager.getByLabel("Category name in English").fill(mains);
@@ -83,13 +71,13 @@ test("Guests see tags and Recommended, filter by Vegetarian and No beef, and can
     await addItem(manager, lateNight, { name: shawarma, taka: "220" });
 
     // ---- Kitchen marks the prawns Sold Out ----
-    const kitchen = await signedIn(browser, `${STAFF_APP}/kitchen`, KITCHEN_PHONE);
+    const kitchen = await staffSignedIn(browser, "/kitchen", KITCHEN);
     await kitchen.locator("summary", { hasText: "Sold Out" }).click();
     await kitchen.getByRole("button", { name: `Mark ${prawn} Sold Out` }).click();
     await expect(kitchen.getByTestId("sold-out-item").filter({ hasText: prawn })).toContainText("Sold out today");
 
     // ---- The Guest sees what each dish is, and what they can't order now ----
-    const guest = await (await browser.newContext({ viewport: { width: 360, height: 740 }, isMobile: true })).newPage();
+    const guest = await newPhone(browser);
     await guest.goto(TABLE_URL);
     const row = (name: string) => guest.getByTestId("menu-item").filter({ hasText: name });
 

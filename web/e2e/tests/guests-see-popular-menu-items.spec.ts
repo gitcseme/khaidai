@@ -1,11 +1,10 @@
-import { expect, request, test, type APIRequestContext, type Page } from "@playwright/test";
-import { API, GUEST_APP } from "./apps";
-import { joinTable, newTable } from "./table-code";
+import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
+import { newTable, staffApi } from "./arrange";
+import { GUEST_APP } from "./apps";
+import { guestPhone, MANAGER, newPhone } from "./people";
 
-// The demo Restaurant the API seeds in Development, and its Manager.
+// The demo Restaurant the API seeds in Development.
 const SLUG = "star-kabab";
-const MANAGER_PHONE = "01700000001";
-const PIN = "1234";
 
 type ItemRequest = {
   categoryId: string;
@@ -74,9 +73,7 @@ test("Guests see the dishes other Tables really order, as Popular, at the Table,
   const dish = `Tehari ${run}`;
   const pick = `Chef's Firni ${run}`;
 
-  const manager = await request.newContext({ baseURL: API });
-  const signedIn = await manager.post("/api/staff/sign-in", { data: { phone: MANAGER_PHONE, pin: PIN } });
-  expect(signedIn.ok()).toBeTruthy();
+  const manager = await staffApi(MANAGER);
 
   const popular = await addItem(manager, dish, false);
   const recommended = await addItem(manager, pick, true);
@@ -92,7 +89,7 @@ test("Guests see the dishes other Tables really order, as Popular, at the Table,
     }
 
     // ---- From a distance, on the public page: the badge, and the Popular chip first ----
-    const guest = await (await browser.newContext({ viewport: { width: 360, height: 740 }, isMobile: true })).newPage();
+    const guest = await newPhone(browser);
     await guest.goto(`${GUEST_APP}/r/${SLUG}`);
     await untilPopular(guest, dish);
 
@@ -112,10 +109,8 @@ test("Guests see the dishes other Tables really order, as Popular, at the Table,
     await expect(guest.locator(".detail .labels")).toContainText("🔥 Popular");
 
     // ---- At the Table ----
-    const atTable = await (await browser.newContext({ viewport: { width: 360, height: 740 }, isMobile: true })).newPage();
     const visit = await newTable();
-    await atTable.goto(`${GUEST_APP}/t/${visit.key}`);
-    await joinTable(atTable, visit.key);
+    const atTable = await guestPhone(browser, visit.key);
     await expect(atTable.getByTestId("menu-item").filter({ hasText: dish })).toContainText("🔥 Popular");
     await expect(atTable.getByRole("navigation", { name: "Categories" }).getByRole("link").first()).toHaveText(
       "🔥 Popular",

@@ -1,6 +1,7 @@
 import { expect, test } from "@playwright/test";
-import { joinTable, newTable } from "./table-code";
+import { newTable } from "./arrange";
 import { GUEST_APP } from "./apps";
+import { joinTable } from "./people";
 
 const DISH = "Kacchi Biryani";
 

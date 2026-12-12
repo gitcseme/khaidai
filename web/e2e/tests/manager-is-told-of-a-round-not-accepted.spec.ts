@@ -1,19 +1,8 @@
 import { expect, test, type Page } from "@playwright/test";
-import { joinTable, newTable } from "./table-code";
-import { GUEST_APP, STAFF_APP } from "./apps";
+import { newTable } from "./arrange";
+import { guestPhone, KITCHEN, MANAGER, staffSignedIn } from "./people";
 
-// The demo Staff the API seeds in Development.
-const MANAGER_PHONE = "01700000001";
-const KITCHEN_PHONE = "01700000007";
-const PIN = "1234";
 const DISH = "Kacchi Biryani";
-
-async function signIn(page: Page, path: string, phone: string) {
-  await page.goto(`${STAFF_APP}${path}`);
-  await page.getByLabel("Phone number").fill(phone);
-  await page.getByLabel("PIN").fill(PIN);
-  await page.getByRole("button", { name: "Sign in" }).click();
-}
 
 async function setEscalationTime(manager: Page, minutes: number) {
   await manager.getByRole("link", { name: "Settings" }).click();
@@ -32,8 +21,7 @@ test("a Round the Kitchen hasn't Accepted in time is raised on the Manager's Ale
   const table = await newTable();
 
   // ---- The Manager shortens the escalation time to 1 minute ----
-  const manager = await (await browser.newContext({ viewport: { width: 1024, height: 768 } })).newPage();
-  await signIn(manager, "/settings", MANAGER_PHONE);
+  const manager = await staffSignedIn(browser, "/settings", MANAGER);
   await expect(manager.getByLabel(/Escalation time/)).toBeVisible();
   await setEscalationTime(manager, 1);
 
@@ -43,9 +31,7 @@ test("a Round the Kitchen hasn't Accepted in time is raised on the Manager's Ale
     await expect(manager.getByText("Offline")).toBeHidden();
 
     // ---- A Guest sends a Round, and nobody Accepts it ----
-    const guest = await (await browser.newContext({ viewport: { width: 360, height: 740 }, isMobile: true })).newPage();
-    await guest.goto(`${GUEST_APP}/t/${table.key}`);
-    await joinTable(guest, table.key);
+    const guest = await guestPhone(browser, table.key);
     await guest.getByRole("button", { name: `Add ${DISH}` }).first().click();
     await guest.getByRole("button", { name: /Send Round to kitchen · 1/ }).click();
     await expect(guest.getByText("Round sent · Waiting for kitchen")).toBeVisible();
@@ -59,8 +45,7 @@ test("a Round the Kitchen hasn't Accepted in time is raised on the Manager's Ale
     await expect(late).toContainText("for the Kitchen");
 
     // ---- The Kitchen Accepts it, and it comes off the Alerts screen ----
-    const kitchen = await (await browser.newContext({ viewport: { width: 1024, height: 768 } })).newPage();
-    await signIn(kitchen, "/kitchen", KITCHEN_PHONE);
+    const kitchen = await staffSignedIn(browser, "/kitchen", KITCHEN);
     await kitchen
       .getByTestId("kitchen-round")
       .filter({ hasText: `Table ${table.label}` })

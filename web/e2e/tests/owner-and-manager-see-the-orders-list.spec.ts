@@ -1,10 +1,8 @@
 import { expect, test } from "@playwright/test";
-import { guestPhone, staffSignedIn } from "./people";
-import { newTable } from "./table-code";
+import { newTable } from "./arrange";
+import { guestPhone, MANAGER, OWNER, staffSignedIn } from "./people";
 
 const DISH = "Kacchi Biryani";
-const MANAGER_PHONE = "01700000001";
-const OWNER_PHONE = "01700000009";
 
 // Other specs change the demo Restaurant's VAT and service charge as they run, so this one never checks an amount:
 // only which Orders show, where, and that a row opens its Bill.
@@ -16,7 +14,7 @@ test("the Manager follows today's Orders and the Owner opens a paid Bill from th
   await asha.getByRole("button", { name: /Send Round to kitchen · 1/ }).click();
   await expect(asha.getByText("Round sent · Waiting for kitchen")).toBeVisible();
 
-  const manager = await staffSignedIn(browser, "/tables", MANAGER_PHONE);
+  const manager = await staffSignedIn(browser, "/tables", MANAGER);
   await manager.getByRole("link", { name: "Orders" }).click();
   await expect(manager.getByRole("heading", { name: "Orders" })).toBeVisible();
   await expect(manager.getByTestId("orders-summary")).toContainText("Today ·");
@@ -42,7 +40,7 @@ test("the Manager follows today's Orders and the Owner opens a paid Bill from th
   await expect(ours).not.toContainText("In progress");
 
   // ---- The Owner picks other days, comes back to today, and taps the Order to see its Bill ----
-  const owner = await staffSignedIn(browser, "/orders", OWNER_PHONE);
+  const owner = await staffSignedIn(browser, "/orders", OWNER);
   const ownersRow = owner.getByTestId("order-row").filter({ hasText: `Bill No. ${billNumber} ·` });
   await expect(ownersRow).toBeVisible();
 
