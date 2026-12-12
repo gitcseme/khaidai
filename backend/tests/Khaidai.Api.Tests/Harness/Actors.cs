@@ -39,6 +39,7 @@ public sealed record MenuCategoryDto(
 /// <param name="Tags">From the fixed list: "Vegetarian", "ContainsBeef", "ContainsSeafood", "ContainsNuts".</param>
 /// <param name="SpiceLevel">0 to 3; null when the Restaurant didn't say.</param>
 /// <param name="AvailableFrom">Outside its Category's Serving Hours: when it can be ordered again, "HH:mm".</param>
+/// <param name="Popular">Among the Restaurant's most ordered over the past week, counted by paid Orders.</param>
 public sealed record MenuItemDto(
     Guid Id,
     Bilingual Name,
@@ -52,6 +53,7 @@ public sealed record MenuItemDto(
     IReadOnlyList<string> Tags,
     int? SpiceLevel,
     bool Recommended,
+    bool Popular,
     bool SoldOut,
     string? AvailableFrom,
     IReadOnlyList<MenuPhotoDto> Photos,

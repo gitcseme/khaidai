@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Form from "next/form";
 import Link from "next/link";
-import { areaLabel, findRestaurants, getAreas, type Area, type FinderResult } from "@khaidai/api-client";
+import { areaLabel, findRestaurants, getAreas, inLanguage, type Area, type FinderResult } from "@khaidai/api-client";
 
 const api = process.env.KHAIDAI_API_URL ?? "http://localhost:5080";
 
@@ -80,7 +80,7 @@ export default async function FinderPage({ searchParams }: FinderPageProps) {
   );
 }
 
-/** One Restaurant: its logo, both names and its Area, opening its page. */
+/** One Restaurant: its logo, both names, its Area and its top Popular Menu Item, opening its page. */
 function Result({ restaurant }: { restaurant: FinderResult }) {
   return (
     <li>
@@ -95,6 +95,9 @@ function Result({ restaurant }: { restaurant: FinderResult }) {
         <span className="text">
           <strong>{restaurant.name.en}</strong> <span lang="bn">{restaurant.name.bn}</span>
           {restaurant.area && <small>{areaLabel(restaurant.area, "en")}</small>}
+          {restaurant.topPopularMenuItem && (
+            <small className="popular">🔥 Popular: {inLanguage(restaurant.topPopularMenuItem, "en")}</small>
+          )}
         </span>
         <span className="go" aria-hidden>
           ›

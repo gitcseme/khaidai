@@ -96,6 +96,8 @@ button { font: inherit; cursor: pointer; border: 0; }
 .tag.Vegetarian { background: #ebfbee; color: #2b8a3e; }
 .tag.spice { background: #fff5f5; color: #c92a2a; }
 .item.greyed .open { opacity: .5; }
+/* A Sold Out Popular or Recommended Menu Item keeps its badge, greyed, on its row and its detail page. */
+.labels.sold-out .badge { filter: grayscale(1); }
 .why-not { flex: none; font-size: 13px; color: var(--mute); font-weight: 700; text-align: right; }
 .detail .why-not { text-align: left; color: #c92a2a; }
 /* The Table Code: what a phone enters, at the bottom where Send will be, before it orders to the Table. */
@@ -183,6 +185,7 @@ button { font: inherit; cursor: pointer; border: 0; }
 .results .text { flex: 1; min-width: 0; }
 .results .text [lang="bn"] { color: var(--mute); }
 .results small { display: block; color: var(--mute); font-size: 13px; }
+.results small.popular { color: var(--brand); }
 .results .go { color: var(--mute); font-size: 20px; }
 .finder .nothing { padding: 16px; color: var(--mute); }
 /* Plans from a distance: in the Plan's own colour, so "+ Plan" never reads as ordering. */

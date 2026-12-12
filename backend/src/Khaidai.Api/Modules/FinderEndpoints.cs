@@ -14,11 +14,13 @@ public static class FinderEndpoints
     /// <param name="Slug">Opens its public page, khaidai.app/r/&lt;slug&gt;.</param>
     /// <param name="Area">The Area it is in; null until its Manager picks one.</param>
     /// <param name="LogoUrl">Its logo, 192 × 192; null for none.</param>
+    /// <param name="TopPopularMenuItem">Its most ordered Popular Menu Item, to help Guests choose; null while none is.</param>
     public sealed record FinderResultDto(
         string Slug,
         Bilingual Name,
         RestaurantEndpoints.AreaDto? Area,
-        string? LogoUrl);
+        string? LogoUrl,
+        Bilingual? TopPopularMenuItem);
 
     public sealed record FinderListingRequest(bool Listed);
 
@@ -42,5 +44,6 @@ public static class FinderEndpoints
         found.Restaurant.Slug,
         new Bilingual(found.Restaurant.NameEn, found.Restaurant.NameBn),
         found.Area is { } area ? RestaurantEndpoints.ToDto(area) : null,
-        RestaurantEndpoints.UrlOf(found.Restaurant, ProfilePhoto.Logo, ProfilePhoto.LogoSize, urls));
+        RestaurantEndpoints.UrlOf(found.Restaurant, ProfilePhoto.Logo, ProfilePhoto.LogoSize, urls),
+        found.TopPopularMenuItem);
 }

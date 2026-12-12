@@ -42,6 +42,14 @@ public sealed class MenuItem : Entity, IRestaurantOwned
     public bool Recommended { get; set; }
 
     /// <summary>
+    /// Its place, from 1, among the Restaurant's Popular Menu Items as <see cref="RecalculatePopular"/> last worked
+    /// them out; null when it isn't Popular.
+    /// </summary>
+    public int? PopularRank { get; set; }
+
+    public bool Popular => PopularRank is not null;
+
+    /// <summary>
     /// Sold Out until then: the Restaurant's next business-day cut-off after it was marked, when Sold Out resets by
     /// itself. Null, or a time gone by, when it isn't Sold Out.
     /// </summary>
