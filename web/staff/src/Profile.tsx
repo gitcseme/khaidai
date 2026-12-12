@@ -7,6 +7,7 @@ import {
   getProfile,
   LOGO_MIN,
   removeProfilePhoto,
+  setListedInFinder,
   setLive,
   uploadProfilePhoto,
   type Area,
@@ -64,7 +65,8 @@ export function ProfileSettings() {
 
 /**
  * Go live opens the Restaurant's QR codes and public link to Guests; before it they say "Opening soon". While Khaidai
- * Admin has taken the Restaurant offline, they say so whatever Go live is.
+ * Admin has taken the Restaurant offline, they say so whatever Go live is. Once live, Guests find it in the finder
+ * too, unless an Owner or Manager takes it out.
  */
 function GoLive({ profile, onChanged }: { profile: RestaurantProfile; onChanged: () => Promise<void> }) {
   const { error, busy, run } = useSubmit();
@@ -88,6 +90,20 @@ function GoLive({ profile, onChanged }: { profile: RestaurantProfile; onChanged:
       <button type="button" disabled={busy} onClick={() => void run(() => setLive(!profile.live), onChanged)}>
         {profile.live ? "Stop taking Guests" : "Go live"}
       </button>
+      <label className="check">
+        <input
+          type="checkbox"
+          checked={profile.listedInFinder}
+          disabled={busy}
+          onChange={(e) => void run(() => setListedInFinder(e.target.checked), onChanged)}
+        />
+        Listed in the finder
+      </label>
+      <p className="hint">
+        {profile.listedInFinder
+          ? "In the finder: once live, Guests find it there by its name and Area."
+          : "Not in the finder: Guests open it only from its QR codes and public link."}
+      </p>
     </section>
   );
 }

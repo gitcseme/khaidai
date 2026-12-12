@@ -1,3 +1,4 @@
+using System.Linq.Expressions;
 using System.Text.RegularExpressions;
 
 namespace Khaidai.Core.Tenancy;
@@ -42,11 +43,21 @@ public sealed partial class Restaurant : Entity
     /// </summary>
     public bool OpenToGuests => Live && !Offline;
 
+    /// <summary><see cref="OpenToGuests"/>, as a query runs it in the database.</summary>
+    public static readonly Expression<Func<Restaurant, bool>> IsOpenToGuests =
+        r => r.LiveSince != null && r.OfflineSince == null;
+
     /// <summary>An Owner or Manager has flipped Go live.</summary>
     public bool Live => LiveSince is not null;
 
     /// <summary>Khaidai Admin has taken it offline.</summary>
     public bool Offline => OfflineSince is not null;
+
+    /// <summary>
+    /// Whether Guests find it in the finder while it is open to them; its Owners and Managers may switch it off. Its
+    /// public link opens either way.
+    /// </summary>
+    public bool ListedInFinder { get; set; } = true;
 
     /// <summary>The language Guests first see the Menu in; they can switch to the other.</summary>
     public Language DefaultLanguage { get; set; } = Language.En;

@@ -40,6 +40,19 @@ public sealed class RestaurantOpening(KhaidaiDb db, TimeProvider clock)
         return Of(restaurant);
     }
 
+    /// <summary>
+    /// An Owner or Manager takes the Restaurant out of the finder, or puts it back. Its QR codes and public link
+    /// open either way.
+    /// </summary>
+    public async Task<bool> SetListedInFinder(bool listed)
+    {
+        var restaurant = await Restaurant();
+        restaurant.ListedInFinder = listed;
+        await db.SaveChangesAsync();
+
+        return restaurant.ListedInFinder;
+    }
+
     private Task<Restaurant> Restaurant() => db.Restaurants.SingleAsync(r => r.Id == db.RestaurantId);
 
     private static OpeningState Of(Restaurant restaurant) => new(restaurant.Live, restaurant.Offline);

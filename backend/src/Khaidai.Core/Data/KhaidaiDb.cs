@@ -138,9 +138,19 @@ public sealed class KhaidaiDb(DbContextOptions<KhaidaiDb> options) : DbContext(o
 
     protected override void OnModelCreating(ModelBuilder model)
     {
+        // Trigram matching, for the finder's search by name.
+        model.HasPostgresExtension("pg_trgm");
+        model.HasDbFunction(typeof(Trigrams).GetMethod(nameof(Trigrams.WordSimilarity))!)
+            .HasName("word_similarity")
+            .IsBuiltIn();
+
         model.Entity<Restaurant>(e =>
         {
             e.HasIndex(r => r.Slug).IsUnique();
+
+            // The finder searches both names by their trigrams.
+            e.HasIndex(r => r.NameEn).HasMethod("gin").HasOperators("gin_trgm_ops");
+            e.HasIndex(r => r.NameBn).HasMethod("gin").HasOperators("gin_trgm_ops");
             e.Property(r => r.DefaultLanguage).HasConversion<string>();
             e.Property(r => r.Bin).HasMaxLength(13);
             e.HasOne<Area>().WithMany().HasForeignKey(r => r.AreaId).OnDelete(DeleteBehavior.Restrict);

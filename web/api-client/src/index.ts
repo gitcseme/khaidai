@@ -1103,6 +1103,8 @@ export type RestaurantProfile = {
   coverUrl: string | null;
   live: boolean;
   offline: boolean;
+  /** Guests find it in the finder while it is live and online; its public link opens either way. */
+  listedInFinder: boolean;
 };
 
 /** A profile as the Settings screen sends it; blank texts are left out. */
@@ -1183,3 +1185,39 @@ export const isOpeningSoon = (outcome: Outcome<unknown>) => outcome.kind === "re
 
 /** A phone number as a tap-to-call link: "tel:" and its digits, with a leading + kept. */
 export const telLink = (phone: string) => `tel:${phone.replace(/[^\d+]/g, "")}`;
+
+// ---- The Restaurant finder ----
+
+/** A Restaurant the finder found; its slug opens its public page, /r/<slug>. */
+export type FinderResult = {
+  slug: string;
+  name: Bilingual;
+  area: Area | null;
+  /** Its logo, 192 × 192; null for none. */
+  logoUrl: string | null;
+};
+
+/**
+ * Finds the Restaurants that are live, online and listed: by name in Bangla or English, best match first (or all,
+ * by name, without one), in one Area or in all of them. The Guest app searches on its server, with the API's
+ * `baseUrl`.
+ */
+export const findRestaurants = (
+  search: { name?: string; areaId?: string },
+  options?: RequestOptions,
+) => {
+  const query = new URLSearchParams();
+  if (search.name) {
+    query.set("q", search.name);
+  }
+  if (search.areaId) {
+    query.set("areaId", search.areaId);
+  }
+  const rest = query.size > 0 ? `?${query}` : "";
+
+  return request<FinderResult[]>(`/api/finder${rest}`, {}, options);
+};
+
+/** An Owner or Manager takes the Restaurant out of the finder, or puts it back. */
+export const setListedInFinder = (listed: boolean) =>
+  request<{ listed: boolean }>("/api/staff/finder-listing", { method: "PUT", body: JSON.stringify({ listed }) });
