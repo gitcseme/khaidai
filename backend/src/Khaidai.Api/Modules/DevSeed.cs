@@ -9,7 +9,8 @@ namespace Khaidai.Api.Modules;
 /// <summary>
 /// Development only: one demo Restaurant so the apps have something to show from the start.
 /// Guest URL: /t/demo-7. Kitchen: /kitchen, signed in as the demo Kitchen Staff member;
-/// Team: /team, signed in as the demo Manager. Both use the PIN below.
+/// Team: /team, signed in as the demo Manager; Orders: /orders, signed in as the demo Owner for any day. All use the
+/// PIN below.
 /// </summary>
 public static class DevSeed
 {
@@ -17,6 +18,7 @@ public static class DevSeed
     public const string TableKey = "demo-7";
     public const string KitchenPhone = "01700000007";
     public const string ManagerPhone = "01700000001";
+    public const string OwnerPhone = "01700000009";
     public const string DemoPin = "1234";
 
     public static async Task Run(KhaidaiDb db, TimeProvider clock)
@@ -27,6 +29,7 @@ public static class DevSeed
         await db.ScopeTo(restaurant.Id);
         await AddStaff(db, clock, restaurant, "Demo Kitchen", KitchenPhone, StaffRoles.Kitchen);
         await AddStaff(db, clock, restaurant, "Demo Manager", ManagerPhone, StaffRoles.Manager);
+        await AddStaff(db, clock, restaurant, "Demo Owner", OwnerPhone, StaffRoles.Owner);
     }
 
     private static async Task AddStaff(

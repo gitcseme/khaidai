@@ -241,3 +241,15 @@ h1 { font-size: 20px; margin: 0 0 12px; }
 .areas { list-style: none; margin: 0 0 12px; padding: 0; display: grid; gap: 4px; }
 .areas li { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
 .restaurants .state { font-size: 13px; color: #adb5bd; }
+.orders .range { display: flex; flex-wrap: wrap; gap: 8px; align-items: end; margin-bottom: 8px; }
+.orders .range button, .orders .range input { font: inherit; padding: 8px 12px; border-radius: 8px; border: 1px solid #495057; background: #1d2330; color: #f1f3f5; }
+.orders .range-form { display: flex; flex-wrap: wrap; gap: 8px; align-items: end; }
+.orders .range-form label { display: grid; gap: 4px; font-size: 14px; color: #adb5bd; }
+.orders-summary { font-size: 18px; font-weight: 700; }
+.order-list { list-style: none; padding: 0; margin: 0; display: grid; gap: 8px; }
+.order-row { background: #1d2330; border-radius: 12px; }
+.order-row-button { width: 100%; text-align: left; font: inherit; padding: 12px 16px; background: none; border: 0; color: inherit; cursor: pointer; }
+.order-row.InProgress .order-row-button { color: #ffd43b; }
+.order-row.Cleared .order-row-button, .order-row.Reopened .order-row-button { color: #868e96; }
+.order-bill { padding: 0 16px 12px; }
+.order-bill .bill-lines { list-style: none; padding: 0; margin: 0 0 8px; }

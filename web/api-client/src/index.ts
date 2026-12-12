@@ -732,6 +732,42 @@ const staffTablePath = (tableId: string) => `/api/staff/tables/${encodeURICompon
 /** The Bill of an Order by its id: the open one at a Table, or a reopened one no Table holds (Cashiers and up). */
 export const getOrderBill = (orderId: string) => request<StaffBill>(`${orderPath(orderId)}/bill`);
 
+// ---- The Orders list: what was sold on each calendar day (Bangladesh time), for Owners any day and Managers today ----
+
+/**
+ * Where an Order stands on the list: its Bill `Paid`; `InProgress` at its Table (today only); `Cleared`, not paid;
+ * or `Reopened` and not settled again.
+ */
+export type OrderRowStatus = "Paid" | "InProgress" | "Cleared" | "Reopened";
+
+/** One Order on the list; `completedAt` is when its Bill was paid or its Table Cleared, null while in progress. */
+export type OrderRow = {
+  orderId: string;
+  status: OrderRowStatus;
+  completedAt: string | null;
+  table: string;
+  billNumber: number | null;
+  /** The Bill's total; the running total while in progress. */
+  totalPoisha: number;
+  /** Each method its Payments used, once, in the order first taken. */
+  paymentMethods: PaymentMethod[];
+};
+
+/**
+ * The Orders of the days `from` to `to` ("YYYY-MM-DD", both included): `count` paid Orders, whose totals sum to
+ * `totalPoisha`. Orders in progress, Cleared or reopened are listed but count toward neither.
+ */
+export type OrdersList = { from: string; to: string; count: number; totalPoisha: number; orders: OrderRow[] };
+
+/**
+ * Today's Orders, or those of a range of days for an Owner; forbidden for a Manager asking for any day but today,
+ * and rejected (422) for a range that runs backwards or over 366 days.
+ */
+export const getOrdersList = (range?: { from: string; to: string }) =>
+  request<OrdersList>(
+    range ? `/api/staff/orders?from=${encodeURIComponent(range.from)}&to=${encodeURIComponent(range.to)}` : "/api/staff/orders",
+  );
+
 /** A Payment toward an Order's Bill; settling a reopened Bill again keeps its number. */
 export const recordOrderPayment = (orderId: string, payment: PaymentRequest) =>
   request<PaymentResult>(`${orderPath(orderId)}/payments`, { method: "POST", body: JSON.stringify(payment) });

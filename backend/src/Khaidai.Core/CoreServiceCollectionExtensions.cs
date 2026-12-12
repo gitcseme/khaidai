@@ -81,6 +81,7 @@ public static class CoreServiceCollectionExtensions
         services.AddScoped<TableBill>();
         services.AddScoped<BillRequests>();
         services.AddScoped<BillPayments>();
+        services.AddScoped<OrdersList>();
         services.AddScoped<WaiterCalls>();
         services.AddScoped<TableMessages>();
         services.AddScoped<BillCorrections>();

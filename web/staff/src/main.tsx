@@ -6,6 +6,7 @@ import { AdminSetup } from "./AdminSetup";
 import { Alerts } from "./Alerts";
 import { Kitchen } from "./Kitchen";
 import { MenuEditor } from "./MenuEditor";
+import { Orders } from "./Orders";
 import { Loaded, NOT_ALLOWED, Session, useOutcome } from "./outcomes";
 import { pathOf, routeOf, type Route } from "./routes";
 import { Settings } from "./Settings";
@@ -23,6 +24,7 @@ const SCREENS: { name: string; route: Route; needs: StaffPermission }[] = [
   { name: "Kitchen", route: { name: "kitchen" }, needs: "Kitchen" },
   { name: "Tables", route: { name: "tables" }, needs: "TableCodesAndMessages" },
   { name: "Alerts", route: { name: "alerts" }, needs: "RunTheRestaurant" },
+  { name: "Orders", route: { name: "orders" }, needs: "OrdersList" },
   { name: "Menu", route: { name: "menu" }, needs: "RunTheRestaurant" },
   { name: "Team", route: { name: "team" }, needs: "ManageStaff" },
   { name: "Settings", route: { name: "settings" }, needs: "RunTheRestaurant" },
@@ -30,7 +32,7 @@ const SCREENS: { name: string; route: Route; needs: StaffPermission }[] = [
 
 /**
  * Everything in the Staff app is behind Staff sign-in: the Kitchen screen, the Table Codes and, for Managers and
- * Owners, the Alerts, setting up Tables, the Menu editor, the Team and the Settings.
+ * Owners, the Alerts, the Orders list, setting up Tables, the Menu editor, the Team and the Settings.
  */
 function StaffApp({ route }: { route: Route }) {
   const { state: me, reload } = useOutcome(getStaffMe);
@@ -86,6 +88,8 @@ function StaffApp({ route }: { route: Route }) {
                 <MenuEditor api={staffMenuEditor} />
               ) : route.name === "alerts" ? (
                 <Alerts />
+              ) : route.name === "orders" ? (
+                <Orders me={me} />
               ) : route.name === "settings" ? (
                 <Settings />
               ) : route.name === "team" ? (
