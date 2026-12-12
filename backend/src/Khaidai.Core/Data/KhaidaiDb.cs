@@ -283,7 +283,7 @@ public sealed class KhaidaiDb(DbContextOptions<KhaidaiDb> options) : DbContext(o
             e.HasIndex(p => new { p.TableId, p.VisitId, p.DeviceToken }).IsUnique();
             e.Property(p => p.Name).HasMaxLength(JoinedPhone.MaxNameLength);
             e.ComplexCollection(p => p.Cart, c => c.ToJson());
-            e.Property(p => p.RemoveReason).HasMaxLength(TableActions.MaxReasonLength);
+            e.Property(p => p.RemoveReason).HasMaxLength(Order.MaxReasonLength);
         });
 
         model.Entity<TableCodeGuesses>(e =>
@@ -311,13 +311,13 @@ public sealed class KhaidaiDb(DbContextOptions<KhaidaiDb> options) : DbContext(o
             e.HasIndex(o => new { o.RestaurantId, o.BillNumber })
                 .IsUnique()
                 .HasFilter("\"BillNumber\" IS NOT NULL");
-            e.Property(o => o.PaidRestaurantBin).HasMaxLength(13);
-            e.Property(o => o.VatChallanNumber).HasMaxLength(BillPayments.MaxVatChallanLength);
-            e.Property(o => o.BuyerName).HasMaxLength(BillPayments.MaxBuyerNameLength);
-            e.Property(o => o.BuyerBin).HasMaxLength(13);
-            e.Property(o => o.DiscountReason).HasMaxLength(BillCorrections.MaxReasonLength);
-            e.Property(o => o.ReopenReason).HasMaxLength(BillCorrections.MaxReasonLength);
-            e.Property(o => o.ClearReason).HasMaxLength(TableActions.MaxReasonLength);
+            e.Property(o => o.PaidRestaurantBin).HasMaxLength(Order.MaxBinLength);
+            e.Property(o => o.VatChallanNumber).HasMaxLength(Order.MaxVatChallanLength);
+            e.Property(o => o.BuyerName).HasMaxLength(Order.MaxBuyerNameLength);
+            e.Property(o => o.BuyerBin).HasMaxLength(Order.MaxBinLength);
+            e.Property(o => o.DiscountReason).HasMaxLength(Order.MaxReasonLength);
+            e.Property(o => o.ReopenReason).HasMaxLength(Order.MaxReasonLength);
+            e.Property(o => o.ClearReason).HasMaxLength(Order.MaxReasonLength);
         });
 
         model.Entity<Payment>(e =>

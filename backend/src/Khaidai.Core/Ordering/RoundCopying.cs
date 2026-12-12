@@ -47,8 +47,8 @@ public sealed class RoundCopying(KhaidaiDb db, TableJoining joining, OrderableMe
 
         var round = await (
                 from r in db.Rounds.Include(r => r.Lines).ThenInclude(l => l.Options).AsSplitQuery()
-                join order in db.Orders on r.OrderId equals order.Id
-                where r.Id == roundId && order.TableId == table.Id && order.ClosedAt == null
+                join order in db.Orders.Open() on r.OrderId equals order.Id
+                where r.Id == roundId && order.TableId == table.Id
                 select r)
             .AsNoTracking()
             .SingleOrDefaultAsync();

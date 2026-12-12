@@ -145,9 +145,12 @@ public sealed class OrdersList(KhaidaiDb db, TimeProvider clock)
     }
 
     private static OrderRowStatus StatusOf(Order order) =>
-        order.ClosedAt is null ? OrderRowStatus.InProgress
-        : order.ClearedAt is not null ? OrderRowStatus.Cleared
-        : order.IsReopened ? OrderRowStatus.Reopened
-        : OrderRowStatus.Paid;
+        order.Status switch
+        {
+            OrderStatus.Open => OrderRowStatus.InProgress,
+            OrderStatus.Cleared => OrderRowStatus.Cleared,
+            OrderStatus.Reopened => OrderRowStatus.Reopened,
+            _ => OrderRowStatus.Paid,
+        };
 
 }

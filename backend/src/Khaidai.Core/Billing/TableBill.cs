@@ -30,7 +30,7 @@ public sealed class TableBill(KhaidaiDb db, TableJoining joining)
         }
 
         var restaurant = await db.Restaurants.SingleAsync(r => r.Id == db.RestaurantId);
-        var order = await db.Orders.SingleOrDefaultAsync(o => o.TableId == table.Id && o.ClosedAt == null);
+        var order = await db.Orders.OpenAt(table.Id).SingleOrDefaultAsync();
         var bill = order is null ? Bill.Of([], BillRules.Of(restaurant)) : await db.BillOf(order, restaurant);
 
         return new TableBillView(bill, order?.BillRequestedAt is not null);

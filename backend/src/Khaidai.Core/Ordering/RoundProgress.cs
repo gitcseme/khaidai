@@ -49,9 +49,9 @@ public sealed class RoundProgress(KhaidaiDb db, TimeProvider clock)
 
         // Until the Bill is paid the Order stays open; once it closes, its Rounds are settled.
         var visit = await (
-                from order in db.Orders
+                from order in db.Orders.Open()
                 join table in db.Tables on order.TableId equals table.Id
-                where order.Id == round.OrderId && order.ClosedAt == null
+                where order.Id == round.OrderId
                 select (Guid?)table.VisitId)
             .SingleOrDefaultAsync();
         if (visit is null)

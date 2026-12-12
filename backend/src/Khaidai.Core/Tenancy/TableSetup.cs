@@ -86,7 +86,7 @@ public sealed class TableSetup(KhaidaiDb db, TimeProvider clock)
             return Refusal.NotFound();
         }
 
-        if (await db.Orders.AnyAsync(o => o.TableId == id && o.ClosedAt == null))
+        if (await db.Orders.OpenAt(id).AnyAsync())
         {
             return Refusal.Conflict(
                 $"Table {table.Label} has an open Order. Close it before deleting the Table.");

@@ -81,13 +81,12 @@ public sealed class TableJoining(KhaidaiDb db, TimeProvider clock)
         (
             from phone in db.JoinedPhones
             join seated in db.Tables on phone.TableId equals seated.Id
-            join order in db.Orders on seated.Id equals order.TableId
+            join order in db.Orders.Open() on seated.Id equals order.TableId
             where phone.DeviceToken == deviceToken
                 && phone.RemovedAt == null
                 && phone.TableId != table.Id
                 && seated.VisitId == phone.VisitId
                 && seated.DeletedAt == null
-                && order.ClosedAt == null
                 && order.MovedAt != null
                 && order.VisitId == phone.VisitId
             orderby phone.JoinedAt descending

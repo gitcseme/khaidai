@@ -58,9 +58,8 @@ public sealed class KitchenQueue(KhaidaiDb db, TimeProvider clock)
     {
         var rows = await (
                 from round in db.Rounds.Include(r => r.Lines).ThenInclude(l => l.Options).AsSplitQuery()
-                join order in db.Orders on round.OrderId equals order.Id
+                join order in db.Orders.Open() on round.OrderId equals order.Id
                 join table in db.Tables on order.TableId equals table.Id
-                where order.ClosedAt == null
                 orderby round.SentAt
                 select new { Round = round, TableLabel = table.Label })
             .ToListAsync();

@@ -19,19 +19,13 @@ public sealed record OrderMoved(Guid RestaurantId, TableVisit Visit);
 /// </summary>
 public sealed class TableActions(KhaidaiDb db, TimeProvider clock)
 {
-    public const int MaxReasonLength = 200;
-
-    private static readonly Refusal NoReason = Refusal.Invalid("Give a reason.");
-
-    private static readonly Refusal LongReason = Refusal.Invalid($"A reason has at most {MaxReasonLength} characters.");
-
     /// <summary>
     /// Clear Table: closes the Table's open Order without payment and without a Bill number, for a reason, and the
     /// Table starts a new visit with a new Table Code, so the visit's phones are no longer linked to it.
     /// </summary>
     public async Task<Outcome<TableCleared>> Clear(Guid tableId, string? reason, StaffHand by)
     {
-        if (WhyNot(reason) is { } badReason)
+        if (Order.WhyNotReason(reason) is { } badReason)
         {
             return badReason;
         }
@@ -49,11 +43,7 @@ public sealed class TableActions(KhaidaiDb db, TimeProvider clock)
         }
 
         var closedVisit = new TableVisit(table.VisitId);
-        order.ClosedAt = clock.GetUtcNow();
-        order.ClearedAt = order.ClosedAt;
-        order.ClearReason = reason!.Trim();
-        order.ClearedByStaffId = by.StaffMemberId;
-        order.ClearedByName = by.Name;
+        order.Clear(reason!, by, clock.GetUtcNow());
         table.StartNewVisit();
 
         await db.SaveChangesAsync();
@@ -128,8 +118,7 @@ public sealed class TableActions(KhaidaiDb db, TimeProvider clock)
         await db.JoinedPhones
             .Where(p => p.TableId == from.Id && p.VisitId == visit)
             .ExecuteUpdateAsync(s => s.SetProperty(p => p.TableId, to.Id));
-        order.TableId = to.Id;
-        order.MovedAt = clock.GetUtcNow();
+        order.MoveTo(to, clock.GetUtcNow());
         to.VisitId = visit;
         from.StartNewVisit();
 
@@ -161,7 +150,7 @@ public sealed class TableActions(KhaidaiDb db, TimeProvider clock)
     /// </summary>
     public async Task<Outcome<TableVisit>> RemovePhone(Guid tableId, Guid phoneId, string? reason, StaffHand by)
     {
-        if (WhyNot(reason) is { } badReason)
+        if (Order.WhyNotReason(reason) is { } badReason)
         {
             return badReason;
         }
@@ -192,10 +181,5 @@ public sealed class TableActions(KhaidaiDb db, TimeProvider clock)
         db.JoinedPhones.AnyAsync(p => p.TableId == table.Id && p.VisitId == table.VisitId && p.RemovedAt == null);
 
     private Task<Order?> OpenOrderAt(Table table) =>
-        db.Orders.SingleOrDefaultAsync(o => o.TableId == table.Id && o.ClosedAt == null);
-
-    private static Refusal? WhyNot(string? reason) =>
-        string.IsNullOrWhiteSpace(reason) ? NoReason
-        : reason.Trim().Length > MaxReasonLength ? LongReason
-        : null;
+        db.Orders.OpenAt(table.Id).SingleOrDefaultAsync();
 }

@@ -254,7 +254,7 @@ public sealed class RoundSender(KhaidaiDb db, OrderableMenu orderable, TableJoin
             round.OrderId = order.Id;
 
             // The Table has ordered again: the Order is no longer Idle, and the idle limit counts from now.
-            order.FlaggedIdleAt = null;
+            order.TookRound();
             db.Rounds.Add(round);
             if (await alsoSave(now) is { } refused)
             {
@@ -326,21 +326,13 @@ public sealed class RoundSender(KhaidaiDb db, OrderableMenu orderable, TableJoin
     /// <summary>The Table's open Order; with none open, a new one on its current visit.</summary>
     private async Task<Order> OpenOrderOf(Table table, Guid visitId, DateTimeOffset now)
     {
-        var order = await db.Orders.SingleOrDefaultAsync(o => o.TableId == table.Id && o.ClosedAt == null);
+        var order = await db.Orders.OpenAt(table.Id).SingleOrDefaultAsync();
         if (order is not null)
         {
             return order;
         }
 
-        order = new Order
-        {
-            Id = Guid.CreateVersion7(),
-            RestaurantId = table.RestaurantId,
-            TableId = table.Id,
-            VisitId = visitId,
-            OpenedAt = now,
-        };
-
+        order = Order.OpenAt(table, visitId, now);
         db.Orders.Add(order);
 
         return order;

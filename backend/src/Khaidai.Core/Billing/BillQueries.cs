@@ -56,7 +56,7 @@ public static class BillQueries
             return null;
         }
 
-        if (found.ClosedAt is null)
+        if (found.Status == OrderStatus.Open)
         {
             await db.Tables.Lock(t => t.Id, found.TableId);
         }
@@ -64,7 +64,7 @@ public static class BillQueries
         var order = await db.Orders.LockSingleOrDefault(o => o.Id, orderId);
 
         // Moved to another Table before the lock: that Table's row isn't held, so a Payment there could slip past.
-        var movedMeanwhile = order is { ClosedAt: null } && order.TableId != found.TableId;
+        var movedMeanwhile = order is { Status: OrderStatus.Open } && order.TableId != found.TableId;
 
         return order is { IsUnpaid: true } && !movedMeanwhile ? order : null;
     }

@@ -88,7 +88,7 @@ public sealed class TableOrder(KhaidaiDb db, TableJoining joining, TimeProvider 
         }
 
         var orderId = await db.Orders
-            .Where(o => o.TableId == table.Id && o.ClosedAt == null)
+            .OpenAt(table.Id)
             .Select(o => (Guid?)o.Id)
             .SingleOrDefaultAsync();
         var lastPaid = await db.Orders
@@ -97,7 +97,8 @@ public sealed class TableOrder(KhaidaiDb db, TableJoining joining, TimeProvider 
             .Select(o => new TableBillRef(o.Id, o.BillNumber!.Value))
             .FirstOrDefaultAsync();
         var reopened = await db.Orders
-            .Where(o => o.TableId == table.Id && o.BillNumber != null && o.PaidAt == null)
+            .Reopened()
+            .Where(o => o.TableId == table.Id)
             .OrderBy(o => o.BillNumber)
             .Select(o => new TableBillRef(o.Id, o.BillNumber!.Value))
             .ToListAsync();
@@ -109,8 +110,7 @@ public sealed class TableOrder(KhaidaiDb db, TableJoining joining, TimeProvider 
     private Task<List<Round>> OpenRounds(Guid tableId) =>
         (
             from round in db.Rounds.Include(r => r.Lines).ThenInclude(l => l.Options).AsSplitQuery()
-            join order in db.Orders on round.OrderId equals order.Id
-            where order.TableId == tableId && order.ClosedAt == null
+            join order in db.Orders.OpenAt(tableId) on round.OrderId equals order.Id
             orderby round.SentAt
             select round)
         .ToListAsync();

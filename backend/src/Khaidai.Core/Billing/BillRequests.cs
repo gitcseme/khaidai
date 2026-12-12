@@ -30,18 +30,17 @@ public sealed class BillRequests(KhaidaiDb db, TableJoining joining, TimeProvide
             return TableJoining.NotJoined;
         }
 
-        if (await db.Orders.SingleOrDefaultAsync(o => o.TableId == table.Id && o.ClosedAt == null) is not { } order)
+        if (await db.Orders.OpenAt(table.Id).SingleOrDefaultAsync() is not { } order)
         {
             return NothingToPay;
         }
 
         var visit = new TableVisit(table.VisitId);
-        if (order.BillRequestedAt is not null)
+        if (!order.AskForBill(clock.GetUtcNow()))
         {
             return new BillAsked(db.RestaurantId, visit, IsNew: false);
         }
 
-        order.BillRequestedAt = clock.GetUtcNow();
         await db.SaveChangesAsync();
 
         return new BillAsked(db.RestaurantId, visit, IsNew: true);
@@ -50,9 +49,9 @@ public sealed class BillRequests(KhaidaiDb db, TableJoining joining, TimeProvide
     /// <summary>Every Table whose open Order has asked for the Bill, the longest waiting first.</summary>
     public Task<List<BillRequest>> Open() =>
         (
-            from order in db.Orders
+            from order in db.Orders.Open()
             join table in db.Tables on order.TableId equals table.Id
-            where order.ClosedAt == null && order.BillRequestedAt != null
+            where order.BillRequestedAt != null
             orderby order.BillRequestedAt
             select new BillRequest(table.Id, table.Label, order.BillRequestedAt!.Value))
         .ToListAsync();
