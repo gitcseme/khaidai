@@ -63,7 +63,7 @@ test("an Owner sets up the profile and goes live, and Guests find the public pag
   await owner.getByRole("button", { name: "Go live" }).click();
   await expect(owner.getByText("Live: Guests open the Menu from the QR codes and the public link.")).toBeVisible();
 
-  // ---- The public page: the profile, then the Menu from a distance, with nothing to add ----
+  // ---- The public page: the profile, then the Menu from a distance, to plan from but never to order ----
   await guest.reload();
   await expect(guest.getByRole("heading", { name: "Moon Biryani" })).toBeVisible();
   await expect(guest.getByText("মুন বিরিয়ানি", { exact: true })).toBeVisible();
@@ -74,9 +74,11 @@ test("an Owner sets up the profile and goes live, and Guests find the public pag
 
   const kacchi = guest.getByTestId("menu-item").filter({ hasText: "Kacchi Biryani" });
   await expect(kacchi).toContainText("৳420");
+  // From a distance a dish is planned, never added to a Cart.
   await expect(guest.getByRole("button", { name: /Add/ })).toHaveCount(0);
+  await expect(kacchi.getByRole("button", { name: "Plan Kacchi Biryani" })).toBeVisible();
 
-  await kacchi.getByRole("button", { name: /Kacchi Biryani/ }).click();
+  await kacchi.getByRole("button", { name: /^Kacchi Biryani/ }).click();
   await expect(guest.getByRole("heading", { name: "Kacchi Biryani" })).toBeVisible();
   await expect(guest.getByRole("button", { name: /Add to Cart/ })).toHaveCount(0);
 

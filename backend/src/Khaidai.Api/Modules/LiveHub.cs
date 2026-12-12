@@ -1,5 +1,6 @@
 using Khaidai.Core.Data;
 using Khaidai.Core.Ordering;
+using Khaidai.Core.Planning;
 using Khaidai.Core.Staff;
 using Khaidai.Core.Tenancy;
 using Microsoft.AspNetCore.Authorization;
@@ -11,7 +12,7 @@ namespace Khaidai.Api.Modules;
 /// Live updates follow "push a hint, reload the state": the hub only tells a screen that something
 /// changed, and the screen reloads over HTTP. Screens reload on every (re)connect too.
 /// </summary>
-public sealed class LiveHub(KhaidaiDb db, TableJoining joining, TableSetup tables) : Hub
+public sealed class LiveHub(KhaidaiDb db, TableJoining joining, TableSetup tables, Plans plans) : Hub
 {
     public static string KitchenGroup(Guid restaurantId) => $"kitchen:{restaurantId}";
 
@@ -73,5 +74,22 @@ public sealed class LiveHub(KhaidaiDb db, TableJoining joining, TableSetup table
         }
 
         await Groups.AddToGroupAsync(Context.ConnectionId, TableGroup(new TableVisit(phone.VisitId)));
+    }
+
+    /// <summary>The phones on one Plan's screen.</summary>
+    public static string PlanGroup(Guid planId) => $"plan:{planId}";
+
+    /// <summary>
+    /// Joins the hints of the Plan with this key: anyone with its link sees it, so anyone with the link hears when it
+    /// changes.
+    /// </summary>
+    public async Task WatchPlan(string planKey)
+    {
+        if (!await db.ScopeToRestaurantOfPlan(planKey) || await plans.Find(planKey) is not { } plan)
+        {
+            throw new HubException("There is no such Plan.");
+        }
+
+        await Groups.AddToGroupAsync(Context.ConnectionId, PlanGroup(plan.Id));
     }
 }

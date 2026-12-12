@@ -48,8 +48,8 @@ import {
   type TableOrder,
   type WaiterCall,
 } from "@khaidai/api-client";
-import { ItemDetail, MenuSections, whyNotOrderable, type Filters } from "../../menu/MenuParts";
-import { digits, fill, LANGUAGE_KEY, toBanglaDigits, WORDS, type Words } from "../../menu/words";
+import { billSums, ItemDetail, MenuSections, money, Quantity, whyNotOrderable, type Filters } from "../../menu/MenuParts";
+import { digits, fill, LANGUAGE_KEY, WORDS, type Words } from "../../menu/words";
 
 /** A Cart line: a Menu Item with its picked Options and note. The same picks and note add up on one line. */
 type CartLine = {
@@ -1005,10 +1005,6 @@ function FoldedCart(props: {
   );
 }
 
-/** Taka as the Guest reads it: Bangla digits in Bangla. */
-const money = (poisha: number, language: Language) =>
-  language === "bn" ? toBanglaDigits(formatTaka(poisha)) : formatTaka(poisha);
-
 /**
  * The paid Bill, read-only, as the phone keeps it after the Order closed: its number, date and time, the Restaurant
  * and its BIN, the buyer, each item with its VAT, the sums and the Payments that settled it.
@@ -1085,32 +1081,6 @@ function PaidBillPage({ bill, language, words }: { bill: PaidBill; language: Lan
       <p className="muted">{words.orderAgain}</p>
     </section>
   );
-}
-
-/**
- * A Bill's sums, top to bottom: subtotal, any Discount (with its reason), service charge, VAT, rounding and the
- * total. A Discount and the rounding are taken off, so they are below 0.
- */
-function billSums(bill: Bill | PaidBill, language: Language, words: Words) {
-  const percent = (n: number) => digits(n, language);
-  const sums: { label: string; poisha: number; className?: string }[] = [
-    { label: words.subtotal, poisha: bill.subtotalPoisha },
-  ];
-  if (bill.discountPoisha > 0) {
-    sums.push({ label: words.discount, poisha: -bill.discountPoisha });
-  }
-
-  sums.push(
-    { label: fill(words.serviceCharge, { n: percent(bill.serviceChargePercent) }), poisha: bill.serviceChargePoisha },
-    {
-      label: fill(bill.pricesIncludeVat ? words.vatIncluded : words.vat, { n: percent(bill.vatPercent) }),
-      poisha: bill.vatPoisha,
-    },
-    { label: words.rounding, poisha: bill.roundingPoisha },
-    { label: words.total, poisha: bill.totalPoisha, className: "total" },
-  );
-
-  return sums;
 }
 
 /**
@@ -1425,37 +1395,5 @@ function TableCodeEntry({
         </p>
       )}
     </form>
-  );
-}
-
-function Quantity({
-  addLabel,
-  labels,
-  quantity,
-  max,
-  onChange,
-}: {
-  addLabel: string;
-  /** What a screen reader says for each button; tests find them by these. */
-  labels: { add: string; more: string; less: string };
-  quantity: number;
-  /** The most it goes up to, if there is a most. */
-  max?: number;
-  onChange: (delta: number) => void;
-}) {
-  return quantity ? (
-    <span className="qty">
-      <button aria-label={labels.less} onClick={() => onChange(-1)}>
-        −
-      </button>
-      {quantity}
-      <button aria-label={labels.more} disabled={max !== undefined && quantity >= max} onClick={() => onChange(1)}>
-        +
-      </button>
-    </span>
-  ) : (
-    <button className="add" aria-label={labels.add} onClick={() => onChange(1)}>
-      {addLabel}
-    </button>
   );
 }

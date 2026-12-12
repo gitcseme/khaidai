@@ -74,20 +74,25 @@ public sealed record Bill(
     /// The Bill of these Rounds, oldest first, less <paramref name="discount"/>: Voided Rounds and Voided items count
     /// toward nothing.
     /// </summary>
-    public static Bill Of(IEnumerable<Round> rounds, BillRules rules, BillDiscount? discount = null)
-    {
-        var lines = rounds
-            .Where(r => r.Status != RoundStatus.Voided)
-            .SelectMany(r => r.Lines.OrderBy(l => l.Position))
-            .Where(l => !l.Voided)
-            .Select(l => BillLine.Of(
-                l.Name,
-                l.Options.OrderBy(o => o.Position).Select(o => o.Name).ToList(),
-                l.Quantity,
-                l.UnitPricePoisha,
-                rules))
-            .ToList();
+    public static Bill Of(IEnumerable<Round> rounds, BillRules rules, BillDiscount? discount = null) =>
+        OfLines(
+            rounds
+                .Where(r => r.Status != RoundStatus.Voided)
+                .SelectMany(r => r.Lines.OrderBy(l => l.Position))
+                .Where(l => !l.Voided)
+                .Select(l => BillLine.Of(
+                    l.Name,
+                    l.Options.OrderBy(o => o.Position).Select(o => o.Name).ToList(),
+                    l.Quantity,
+                    l.UnitPricePoisha,
+                    rules))
+                .ToList(),
+            rules,
+            discount);
 
+    /// <summary>The Bill of these lines, each made by <see cref="BillLine.Of"/> under the same rules, less <paramref name="discount"/>.</summary>
+    public static Bill OfLines(IReadOnlyList<BillLine> lines, BillRules rules, BillDiscount? discount = null)
+    {
         var subtotal = lines.Sum(l => l.TotalPoisha);
         var discounted = discount?.Of(subtotal) ?? 0;
         var serviceCharge = HalfUp((subtotal - discounted) * (decimal)rules.ServiceChargePercent / 100);

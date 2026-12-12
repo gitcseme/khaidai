@@ -4,6 +4,7 @@ using Khaidai.Core.Data;
 using Khaidai.Core.Media;
 using Khaidai.Core.Menu;
 using Khaidai.Core.Ordering;
+using Khaidai.Core.Planning;
 using Khaidai.Core.Staff;
 using Khaidai.Core.Tenancy;
 using Microsoft.EntityFrameworkCore;
@@ -90,6 +91,7 @@ public static class CoreServiceCollectionExtensions
         services.AddScoped<Areas>();
         services.AddScoped<RestaurantProfile>();
         services.AddScoped<RestaurantFinder>();
+        services.AddScoped<Plans>();
 
         services.AddKhaidaiMedia(configuration);
 
@@ -99,6 +101,7 @@ public static class CoreServiceCollectionExtensions
         services.AddScoped<IScheduledJob, EscalateLateWaiterCalls>();
         services.AddScoped<IScheduledJob, MakeMenuPhotoSizes>();
         services.AddScoped<IScheduledJob, MakeMenuVideos>();
+        services.AddScoped<IScheduledJob, DeleteExpiredPlans>();
 
         return services;
     }

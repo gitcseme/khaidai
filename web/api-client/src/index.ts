@@ -1221,3 +1221,77 @@ export const findRestaurants = (
 /** An Owner or Manager takes the Restaurant out of the finder, or puts it back. */
 export const setListedInFinder = (listed: boolean) =>
   request<{ listed: boolean }>("/api/staff/finder-listing", { method: "PUT", body: JSON.stringify({ listed }) });
+
+// ---- Plans, made from a distance ----
+
+/** The most people picking in one Plan, so a leaked link can't be flooded. */
+export const MAX_PLAN_PEOPLE = 20;
+
+/** The longest name a Plan may have. */
+export const MAX_PLAN_NAME_LENGTH = 60;
+
+/** A pick in a Plan, at today's prices; `onMenu` is false once it is no longer on the Menu, and then counts for nothing. */
+export type PlanLine = {
+  menuItemId: string;
+  optionIds: string[];
+  quantity: number;
+  name: Bilingual;
+  options: Bilingual[];
+  unitPricePoisha: number;
+  totalPoisha: number;
+  onMenu: boolean;
+};
+
+/** Someone picking in a Plan; `mine` for this phone's person, and the plain sum of their picks. */
+export type PlanPerson = { id: string; name: string; mine: boolean; lines: PlanLine[]; totalPoisha: number };
+
+/** The whole Plan's Bill at today's prices, worked out as a Table's Bill is, without its lines. */
+export type PlanEstimate = {
+  subtotalPoisha: number;
+  serviceChargePercent: number;
+  serviceChargePoisha: number;
+  vatPercent: number;
+  pricesIncludeVat: boolean;
+  vatPoisha: number;
+  roundingPoisha: number;
+  totalPoisha: number;
+};
+
+/**
+ * A Plan as this phone sees it: its URL `key` and Plan Code, the Restaurant whose Menu it picks from, when it is
+ * deleted unless it changes, `me` (null until this phone joins), everyone's picks, its person first, and one
+ * Estimated Bill.
+ */
+export type Plan = {
+  key: string;
+  code: string;
+  name: string;
+  restaurant: { name: Bilingual; slug: string };
+  availableUntil: string;
+  me: string | null;
+  people: PlanPerson[];
+  estimatedBill: PlanEstimate;
+};
+
+/** A pick as a phone sends it: a Menu Item, its Options and how many. */
+export type PlanPick = { menuItemId: string; quantity: number; optionIds: string[] };
+
+const planPath = (key: string) => `/api/plans/${encodeURIComponent(key)}`;
+
+/** Starts a Plan at the Restaurant with this phone's Guest as its first person and their first picks, all at once. */
+export const startPlan = (slug: string, name: string, me: string, lines: PlanPick[]) =>
+  request<Plan>(`/api/restaurants/${encodeURIComponent(slug)}/plans`, {
+    method: "POST",
+    body: JSON.stringify({ name, me, lines }),
+  });
+
+/** A Plan by its URL key; the Guest app reads it on its server too, with the API's `baseUrl`. */
+export const getPlan = (key: string, options?: RequestOptions) => request<Plan>(planPath(key), {}, options);
+
+/** Joins the Plan under this display name; rejected (409, limit "PeoplePerPlan") once it has 20 people. */
+export const joinPlan = (key: string, name: string) =>
+  request<Plan>(`${planPath(key)}/people`, { method: "POST", body: JSON.stringify({ name }) });
+
+/** This phone's picks become these, replacing what it picked before: the last change wins. */
+export const changePlanPicks = (key: string, lines: PlanPick[]) =>
+  request<Plan>(`${planPath(key)}/picks`, { method: "PUT", body: JSON.stringify({ lines }) });

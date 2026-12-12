@@ -216,7 +216,8 @@ export function Gallery({ item, name, language, words }: { item: MenuItem; name:
 
 /**
  * A Menu Item's detail page: everything about it, its Option Groups to answer and a note to add. The price and
- * serves-N follow the picks, and it can't be added until every required group is answered. From a distance, with
+ * serves-N follow the picks, and it can't be added until every required group is answered. For a Plan (`forPlan`),
+ * it has no note and can be added whenever: a Plan is for the day of the visit. From a distance with no Plan, with
  * no `onAdd`, it only shows the Menu Item: nothing is sent to the kitchen from there.
  */
 export function ItemDetail({
@@ -225,6 +226,7 @@ export function ItemDetail({
   words,
   alreadyOrdered = 0,
   onAdd,
+  forPlan = false,
 }: {
   item: MenuItem;
   language: Language;
@@ -232,6 +234,8 @@ export function ItemDetail({
   /** How many of it the Table's Rounds hold already. */
   alreadyOrdered?: number;
   onAdd?: (optionIds: string[], note: string | null) => void;
+  /** Adds it to a Plan: no note, and Sold Out or outside its Serving Hours, it can still be added. */
+  forPlan?: boolean;
 }) {
   const [picks, setPicks] = useState<string[]>([]);
   const [note, setNote] = useState("");
@@ -320,24 +324,26 @@ export function ItemDetail({
 
       {onAdd && (
         <>
-          <label className="note-field">
-            {words.note}
-            <textarea
-              rows={2}
-              maxLength={MAX_NOTE_LENGTH}
-              placeholder={words.notePlaceholder}
-              value={note}
-              onChange={(e) => setNote(e.target.value)}
-            />
-          </label>
+          {!forPlan && (
+            <label className="note-field">
+              {words.note}
+              <textarea
+                rows={2}
+                maxLength={MAX_NOTE_LENGTH}
+                placeholder={words.notePlaceholder}
+                value={note}
+                onChange={(e) => setNote(e.target.value)}
+              />
+            </label>
+          )}
 
           <button
             type="button"
             className="send"
-            disabled={!withPicks.complete || whyNot !== null}
-            onClick={() => onAdd(withPicks.options.map((o) => o.id), note.trim() || null)}
+            disabled={!withPicks.complete || (!forPlan && whyNot !== null)}
+            onClick={() => onAdd(withPicks.options.map((o) => o.id), forPlan ? null : note.trim() || null)}
           >
-            {words.addToCart} · {formatTaka(withPicks.unitPricePoisha)}
+            {forPlan ? words.addToPlan : words.addToCart} · {formatTaka(withPicks.unitPricePoisha)}
           </button>
         </>
       )}
@@ -429,5 +435,81 @@ export function MenuSections({
         </section>
       ))}
     </>
+  );
+}
+
+/** Taka as the Guest reads it: Bangla digits in Bangla. */
+export const money = (poisha: number, language: Language) =>
+  language === "bn" ? toBanglaDigits(formatTaka(poisha)) : formatTaka(poisha);
+
+/** The sums of a Bill, or of a Plan's Estimated Bill, which never has a Discount. */
+export type BillSumsOf = {
+  subtotalPoisha: number;
+  discountPoisha?: number;
+  serviceChargePercent: number;
+  serviceChargePoisha: number;
+  vatPercent: number;
+  pricesIncludeVat: boolean;
+  vatPoisha: number;
+  roundingPoisha: number;
+  totalPoisha: number;
+};
+
+/**
+ * A Bill's sums, top to bottom: subtotal, any Discount (with its reason), service charge, VAT, rounding and the
+ * total, under `totalLabel` if given. A Discount and the rounding are taken off, so they are below 0.
+ */
+export function billSums(bill: BillSumsOf, language: Language, words: Words, totalLabel = words.total) {
+  const percent = (n: number) => digits(n, language);
+  const sums: { label: string; poisha: number; className?: string }[] = [
+    { label: words.subtotal, poisha: bill.subtotalPoisha },
+  ];
+  if (bill.discountPoisha) {
+    sums.push({ label: words.discount, poisha: -bill.discountPoisha });
+  }
+
+  sums.push(
+    { label: fill(words.serviceCharge, { n: percent(bill.serviceChargePercent) }), poisha: bill.serviceChargePoisha },
+    {
+      label: fill(bill.pricesIncludeVat ? words.vatIncluded : words.vat, { n: percent(bill.vatPercent) }),
+      poisha: bill.vatPoisha,
+    },
+    { label: words.rounding, poisha: bill.roundingPoisha },
+    { label: totalLabel, poisha: bill.totalPoisha, className: "total" },
+  );
+
+  return sums;
+}
+
+/** A quantity's − and + controls, or, at none, the button that adds the first. */
+export function Quantity({
+  addLabel,
+  labels,
+  quantity,
+  max,
+  onChange,
+}: {
+  addLabel: string;
+  /** What a screen reader says for each button; tests find them by these. */
+  labels: { add: string; more: string; less: string };
+  quantity: number;
+  /** The most it goes up to, if there is a most. */
+  max?: number;
+  onChange: (delta: number) => void;
+}) {
+  return quantity ? (
+    <span className="qty">
+      <button aria-label={labels.less} onClick={() => onChange(-1)}>
+        −
+      </button>
+      {quantity}
+      <button aria-label={labels.more} disabled={max !== undefined && quantity >= max} onClick={() => onChange(1)}>
+        +
+      </button>
+    </span>
+  ) : (
+    <button className="add" aria-label={labels.add} onClick={() => onChange(1)}>
+      {addLabel}
+    </button>
   );
 }
