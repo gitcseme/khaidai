@@ -14,12 +14,10 @@ import {
   type StaffTableOrder,
 } from "@khaidai/api-client";
 import { Field, Problem, useSubmit } from "./forms";
+import { typedPoisha } from "./money";
 import { Loaded, useScreenData } from "./outcomes";
 import { ReopenedBill } from "./Payments";
 import { pathOf } from "./routes";
-
-/** Taka as typed ("100" or "100.50") in poisha; NaN when it isn't an amount. */
-const toPoisha = (taka: string) => (/^\d+(\.\d{1,2})?$/.test(taka.trim()) ? Math.round(Number(taka) * 100) : NaN);
 
 /**
  * Asks why and for the PIN again, as for every sensitive action, then does it with `act`. `what` names the action
@@ -210,7 +208,7 @@ function DiscountForm({ orderId, onDone, onCancel }: { orderId: string; onDone: 
       act={(reason) =>
         applyDiscount(orderId, {
           percent: kind === "percent" ? Number(value) : null,
-          amountPoisha: kind === "amount" ? toPoisha(value) : null,
+          amountPoisha: kind === "amount" ? typedPoisha(value) : null,
           reason,
         })
       }

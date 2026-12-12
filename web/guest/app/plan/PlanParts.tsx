@@ -3,11 +3,11 @@
 import { useState, type FormEvent, type ReactNode } from "react";
 import {
   changePlanPicks,
+  changeQuantity,
   getPlan,
   inLanguage,
   MAX_NAME_LENGTH,
   MAX_PLAN_NAME_LENGTH,
-  MAX_QUANTITY_PER_LINE,
   startPlan,
   type Bilingual,
   type Language,
@@ -201,16 +201,8 @@ export const picksOf = (lines: PlanLine[]): PlanPick[] =>
  * The picks with `delta` more (or fewer) of this Menu Item with these Options: the same Menu Item and Options add
  * up on one line, up to the most a line holds, and a line at 0 goes.
  */
-export function withPick(picks: PlanPick[], menuItemId: string, optionIds: readonly string[], delta: number): PlanPick[] {
-  const same = (p: PlanPick) =>
-    p.menuItemId === menuItemId && p.optionIds.length === optionIds.length && p.optionIds.every((id) => optionIds.includes(id));
-  const next = picks.map((p) => (same(p) ? { ...p, quantity: Math.min(p.quantity + delta, MAX_QUANTITY_PER_LINE) } : p));
-  if (!picks.some(same) && delta > 0) {
-    next.push({ menuItemId, quantity: Math.min(delta, MAX_QUANTITY_PER_LINE), optionIds: [...optionIds] });
-  }
-
-  return next.filter((p) => p.quantity > 0);
-}
+export const withPick = (picks: PlanPick[], menuItemId: string, optionIds: readonly string[], delta: number): PlanPick[] =>
+  changeQuantity(picks, { menuItemId, optionIds: [...optionIds] }, delta);
 
 /**
  * "+ Plan" on the public page of a Restaurant where this phone is in a Plan already adds the pick to that Plan and

@@ -19,7 +19,7 @@ import {
   type PlanPick,
   type PublicRestaurant,
 } from "@khaidai/api-client";
-import { billSums, ItemDetail, MenuSections, money, Quantity, type Filters } from "../../menu/MenuParts";
+import { billSums, ItemDetail, MenuSections, money, Quantity, signedMoney, type Filters } from "../../menu/MenuParts";
 import { digits, fill, LANGUAGE_KEY, WORDS, type Words } from "../../menu/words";
 import { useLive } from "../../live";
 import {
@@ -421,7 +421,7 @@ function PlanTab({
           {sums.map((sum) => (
             <div key={sum.label} className={sum.className ? `row ${sum.className}` : "row"} data-testid="bill-sum">
               <span>{sum.label}</span>
-              <span>{sum.poisha < 0 ? `−${money(-sum.poisha, language)}` : money(sum.poisha, language)}</span>
+              <span>{signedMoney(sum.poisha, language)}</span>
             </div>
           ))}
         </div>
