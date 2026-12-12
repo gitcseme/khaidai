@@ -59,8 +59,8 @@ h1 { font-size: 20px; margin: 0 0 12px; }
 .pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 8px; }
 .choice { border: 0; display: flex; gap: 16px; flex-wrap: wrap; align-items: center; }
 .choice legend { float: left; margin-right: 8px; color: #adb5bd; }
-.choice label, .menu-editor label.check { display: flex; flex-direction: row; gap: 6px; align-items: center; color: #f1f3f5; }
-.choice input, .menu-editor label.check input { width: auto; }
+.choice label, .menu-editor label.check, .media-limits label.check { display: flex; flex-direction: row; gap: 6px; align-items: center; color: #f1f3f5; }
+.choice input, .menu-editor label.check input, .media-limits label.check input { width: auto; }
 .sortable { list-style: none; padding: 0; margin: 0; display: grid; gap: 8px; }
 .sortable li.dragging { opacity: 0.6; }
 .categories > li > .category { display: grid; gap: 10px; }
@@ -95,6 +95,18 @@ h1 { font-size: 20px; margin: 0 0 12px; }
 .photos .processing { display: grid; place-items: center; background: #343a40; color: #adb5bd; font-size: 13px; }
 .photos .add-photo { justify-self: start; }
 .photos .add-photo input { width: auto; }
+/* A Menu Item's one video: played muted in the editor to pick the poster; longer ones are trimmed first. */
+.video { display: grid; gap: 8px; border: 1px solid #343a40; border-radius: 8px; padding: 12px; justify-items: start; }
+.video legend { color: #adb5bd; padding: 0 4px; }
+.video legend small { margin-left: 6px; }
+.video .current, .video .trimmer { display: grid; gap: 6px; justify-items: start; }
+.video video { max-width: 100%; border-radius: 8px; background: #000; }
+.video .processing { display: grid; place-items: center; width: 320px; max-width: 100%; aspect-ratio: 4 / 3; border-radius: 8px; background: #343a40; color: #adb5bd; font-size: 13px; }
+.video .add-photo input { width: auto; }
+.video .trimmer input[type="range"] { width: 320px; max-width: 100%; }
+.filming-tips { max-width: 420px; border: 1px solid #343a40; border-radius: 12px; background: #212529; color: #f1f3f5; padding: 16px 20px; }
+.filming-tips::backdrop { background: rgb(0 0 0 / 0.6); }
+.filming-tips ul { padding-left: 18px; display: grid; gap: 6px; }
 .history ul { margin: 8px 0 0; padding-left: 18px; display: grid; gap: 4px; font-size: 14px; color: #adb5bd; }
 .history summary { cursor: pointer; font-weight: 700; }
 .round .line .options { font-size: 15px; color: #495057; }

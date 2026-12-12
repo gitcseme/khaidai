@@ -37,6 +37,8 @@ The API, the worker, both web apps and the e2e tests read this file; the API cre
 
 Menu photos go to the local media store until hosting is decided. In Development, the API and the worker share the `.media` folder at the root of the checkout, which is gitignored, so each checkout keeps its own. The worker makes each photo's sizes within a few seconds, so run it as well when you try photos out. Elsewhere, set `Media:LocalRoot` to the folder to use. To serve media from a CDN instead of the API, set `Media:BaseUrl` to the CDN's address.
 
+Menu videos need ffmpeg: the API reads each upload with `ffprobe`, and the worker makes its 360p and 480p sizes and its poster. In Development and in the API tests, both run ffmpeg in Docker from the image `Media:Ffmpeg:DockerImage` names (`jrottenberg/ffmpeg:7.1-alpine`), so you need nothing but Docker; the first video pulls the image. Elsewhere, leave that setting out and install ffmpeg on the machine, for example with `apt-get install ffmpeg` in a Linux image. Khaidai Admin allows video per Restaurant in the back office; it starts off.
+
 ### The first Khaidai Admin
 
 Elsewhere, set `BootstrapAdmin:Email`, `BootstrapAdmin:Password` and `BootstrapAdmin:TotpSecret` (a base32 key for the authenticator app) through user secrets or environment variables. They are used only while there is no Khaidai Admin at all, so remove them once the first Khaidai Admin has signed in. That Khaidai Admin adds the others in the back office, and each new Khaidai Admin sets up their own password and authenticator from a one-time link.

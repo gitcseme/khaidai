@@ -84,6 +84,7 @@ public static class CoreServiceCollectionExtensions
         services.AddScoped<TableMessages>();
         services.AddScoped<BillCorrections>();
         services.AddScoped<MenuPhotos>();
+        services.AddScoped<MenuVideos>();
         services.AddScoped<MediaLimits>();
 
         services.AddKhaidaiMedia(configuration);
@@ -93,6 +94,7 @@ public static class CoreServiceCollectionExtensions
         services.AddScoped<IScheduledJob, FlagIdleOrders>();
         services.AddScoped<IScheduledJob, EscalateLateWaiterCalls>();
         services.AddScoped<IScheduledJob, MakeMenuPhotoSizes>();
+        services.AddScoped<IScheduledJob, MakeMenuVideos>();
 
         return services;
     }
@@ -100,7 +102,8 @@ public static class CoreServiceCollectionExtensions
     /// <summary>
     /// Where uploaded media is kept and served from. Until hosting is decided, that is the local media store, a
     /// folder (<c>Media:LocalRoot</c>) the API and the worker share, and the CDN-style URLs under
-    /// <c>Media:BaseUrl</c> (none: relative URLs the API serves).
+    /// <c>Media:BaseUrl</c> (none: relative URLs the API serves). Videos are made with the installed ffmpeg, or with
+    /// the one in the Docker image <c>Media:Ffmpeg:DockerImage</c> names.
     /// </summary>
     private static IServiceCollection AddKhaidaiMedia(this IServiceCollection services, IConfiguration configuration)
     {
@@ -108,6 +111,7 @@ public static class CoreServiceCollectionExtensions
             configuration["Media:LocalRoot"]
             ?? throw new InvalidOperationException("Media:LocalRoot is not configured: the folder media is kept in.")));
         services.AddSingleton<IMediaUrls>(new CdnStyleMediaUrls(configuration["Media:BaseUrl"] ?? ""));
+        services.AddSingleton(new Ffmpeg(configuration["Media:Ffmpeg:DockerImage"] is { Length: > 0 } image ? image : null));
 
         return services;
     }

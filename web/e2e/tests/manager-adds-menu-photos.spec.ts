@@ -20,7 +20,7 @@ test("Khaidai Admin limits the photos, a Manager adds them from the phone, and G
   const admin = await adminSignedIn(browser, `/admin/restaurants/${DEMO_SLUG}/menu`);
   await admin.getByLabel("Photos per Menu Item").fill("2");
   await admin.getByRole("button", { name: "Save media limits" }).click();
-  await expect(admin.getByRole("status")).toHaveText("Saved. Menu Items keep the photos they have.");
+  await expect(admin.getByRole("status")).toHaveText("Saved. Menu Items keep the photos and videos they have.");
 
   const manager = await staffSignedIn(browser, "/menu", MANAGER_PHONE);
   await manager.getByLabel("Category name in English").fill(category);

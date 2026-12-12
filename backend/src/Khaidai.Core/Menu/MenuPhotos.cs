@@ -30,7 +30,7 @@ public sealed class MenuPhotos(KhaidaiDb db, IMediaStore store, TimeProvider clo
     /// </summary>
     public async Task<Outcome<MenuItemPhoto>> Add(Editor editor, Guid itemId, byte[] content, string? contentType)
     {
-        if (contentType is null || MediaKeys.ExtensionOf(contentType) is not { } extension)
+        if (contentType is null || !contentType.StartsWith("image/") || MediaKeys.ExtensionOf(contentType) is not { } extension)
         {
             return Refusal.Invalid("A photo is a JPEG, PNG or WebP image.");
         }
