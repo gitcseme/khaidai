@@ -115,8 +115,7 @@ public static class OrderingEndpoints
         string tableKey,
         RoundRequest request,
         HttpContext http,
-        RoundSender sender,
-        LiveHints hints)
+        RoundSender sender)
     {
         var outcome = await sender.Send(
             tableKey,
@@ -125,40 +124,20 @@ public static class OrderingEndpoints
             http.Connection.RemoteIpAddress?.ToString() ?? "",
             ToLines(request.Lines));
 
-        return await Sent(outcome, hints);
+        return Sent(outcome);
     }
 
     /// <summary>
-    /// The answer to a sent Round, from a phone or from Staff: 201 when it arrived now, telling everyone who shows it;
-    /// 200 when a retry finds it sent already.
+    /// The answer to a sent Round, from a phone or from Staff: 201 when it arrived now; 200 when a retry finds it sent
+    /// already.
     /// </summary>
-    internal static async Task<IResult> Sent(Outcome<SentRound> outcome, LiveHints hints)
-    {
-        if (outcome is Outcome<SentRound>.Done { Value: { IsNew: true } sent })
-        {
-            await hints.RoundChanged(sent.Round.RestaurantId, sent.Visit);
-        }
-
-        return outcome.Answer(s => s.IsNew
+    internal static IResult Sent(Outcome<SentRound> outcome) =>
+        outcome.Answer(s => s.IsNew
             ? Results.Created($"/api/rounds/{s.Round.Id}", new RoundSent(s.Round.Id, s.Round.OrderId))
             : Results.Ok(new RoundSent(s.Round.Id, s.Round.OrderId)));
-    }
 
-    private static async Task<IResult> PublishCart(
-        CartRequest request,
-        HttpContext http,
-        TableOrder order,
-        LiveHints hints)
-    {
-        var outcome = await order.PublishCart(http.SeatedPhone(), ToLines(request.Lines));
-
-        if (outcome is Outcome<TableVisit>.Done { Value: var visit })
-        {
-            await hints.TableChanged(visit);
-        }
-
-        return outcome.Answer(_ => Results.NoContent());
-    }
+    private static Task<IResult> PublishCart(CartRequest request, HttpContext http, TableOrder order) =>
+        order.PublishCart(http.SeatedPhone(), ToLines(request.Lines)).Answer(_ => Results.NoContent());
 
     internal static List<LineToSend> ToLines(IReadOnlyList<LineRequest>? lines) =>
         (lines ?? [])

@@ -1,6 +1,4 @@
 using System.Security.Claims;
-using Khaidai.Core;
-using Khaidai.Core.Data;
 using Khaidai.Core.Ordering;
 using Khaidai.Core.Staff;
 
@@ -63,30 +61,30 @@ public static class KitchenEndpoints
 
         rounds.MapPost(
             "/{id:guid}/accept",
-            (Guid id, EtaRequest request, ClaimsPrincipal user, RoundProgress progress, KhaidaiDb db, LiveHints hints) =>
-                Told(progress.Accept(HandOf(user), id, request.EtaMinutes), db, hints));
+            (Guid id, EtaRequest request, ClaimsPrincipal user, RoundProgress progress) =>
+                progress.Accept(HandOf(user), id, request.EtaMinutes).Answer(_ => Results.NoContent()));
 
         rounds.MapPost(
             "/{id:guid}/eta",
-            (Guid id, EtaRequest request, ClaimsPrincipal user, RoundProgress progress, KhaidaiDb db, LiveHints hints) =>
-                Told(progress.ChangeEta(HandOf(user), id, request.EtaMinutes), db, hints));
+            (Guid id, EtaRequest request, ClaimsPrincipal user, RoundProgress progress) =>
+                progress.ChangeEta(HandOf(user), id, request.EtaMinutes).Answer(_ => Results.NoContent()));
 
         rounds.MapPost(
             "/{id:guid}/ready",
-            (Guid id, ClaimsPrincipal user, RoundProgress progress, KhaidaiDb db, LiveHints hints) =>
-                Told(progress.MarkReady(HandOf(user), id), db, hints));
+            (Guid id, ClaimsPrincipal user, RoundProgress progress) =>
+                progress.MarkReady(HandOf(user), id).Answer(_ => Results.NoContent()));
 
         rounds.MapPost(
             "/{id:guid}/undo",
-            (Guid id, ClaimsPrincipal user, RoundProgress progress, KhaidaiDb db, LiveHints hints) =>
-                Told(progress.Undo(HandOf(user), id), db, hints));
+            (Guid id, ClaimsPrincipal user, RoundProgress progress) =>
+                progress.Undo(HandOf(user), id).Answer(_ => Results.NoContent()));
 
         // A Void is a sensitive action: the PIN again, on this device, in the last couple of minutes.
         rounds.MapPost(
                 "/{id:guid}/void",
-                (Guid id, VoidRequest request, ClaimsPrincipal user, RoundProgress progress, KhaidaiDb db, LiveHints hints) =>
+                (Guid id, VoidRequest request, ClaimsPrincipal user, RoundProgress progress) =>
                     VoidReasons.Parse(request.Reason).Answer(
-                        reason => Notified(progress.Void(HandOf(user), id, reason), db, hints),
+                        reason => progress.Void(HandOf(user), id, reason),
                         _ => Results.NoContent()))
             .RequireStepUp();
     }
@@ -96,24 +94,6 @@ public static class KitchenEndpoints
         Guid.Parse(user.FindFirstValue(ClaimTypes.NameIdentifier)!),
         user.FindFirstValue(ClaimTypes.Name)!,
         StaffPermissions.Of(user.HeldStaffRoles()).Contains(StaffPermission.ChangeRoundsLater));
-
-    private static async Task<IResult> Told(Task<Outcome<TableVisit>> change, KhaidaiDb db, LiveHints hints) =>
-        (await Notified(change, db, hints)).Answer(_ => Results.NoContent());
-
-    /// <summary>Once a Round changed, everyone who shows it is told (<see cref="LiveHints.RoundChanged"/>).</summary>
-    internal static async Task<Outcome<TableVisit>> Notified(
-        Task<Outcome<TableVisit>> change,
-        KhaidaiDb db,
-        LiveHints hints)
-    {
-        var outcome = await change;
-        if (outcome is Outcome<TableVisit>.Done { Value: var visit })
-        {
-            await hints.RoundChanged(db.RestaurantId, visit);
-        }
-
-        return outcome;
-    }
 
     /// <summary>A Round's lines as Staff read them, the same on the Kitchen screen and a Table's Order.</summary>
     internal static IReadOnlyList<KitchenLineDto> ToDto(IEnumerable<QueuedLine> lines) =>

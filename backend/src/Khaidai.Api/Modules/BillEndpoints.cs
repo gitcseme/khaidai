@@ -1,5 +1,4 @@
 using System.Security.Claims;
-using Khaidai.Core;
 using Khaidai.Core.Billing;
 using Khaidai.Core.Menu;
 using Khaidai.Core.Staff;
@@ -202,115 +201,52 @@ public static class BillEndpoints
     /// <param name="Reason">Why, in the Manager's words.</param>
     public sealed record ReopenRequest(string? Reason);
 
-    private static async Task<IResult> ReopenBill(
+    private static Task<IResult> ReopenBill(
         Guid orderId,
         ReopenRequest request,
         ClaimsPrincipal user,
-        BillCorrections corrections,
-        LiveHints hints)
-    {
-        var outcome = await corrections.Reopen(orderId, request.Reason, user.StaffHand());
-
-        if (outcome is Outcome<BillChanged>.Done { Value: var changed })
-        {
-            await BillChanged(user, changed, hints);
-        }
-
-        return outcome.Answer(_ => Results.NoContent());
-    }
+        BillCorrections corrections) =>
+        corrections.Reopen(orderId, request.Reason, user.StaffHand()).Answer(_ => Results.NoContent());
 
     /// <param name="Percent">1 to 100, of the subtotal; or null, with <paramref name="AmountPoisha"/>.</param>
     public sealed record DiscountRequest(int? Percent, long? AmountPoisha, string? Reason);
 
-    /// <summary>A Discount tells the Staff screens on Tables' Orders, and the phones while the Order is open.</summary>
-    private static async Task<IResult> ApplyDiscount(
+    private static Task<IResult> ApplyDiscount(
         Guid orderId,
         DiscountRequest request,
         ClaimsPrincipal user,
-        BillCorrections corrections,
-        LiveHints hints)
-    {
-        var outcome = await corrections.Discount(
-            orderId,
-            new BillDiscount(request.Percent, request.AmountPoisha, request.Reason ?? ""),
-            user.StaffHand());
-
-        if (outcome is Outcome<BillChanged>.Done { Value: var changed })
-        {
-            await BillChanged(user, changed, hints);
-        }
-
-        return outcome.Answer(_ => Results.NoContent());
-    }
-
-    private static async Task BillChanged(ClaimsPrincipal user, BillChanged changed, LiveHints hints)
-    {
-        await hints.PaymentsChanged(user.StaffRestaurantId());
-        if (changed.OpenVisit is { } visit)
-        {
-            await hints.TableChanged(visit);
-        }
-    }
+        BillCorrections corrections) =>
+        corrections.Discount(
+                orderId,
+                new BillDiscount(request.Percent, request.AmountPoisha, request.Reason ?? ""),
+                user.StaffHand())
+            .Answer(_ => Results.NoContent());
 
     /// <summary>
     /// A Payment toward a Bill by its Order: the open Order's, as at its Table, or a reopened Bill's.
     /// </summary>
-    private static async Task<IResult> RecordOrderPayment(
+    private static Task<IResult> RecordOrderPayment(
         Guid orderId,
         PaymentRequest request,
         ClaimsPrincipal user,
-        BillPayments payments,
-        LiveHints hints)
-    {
-        var outcome = await payments.PayOrder(orderId, ToPayment(request), user.StaffHand());
-
-        return await Recorded(outcome, hints);
-    }
+        BillPayments payments) =>
+        payments.PayOrder(orderId, ToPayment(request), user.StaffHand()).Answer(Recorded);
 
     private static PaymentToRecord ToPayment(PaymentRequest request) =>
         new(request.Method ?? "", request.AmountPoisha, request.VatChallanNumber, request.BuyerName, request.BuyerBin);
 
-    /// <summary>A first request tells every phone at the Table and every Staff screen that lights Tables up.</summary>
-    private static async Task<IResult> AskForTheBill(HttpContext http, BillRequests requests, LiveHints hints)
-    {
-        var outcome = await requests.Ask(http.SeatedPhone());
+    private static Task<IResult> AskForTheBill(HttpContext http, BillRequests requests) =>
+        requests.Ask(http.SeatedPhone()).Answer(_ => Results.NoContent());
 
-        if (outcome is Outcome<BillAsked>.Done { Value: { IsNew: true } asked })
-        {
-            await hints.TableChanged(asked.Visit);
-            await hints.BillRequestsChanged(asked.RestaurantId);
-        }
-
-        return outcome.Answer(_ => Results.NoContent());
-    }
-
-    /// <summary>
-    /// A Payment tells the other Staff screens on Tables' Orders; one that pays the Bill also tells the Kitchen, the
-    /// screens that light Tables up, and every phone of the visit that just ended.
-    /// </summary>
-    private static async Task<IResult> RecordPayment(
+    private static Task<IResult> RecordPayment(
         Guid tableId,
         PaymentRequest request,
         ClaimsPrincipal user,
-        BillPayments payments,
-        LiveHints hints)
-    {
-        var outcome = await payments.Pay(tableId, ToPayment(request), user.StaffHand());
+        BillPayments payments) =>
+        payments.Pay(tableId, ToPayment(request), user.StaffHand()).Answer(Recorded);
 
-        return await Recorded(outcome, hints);
-    }
-
-    private static async Task<IResult> Recorded(Outcome<PaymentRecorded> outcome, LiveHints hints)
-    {
-        if (outcome is Outcome<PaymentRecorded>.Done { Value: var recorded })
-        {
-            await (recorded.Paid
-                ? hints.OrderClosed(recorded.RestaurantId, recorded.ClosedVisit)
-                : hints.PaymentsChanged(recorded.RestaurantId));
-        }
-
-        return outcome.Answer(r => Results.Ok(new PaymentResultDto(r.Paid, r.OwedPoisha, r.BillNumber, r.NewTableCode)));
-    }
+    private static IResult Recorded(PaymentRecorded r) =>
+        Results.Ok(new PaymentResultDto(r.Paid, r.OwedPoisha, r.BillNumber, r.NewTableCode));
 
     private static BillDto ToDto(TableBillView view) => ToDto(view.Bill, view.BillRequested);
 

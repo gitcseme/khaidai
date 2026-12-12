@@ -29,18 +29,15 @@ public sealed record StaffBill(
 
 /// <summary>
 /// A Payment was recorded. When it settled the Bill (<paramref name="BillNumber"/> set), the Order closed, and the
-/// Table moved on to a new visit with <paramref name="NewTableCode"/>; <paramref name="ClosedVisit"/> is the visit
-/// whose phones are told.
+/// Table moved on to a new visit with <paramref name="NewTableCode"/>.
 /// </summary>
-public sealed record PaymentRecorded(
-    Guid RestaurantId,
-    long OwedPoisha,
-    int? BillNumber,
-    string? NewTableCode,
-    TableVisit ClosedVisit)
+public sealed record PaymentRecorded(long OwedPoisha, int? BillNumber, string? NewTableCode)
 {
     public bool Paid => BillNumber is not null;
 }
+
+/// <summary>A Payment was taken toward a Bill that is still owed on.</summary>
+public sealed record PaymentTaken(Guid RestaurantId) : Happening;
 
 /// <summary>
 /// The Cashier settles a Table's Bill with one or more Payments. The Payment that brings them to the total pays the
@@ -48,7 +45,7 @@ public sealed record PaymentRecorded(
 /// the Table with a new Table Code, so every phone of the visit is unlinked. The unit of work is scoped to the
 /// Restaurant already.
 /// </summary>
-public sealed class BillPayments(KhaidaiDb db, TimeProvider clock)
+public sealed class BillPayments(KhaidaiDb db, IHappenings happenings, TimeProvider clock)
 {
     private static readonly Refusal UnknownMethod = Refusal.Invalid("A Payment is cash or card.");
 
@@ -154,11 +151,8 @@ public sealed class BillPayments(KhaidaiDb db, TimeProvider clock)
         await db.SaveChangesAsync();
         await transaction.CommitAsync();
 
-        return new PaymentRecorded(
-            db.RestaurantId,
-            owed.LeftPoisha,
-            order.BillNumber,
-            settles ? table.Code : null,
+        return await Recorded(
+            new PaymentRecorded(owed.LeftPoisha, order.BillNumber, settles ? table.Code : null),
             closedVisit);
     }
 
@@ -203,12 +197,22 @@ public sealed class BillPayments(KhaidaiDb db, TimeProvider clock)
         await db.SaveChangesAsync();
         await transaction.CommitAsync();
 
-        return new PaymentRecorded(
-            db.RestaurantId,
-            owed.LeftPoisha,
-            order.BillNumber,
-            NewTableCode: null,
+        return await Recorded(
+            new PaymentRecorded(owed.LeftPoisha, order.BillNumber, NewTableCode: null),
             new TableVisit(order.VisitId));
+    }
+
+    /// <summary>
+    /// Once saved, a Payment that paid the Bill (it has its number) closed the Order of <paramref name="visit"/>;
+    /// any other was taken toward what is still owed.
+    /// </summary>
+    private async Task<Outcome<PaymentRecorded>> Recorded(PaymentRecorded recorded, TableVisit visit)
+    {
+        await happenings.Tell(recorded.Paid
+            ? new OrderClosed(db.RestaurantId, visit)
+            : new PaymentTaken(db.RestaurantId));
+
+        return recorded;
     }
 
     /// <summary>What is left to pay after a Payment, or why it can't be taken.</summary>

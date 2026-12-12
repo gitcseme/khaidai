@@ -1,5 +1,4 @@
 using System.Security.Claims;
-using Khaidai.Core;
 using Khaidai.Core.Ordering;
 using Khaidai.Core.Staff;
 
@@ -33,19 +32,9 @@ public static class TableMessageEndpoints
                     Guid tableId,
                     TableMessageRequest request,
                     ClaimsPrincipal user,
-                    TableMessages messages,
-                    LiveHints hints) =>
+                    TableMessages messages) =>
                     await TableMessageWords.From(request.Preset, request.Text).Answer(
-                        async words =>
-                        {
-                            var sent = await messages.Send(tableId, words, user.StaffHand());
-                            if (sent is Outcome<TableMessageSent>.Done { Value: var done })
-                            {
-                                await hints.TableChanged(done.Visit);
-                            }
-
-                            return sent;
-                        },
+                        words => messages.Send(tableId, words, user.StaffHand()),
                         _ => Results.NoContent()))
             .RequirePermission(StaffPermission.TableCodesAndMessages);
     }

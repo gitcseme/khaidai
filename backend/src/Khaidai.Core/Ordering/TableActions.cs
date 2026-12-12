@@ -5,25 +5,32 @@ using Microsoft.EntityFrameworkCore;
 namespace Khaidai.Core.Ordering;
 
 /// <summary>
-/// A Table's Order closed without payment; <paramref name="ClosedVisit"/> is the visit whose phones are told.
+/// An Order closed, its Bill paid or its Table Cleared; <paramref name="ClosedVisit"/> is the visit that ended, whose
+/// phones keep what they had.
 /// </summary>
-public sealed record TableCleared(Guid RestaurantId, TableVisit ClosedVisit);
+public sealed record OrderClosed(Guid RestaurantId, TableVisit ClosedVisit) : Happening;
 
 /// <summary>An Order moved to another Table; <paramref name="Visit"/>, its visit, moved with it.</summary>
-public sealed record OrderMoved(Guid RestaurantId, TableVisit Visit);
+public sealed record OrderMoved(Guid RestaurantId, TableVisit Visit) : Happening;
+
+/// <summary>A Table got a new Table Code mid-visit.</summary>
+public sealed record TableCodeChanged(Guid RestaurantId) : Happening;
+
+/// <summary>Staff removed a phone from the Table's <paramref name="Visit"/>.</summary>
+public sealed record PhoneRemoved(TableVisit Visit) : Happening;
 
 /// <summary>
 /// Staff handle a Table's awkward cases: a Manager Clears it or gives it a new Table Code; a Cashier or Manager
 /// moves its Order to a free Table or removes a stranger's phone. Each is recorded against who did it. The unit of
 /// work is scoped to the Restaurant already.
 /// </summary>
-public sealed class TableActions(KhaidaiDb db, TimeProvider clock)
+public sealed class TableActions(KhaidaiDb db, IHappenings happenings, TimeProvider clock)
 {
     /// <summary>
     /// Clear Table: closes the Table's open Order without payment and without a Bill number, for a reason, and the
     /// Table starts a new visit with a new Table Code, so the visit's phones are no longer linked to it.
     /// </summary>
-    public async Task<Outcome<TableCleared>> Clear(Guid tableId, string? reason, StaffHand by)
+    public async Task<Outcome<Saved>> Clear(Guid tableId, string? reason, StaffHand by)
     {
         if (Order.WhyNotReason(reason) is { } badReason)
         {
@@ -48,8 +55,9 @@ public sealed class TableActions(KhaidaiDb db, TimeProvider clock)
 
         await db.SaveChangesAsync();
         await transaction.CommitAsync();
+        await happenings.Tell(new OrderClosed(db.RestaurantId, closedVisit));
 
-        return new TableCleared(db.RestaurantId, closedVisit);
+        return Saved.Now;
     }
 
     /// <summary>
@@ -65,6 +73,7 @@ public sealed class TableActions(KhaidaiDb db, TimeProvider clock)
 
         table.ChangeCode();
         await db.SaveChangesAsync();
+        await happenings.Tell(new TableCodeChanged(db.RestaurantId));
 
         return table;
     }
@@ -74,7 +83,7 @@ public sealed class TableActions(KhaidaiDb db, TimeProvider clock)
     /// visit, so its phones follow the Order there without the Table Code; the Table left behind starts a new visit
     /// with a new Table Code.
     /// </summary>
-    public async Task<Outcome<OrderMoved>> Move(Guid tableId, Guid toTableId)
+    public async Task<Outcome<Saved>> Move(Guid tableId, Guid toTableId)
     {
         if (tableId == toTableId)
         {
@@ -124,8 +133,9 @@ public sealed class TableActions(KhaidaiDb db, TimeProvider clock)
 
         await db.SaveChangesAsync();
         await transaction.CommitAsync();
+        await happenings.Tell(new OrderMoved(db.RestaurantId, new TableVisit(visit)));
 
-        return new OrderMoved(db.RestaurantId, new TableVisit(visit));
+        return Saved.Now;
     }
 
     /// <summary>The phones joined to the Table's current visit, first joined first; none that Staff removed.</summary>
@@ -148,7 +158,7 @@ public sealed class TableActions(KhaidaiDb db, TimeProvider clock)
     /// Removes a phone from the Table's current visit, for a reason, such as a stranger's: it no longer sees or orders
     /// to the Table, and it can't rejoin the visit. It may join the Table's next one.
     /// </summary>
-    public async Task<Outcome<TableVisit>> RemovePhone(Guid tableId, Guid phoneId, string? reason, StaffHand by)
+    public async Task<Outcome<Saved>> RemovePhone(Guid tableId, Guid phoneId, string? reason, StaffHand by)
     {
         if (Order.WhyNotReason(reason) is { } badReason)
         {
@@ -173,8 +183,9 @@ public sealed class TableActions(KhaidaiDb db, TimeProvider clock)
         phone.RemovedByName = by.Name;
         phone.Cart = [];
         await db.SaveChangesAsync();
+        await happenings.Tell(new PhoneRemoved(new TableVisit(table.VisitId)));
 
-        return new TableVisit(table.VisitId);
+        return Saved.Now;
     }
 
     private Task<bool> HasPhones(Table table) =>

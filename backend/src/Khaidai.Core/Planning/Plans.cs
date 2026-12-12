@@ -35,12 +35,15 @@ public sealed record PlanLineView(
     public long TotalPoisha => UnitPricePoisha * Pick.Quantity;
 }
 
+/// <summary>Someone joined the Plan or changed their picks.</summary>
+public sealed record PlanChanged(Guid PlanId) : Happening;
+
 /// <summary>
 /// Plans made from a distance: started from a Restaurant's public page, shared by link, picked by everyone with it.
 /// Changes save themselves and the last one wins; each one gives the Plan another <see cref="Plan.Lifetime"/>. The
 /// unit of work is scoped to the Plan's Restaurant already.
 /// </summary>
-public sealed class Plans(KhaidaiDb db, LinesOnMenu menu, TimeProvider clock)
+public sealed class Plans(KhaidaiDb db, LinesOnMenu menu, IHappenings happenings, TimeProvider clock)
 {
     /// <summary>The most people picking in one Plan, so a leaked link can't be flooded.</summary>
     public const int MaxPeople = 20;
@@ -218,7 +221,7 @@ public sealed class Plans(KhaidaiDb db, LinesOnMenu menu, TimeProvider clock)
         await Remember(plan, deviceToken);
         await transaction.CommitAsync();
 
-        return await View(key, deviceToken);
+        return await Changed(await View(key, deviceToken));
     }
 
     /// <summary>
@@ -250,7 +253,18 @@ public sealed class Plans(KhaidaiDb db, LinesOnMenu menu, TimeProvider clock)
         await db.SaveChangesAsync();
         await transaction.CommitAsync();
 
-        return await View(key, deviceToken);
+        return await Changed(await View(key, deviceToken));
+    }
+
+    /// <summary>Once saved and read back, everyone on the Plan's screen hears it changed.</summary>
+    private async Task<Outcome<PlanView>> Changed(Outcome<PlanView> view)
+    {
+        if (view is Outcome<PlanView>.Done { Value: var changed })
+        {
+            await happenings.Tell(new PlanChanged(changed.Plan.Id));
+        }
+
+        return view;
     }
 
     /// <summary>The Plan with this key, until <see cref="DeleteExpiredPlans"/> deletes it.</summary>

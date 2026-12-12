@@ -13,6 +13,7 @@ if (builder.Environment.IsDevelopment())
 }
 
 builder.Services.AddKhaidaiCore(builder.Configuration);
+builder.Services.AddSingleton<IHappenings, UntoldHappenings>();
 
 // Hangfire keeps its queue in the Khaidai database, in a schema of its own ("hangfire").
 builder.Services.AddHangfire(hangfire => hangfire

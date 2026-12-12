@@ -10,7 +10,7 @@ namespace Khaidai.Api.Modules;
 /// that Restaurant's Manager screens, which then reload. A dropped connection is opened again; Manager screens
 /// reload on every reconnect of their own, so a hint lost meanwhile costs nothing for long.
 /// </summary>
-public sealed class AlertRelay(IConfiguration configuration, LiveHints hints, ILogger<AlertRelay> logger)
+public sealed class AlertRelay(IConfiguration configuration, IHappenings happenings, ILogger<AlertRelay> logger)
     : BackgroundService
 {
     private static readonly TimeSpan RetryAfter = TimeSpan.FromSeconds(5);
@@ -65,7 +65,7 @@ public sealed class AlertRelay(IConfiguration configuration, LiveHints hints, IL
     {
         try
         {
-            await hints.AlertsChanged(restaurantId);
+            await happenings.Tell(new AlertsRaised(restaurantId));
         }
         catch (Exception e)
         {

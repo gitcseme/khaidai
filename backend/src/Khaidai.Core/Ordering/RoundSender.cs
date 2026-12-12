@@ -22,17 +22,22 @@ public sealed record LineToSend(Guid MenuItemId, int Quantity, IReadOnlyList<Gui
             : null);
 }
 
-/// <summary>
-/// A Round the Kitchen has; <paramref name="IsNew"/> is false when a retry finds it sent already. <paramref name="Visit"/>
-/// is the Table's visit, whose phones see it.
-/// </summary>
-public sealed record SentRound(Round Round, bool IsNew, TableVisit Visit);
+/// <summary>A Round the Kitchen has; <paramref name="IsNew"/> is false when a retry finds it sent already.</summary>
+public sealed record SentRound(Round Round, bool IsNew);
+
+/// <summary>A new Round arrived from the Table's <paramref name="Visit"/>, whose phones see it.</summary>
+public sealed record RoundArrived(Guid RestaurantId, TableVisit Visit) : Happening;
 
 /// <summary>
 /// Receives a Round for a Table: from a Guest phone seated there, or from Staff for Guests without a phone. Either
 /// way the same rules hold, and the unit of work is scoped to the Table's Restaurant already.
 /// </summary>
-public sealed class RoundSender(KhaidaiDb db, LinesOnMenu menu, TableJoining joining, TimeProvider clock)
+public sealed class RoundSender(
+    KhaidaiDb db,
+    LinesOnMenu menu,
+    TableJoining joining,
+    IHappenings happenings,
+    TimeProvider clock)
 {
     private const int MaxSaveAttempts = 5;
 
@@ -232,8 +237,9 @@ public sealed class RoundSender(KhaidaiDb db, LinesOnMenu menu, TableJoining joi
             {
                 await db.SaveChangesAsync();
                 await transaction.CommitAsync();
+                await happenings.Tell(new RoundArrived(round.RestaurantId, new TableVisit(visitId)));
 
-                return new SentRound(round, IsNew: true, new TableVisit(visitId));
+                return new SentRound(round, IsNew: true);
             }
             catch (DbUpdateException e) when (e.UniqueViolation() is { } unique && attempt < MaxSaveAttempts)
             {
@@ -312,6 +318,6 @@ public sealed class RoundSender(KhaidaiDb db, LinesOnMenu menu, TableJoining joi
 
     private Outcome<SentRound> AlreadySent(Round existing, Table table) =>
         db.Orders.Any(o => o.Id == existing.OrderId && o.TableId == table.Id)
-            ? new SentRound(existing, IsNew: false, new TableVisit(table.VisitId))
+            ? new SentRound(existing, IsNew: false)
             : Refusal.Invalid(UsedRoundId);
 }

@@ -1,6 +1,4 @@
 using System.Security.Claims;
-using Khaidai.Core;
-using Khaidai.Core.Data;
 using Khaidai.Core.Ordering;
 using Khaidai.Core.Staff;
 using static Khaidai.Api.Modules.KitchenEndpoints;
@@ -65,24 +63,17 @@ public static class OrderCorrectionEndpoints
         Guid lineId,
         VoidRequest request,
         ClaimsPrincipal user,
-        RoundProgress progress,
-        KhaidaiDb db,
-        LiveHints hints) =>
+        RoundProgress progress) =>
         VoidReasons.Parse(request.Reason).Answer(
-            reason => Notified(progress.VoidItem(user.StaffHand(), roundId, lineId, reason), db, hints),
+            reason => progress.VoidItem(user.StaffHand(), roundId, lineId, reason),
             _ => Results.NoContent());
 
     private static async Task<IResult> SendRoundForGuests(
         Guid tableId,
         RoundRequest request,
         ClaimsPrincipal user,
-        RoundSender sender,
-        LiveHints hints)
-    {
-        var outcome = await sender.SendForGuests(tableId, request.Id, user.StaffHand(), ToLines(request.Lines));
-
-        return await Sent(outcome, hints);
-    }
+        RoundSender sender) =>
+        Sent(await sender.SendForGuests(tableId, request.Id, user.StaffHand(), ToLines(request.Lines)));
 
     private static StaffTableOrderDto ToDto(StaffTableView view) => new(
         view.Table.Id,

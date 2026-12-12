@@ -23,6 +23,12 @@ public sealed record AlertsView(
     IReadOnlyList<LateWaiterCall> LateWaiterCalls);
 
 /// <summary>
+/// A worker's job raised something for the Restaurant's Manager screens: a late Round, a late Waiter Call or an Idle
+/// Order. The API hears of it on <see cref="ManagerAlerts.Channel"/>.
+/// </summary>
+public sealed record AlertsRaised(Guid RestaurantId) : Happening;
+
+/// <summary>
 /// What Manager screens raise so that nothing waits unnoticed. The worker's jobs decide what is raised (see
 /// <see cref="EscalateLateRounds"/>, <see cref="EscalateLateWaiterCalls"/> and <see cref="FlagIdleOrders"/>); the
 /// unit of work here is scoped to the Restaurant already.

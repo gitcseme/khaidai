@@ -38,11 +38,14 @@ public sealed record TableBillRef(Guid OrderId, int Number);
 /// <summary>The Table's visit, whose phones are told live when something in it changes.</summary>
 public sealed record TableVisit(Guid VisitId);
 
+/// <summary>A phone published its Cart for the rest of the Table's <paramref name="Visit"/> to see.</summary>
+public sealed record CartPublished(TableVisit Visit) : Happening;
+
 /// <summary>
 /// The Order one Table's phones share: each phone publishes its Cart for the rest to see, and only its own; only
 /// phones that entered the Table Code see any of it. The unit of work is scoped to the Table's Restaurant already.
 /// </summary>
-public sealed class TableOrder(KhaidaiDb db, TimeProvider clock)
+public sealed class TableOrder(KhaidaiDb db, IHappenings happenings, TimeProvider clock)
 {
     /// <summary>The Order as the seated phone sees it.</summary>
     public async Task<TableOrderView> View(SeatedPhone seated)
@@ -114,7 +117,7 @@ public sealed class TableOrder(KhaidaiDb db, TimeProvider clock)
     /// Publishes this phone's Cart, as it is now on the phone, for the rest of the Table to see; it replaces what
     /// the phone published before, and never another phone's.
     /// </summary>
-    public async Task<Outcome<TableVisit>> PublishCart(SeatedPhone seated, IReadOnlyList<LineToSend> lines)
+    public async Task<Outcome<Saved>> PublishCart(SeatedPhone seated, IReadOnlyList<LineToSend> lines)
     {
         if (LineToSend.WhyNot(lines) is { } whyNot)
         {
@@ -132,7 +135,8 @@ public sealed class TableOrder(KhaidaiDb db, TimeProvider clock)
             .ToList();
 
         await db.SaveChangesAsync();
+        await happenings.Tell(new CartPublished(seated.Visit));
 
-        return seated.Visit;
+        return Saved.Now;
     }
 }

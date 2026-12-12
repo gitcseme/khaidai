@@ -17,16 +17,16 @@ public sealed record BillDiscount(int? Percent, long? AmountPoisha, string Reaso
 }
 
 /// <summary>
-/// A Bill changed at the counter; <paramref name="OpenVisit"/> is the visit whose phones see it, while its Order is
-/// still open at a Table.
+/// A Manager corrected a Bill at the counter; <paramref name="OpenVisit"/> is the visit whose phones see it, while
+/// its Order is still open at a Table.
 /// </summary>
-public sealed record BillChanged(TableVisit? OpenVisit);
+public sealed record BillCorrected(Guid RestaurantId, TableVisit? OpenVisit) : Happening;
 
 /// <summary>
 /// A Manager makes things right on a Bill: a Discount on the whole of it, or reopening it once paid to correct a
 /// mistake. Each is recorded against them, with its reason. The unit of work is scoped to the Restaurant already.
 /// </summary>
-public sealed class BillCorrections(KhaidaiDb db, TimeProvider clock)
+public sealed class BillCorrections(KhaidaiDb db, IHappenings happenings, TimeProvider clock)
 {
     private static readonly Refusal OneKind =
         Refusal.Invalid("A Discount is a percentage or a fixed amount: give one of them.");
@@ -45,7 +45,7 @@ public sealed class BillCorrections(KhaidaiDb db, TimeProvider clock)
     /// Applies a Discount to the Order's whole Bill, replacing any it had, while the Bill can still change; never
     /// one that leaves nothing to pay, which only Clear Table settles.
     /// </summary>
-    public async Task<Outcome<BillChanged>> Discount(Guid orderId, BillDiscount discount, StaffHand by)
+    public async Task<Outcome<Saved>> Discount(Guid orderId, BillDiscount discount, StaffHand by)
     {
         if (Order.WhyNotReason(discount.Reason) is { } badReason)
         {
@@ -89,14 +89,14 @@ public sealed class BillCorrections(KhaidaiDb db, TimeProvider clock)
         await db.SaveChangesAsync();
         await transaction.CommitAsync();
 
-        return new BillChanged(OpenVisitOf(order));
+        return await Corrected(OpenVisitOf(order));
     }
 
     /// <summary>
     /// Reopens a paid Bill, for a reason, to correct a mistake: it keeps its number and the rules it was paid with,
     /// its Payments are set aside, and it is settled again at the counter. The Table it was paid at stays free.
     /// </summary>
-    public async Task<Outcome<BillChanged>> Reopen(Guid orderId, string? reason, StaffHand by)
+    public async Task<Outcome<Saved>> Reopen(Guid orderId, string? reason, StaffHand by)
     {
         if (Order.WhyNotReason(reason) is { } badReason)
         {
@@ -123,7 +123,14 @@ public sealed class BillCorrections(KhaidaiDb db, TimeProvider clock)
         await db.SaveChangesAsync();
         await transaction.CommitAsync();
 
-        return new BillChanged(OpenVisit: null);
+        return await Corrected(openVisit: null);
+    }
+
+    private async Task<Outcome<Saved>> Corrected(TableVisit? openVisit)
+    {
+        await happenings.Tell(new BillCorrected(db.RestaurantId, openVisit));
+
+        return Saved.Now;
     }
 
     private static TableVisit? OpenVisitOf(Order order) =>

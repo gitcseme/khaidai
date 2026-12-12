@@ -1,4 +1,3 @@
-using Khaidai.Core;
 using Khaidai.Core.Menu;
 using Khaidai.Core.Planning;
 
@@ -135,27 +134,12 @@ public static class PlanEndpoints
         plan.MapPost("/openings", async (string planKey, HttpContext http, Plans plans) =>
             await plans.Open(planKey, http.DeviceToken()).Answer(view => Results.Ok(ToDto(view))));
 
-        plan.MapPost("/people", async (string planKey, JoinPlanRequest request, HttpContext http, Plans plans, LiveHints hints) =>
-            await AnswerAndHint(await plans.Join(planKey, http.DeviceToken(), request.Name), hints));
+        plan.MapPost("/people", async (string planKey, JoinPlanRequest request, HttpContext http, Plans plans) =>
+            await plans.Join(planKey, http.DeviceToken(), request.Name).Answer(view => Results.Ok(ToDto(view))));
 
-        plan.MapPut("/picks", async (string planKey, PicksRequest request, HttpContext http, Plans plans, LiveHints hints) =>
-            await AnswerAndHint(
-                await plans.ChangePicks(
-                    planKey,
-                    http.DeviceToken(),
-                    ToPicks(request.Lines)),
-                hints));
-    }
-
-    /// <summary>Everyone on the Plan's screen reloads it; the phone that changed it has it already.</summary>
-    private static async Task<IResult> AnswerAndHint(Outcome<PlanView> outcome, LiveHints hints)
-    {
-        if (outcome is Outcome<PlanView>.Done { Value: var view })
-        {
-            await hints.PlanChanged(view.Plan.Id);
-        }
-
-        return outcome.Answer(view => Results.Ok(ToDto(view)));
+        plan.MapPut("/picks", async (string planKey, PicksRequest request, HttpContext http, Plans plans) =>
+            await plans.ChangePicks(planKey, http.DeviceToken(), ToPicks(request.Lines))
+                .Answer(view => Results.Ok(ToDto(view))));
     }
 
     private static List<PlanPick> ToPicks(IReadOnlyList<PickRequest>? lines) =>
