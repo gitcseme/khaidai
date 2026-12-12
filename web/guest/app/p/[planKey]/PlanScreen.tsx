@@ -5,6 +5,7 @@ import {
   changePlanPicks,
   deviceTokenHeaders,
   getPlan,
+  openPlan,
   inLanguage,
   joinPlan,
   LIVE_HUB_PATH,
@@ -66,8 +67,8 @@ export function PlanScreen({ initialPlan, restaurant }: { initialPlan: Plan; res
   const unsaved = useRef<PlanPick[] | null>(null);
   const saving = useRef(Promise.resolve());
 
-  const reload = useCallback(async () => {
-    const outcome = await getPlan(key);
+  const reload = useCallback(async (opening = false) => {
+    const outcome = await (opening ? openPlan(key) : getPlan(key));
     if (outcome.kind === "ok") {
       // While this phone's own picks are still being saved, their answer shows them; this read may be older.
       if (unsaved.current === null) {
@@ -83,7 +84,8 @@ export function PlanScreen({ initialPlan, restaurant }: { initialPlan: Plan; res
   }, [key]);
 
   // The server rendered the Plan without knowing the phone: read it again as this phone, to learn whether it has
-  // joined. Starting a Plan lands here with ?share=1, to share it at once.
+  // joined; opening it this way, the phone remembers it for "Choose Plan" at the Table. Starting a Plan lands here
+  // with ?share=1, to share it at once.
   useEffect(() => {
     const chosenLanguage = localStorage.getItem(LANGUAGE_KEY);
     if (chosenLanguage === "en" || chosenLanguage === "bn") {
@@ -95,7 +97,7 @@ export function PlanScreen({ initialPlan, restaurant }: { initialPlan: Plan; res
       history.replaceState(null, "", location.pathname);
     }
 
-    void mirrorDeviceToken().then(reload);
+    void mirrorDeviceToken().then(() => reload(true));
   }, [reload]);
 
   // Live updates: the hub only says the Plan changed; the phone reloads it, also on every (re)connect. The live

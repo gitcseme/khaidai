@@ -179,6 +179,24 @@ export const WORDS = {
     planGone: "This Plan is gone",
     planGoneAbout: "A Plan is deleted 30 days after its last change.",
     yourPlan: "Your Plan: {plan} ›",
+    choosePlan: "Choose Plan",
+    choosePlanAbout: "Bring in the Plan your group made: everyone's picks land in your Cart, at today's prices.",
+    openedPlan: "{plan} · {items} · {people}",
+    planCodeOrLink: "Plan Code or Plan link",
+    choose: "Choose",
+    notNow: "Not now, I'll pick here",
+    choosePlanFailed: "Couldn't reach Khaidai. Check your connection and try again.",
+    pickedBy: "picked by {name}",
+    removeLine: "Remove",
+    whatChanged: "What changed",
+    whatChangedAbout: "Since “{plan}” was made:",
+    priceChanged: "{item}: {was} → {now}",
+    notOrderableLine: "{item}: {why}",
+    removedLine: "{item}: no longer on the Menu",
+    optionsChangedLine: "{item}: its Options changed. Add it again from the Menu.",
+    nothingChanged: "Nothing changed. Everything is in your Cart.",
+    ok: "OK",
+    planCodeLockedOut: "Too many wrong Plan Codes. Wait 5 minutes or ask a friend for the Plan link.",
   },
   bn: {
     table: "টেবিল",
@@ -354,6 +372,24 @@ export const WORDS = {
     planGone: "এই পরিকল্পনা আর নেই",
     planGoneAbout: "শেষ পরিবর্তনের ৩০ দিন পরে পরিকল্পনা মুছে যায়।",
     yourPlan: "আপনার পরিকল্পনা: {plan} ›",
+    choosePlan: "পরিকল্পনা বাছুন",
+    choosePlanAbout: "আপনার দলের বানানো পরিকল্পনা আনুন: সবার বাছাই আজকের দামে আপনার কার্টে আসবে।",
+    openedPlan: "{plan} · {items} · {people}",
+    planCodeOrLink: "পরিকল্পনা কোড বা লিংক",
+    choose: "বাছুন",
+    notNow: "এখন না, এখানেই বাছব",
+    choosePlanFailed: "খাইদাই-এর সাথে যোগাযোগ হয়নি। সংযোগ দেখে আবার চেষ্টা করুন।",
+    pickedBy: "{name} বেছেছেন",
+    removeLine: "সরান",
+    whatChanged: "যা বদলেছে",
+    whatChangedAbout: "“{plan}” বানানোর পর থেকে:",
+    priceChanged: "{item}: {was} → {now}",
+    notOrderableLine: "{item}: {why}",
+    removedLine: "{item}: আর মেনুতে নেই",
+    optionsChangedLine: "{item}: এর অপশন বদলেছে। মেনু থেকে আবার যোগ করুন।",
+    nothingChanged: "কিছু বদলায়নি। সব আপনার কার্টে আছে।",
+    ok: "ঠিক আছে",
+    planCodeLockedOut: "অনেকবার ভুল পরিকল্পনা কোড। ৫ মিনিট অপেক্ষা করুন বা বন্ধুর কাছে পরিকল্পনার লিংক চান।",
   },
 } satisfies Record<Language, Record<string, string>>;
 
@@ -366,4 +402,4 @@ export const digits = (n: number, language: Language) => (language === "bn" ? to
 
 /** Words with their {placeholders} filled in. */
 export const fill = (text: string, values: Record<string, string>) =>
-  text.replace(/\{(\w+)\}/g, (_, name: string) => values[name] ?? "");
+  text.replace(/\{(\w+)\}/g, (_, name: string) => values[name] ?? "");

@@ -29,7 +29,11 @@ export const fits = (item: MenuItem, filters: Filters) =>
   (!filters.vegetarian || item.tags.includes("Vegetarian")) && (!filters.noBeef || !item.tags.includes("ContainsBeef"));
 
 /** Why a Menu Item can't be added now, "Sold out today" or "available from 7:00"; null when it can. */
-export function whyNotOrderable(item: MenuItem, language: Language, words: Words): string | null {
+export function whyNotOrderable(
+  item: Pick<MenuItem, "soldOut" | "availableFrom">,
+  language: Language,
+  words: Words,
+): string | null {
   if (item.soldOut) {
     return words.soldOut;
   }

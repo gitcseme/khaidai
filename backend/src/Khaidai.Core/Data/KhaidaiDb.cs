@@ -66,6 +66,10 @@ public sealed class KhaidaiDb(DbContextOptions<KhaidaiDb> options) : DbContext(o
 
     public DbSet<PlanPerson> PlanPeople => Set<PlanPerson>();
 
+    public DbSet<PlanOpening> PlanOpenings => Set<PlanOpening>();
+
+    public DbSet<PlanCodeGuesses> PlanCodeGuesses => Set<PlanCodeGuesses>();
+
     public DbSet<StaffMember> StaffMembers => Set<StaffMember>();
 
     public DbSet<StaffSession> StaffSessions => Set<StaffSession>();
@@ -113,6 +117,20 @@ public sealed class KhaidaiDb(DbContextOptions<KhaidaiDb> options) : DbContext(o
     /// <summary>Scopes to the Restaurant of the Plan with this key; false if there is no such Plan.</summary>
     public Task<bool> ScopeToRestaurantOfPlan(string planKey) =>
         ScopeToRestaurantFrom($"SELECT khaidai_restaurant_of_plan({planKey}) AS \"Value\"");
+
+    /// <summary>
+    /// The Restaurant of the Plan with this key, whichever Restaurant the unit of work is scoped to; null if there is
+    /// no such Plan. Only so a Guest at another Restaurant's Table is told where the Plan can be chosen.
+    /// </summary>
+    public Task<Guid?> RestaurantOfPlan(string planKey) =>
+        Database.SqlQuery<Guid?>($"SELECT khaidai_restaurant_of_plan({planKey}) AS \"Value\"").SingleAsync();
+
+    /// <summary>
+    /// The Restaurants with a Plan with this Plan Code, whichever Restaurant the unit of work is scoped to. Only so a
+    /// Guest at another Restaurant's Table is told where the Plan can be chosen.
+    /// </summary>
+    public Task<List<Guid>> RestaurantsWithPlanCode(string planCode) =>
+        Database.SqlQuery<Guid>($"SELECT khaidai_restaurants_with_plan_code({planCode}) AS \"Value\"").ToListAsync();
 
     /// <summary>Scopes to the Restaurant with this slug; false if there is none.</summary>
     public async Task<bool> ScopeToRestaurantWithSlug(string slug)
@@ -376,6 +394,21 @@ public sealed class KhaidaiDb(DbContextOptions<KhaidaiDb> options) : DbContext(o
             e.HasIndex(p => new { p.PlanId, p.DeviceToken }).IsUnique();
             e.Property(p => p.Name).HasMaxLength(PlanPerson.MaxNameLength);
             e.ComplexCollection(p => p.Picks, c => c.ToJson());
+        });
+
+        model.Entity<PlanOpening>(e =>
+        {
+            e.HasOne<Plan>().WithMany().HasForeignKey(o => o.PlanId).OnDelete(DeleteBehavior.Cascade);
+            e.HasIndex(o => new { o.PlanId, o.DeviceToken }).IsUnique();
+
+            // "Choose Plan" lists one phone's Plans at one Restaurant.
+            e.HasIndex(o => new { o.RestaurantId, o.DeviceToken });
+        });
+
+        model.Entity<PlanCodeGuesses>(e =>
+        {
+            e.HasIndex(g => new { g.RestaurantId, g.DeviceToken }).IsUnique();
+            LockoutColumns(e, g => g.Lockout, wrongTries: "WrongTries");
         });
 
         model.Entity<StaffMember>(e =>
