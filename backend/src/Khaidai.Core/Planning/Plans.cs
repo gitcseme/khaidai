@@ -100,6 +100,7 @@ public sealed class Plans(KhaidaiDb db, OrderableMenu menu, TimeProvider clock)
         }
 
         var now = clock.GetUtcNow();
+        var firstPicks = await Copies(picks, []);
         for (var attempt = 1; ; attempt++)
         {
             var plan = new Plan
@@ -119,7 +120,7 @@ public sealed class Plans(KhaidaiDb db, OrderableMenu menu, TimeProvider clock)
                 PlanId = plan.Id,
                 DeviceToken = deviceToken,
                 Name = starterName!,
-                Picks = Copies(picks),
+                Picks = [.. firstPicks],
                 JoinedAt = now,
             };
             db.AddRange(plan, person);
@@ -127,6 +128,7 @@ public sealed class Plans(KhaidaiDb db, OrderableMenu menu, TimeProvider clock)
             try
             {
                 await db.SaveChangesAsync();
+                await Remember(plan, deviceToken);
 
                 return await View(plan.Key, deviceToken);
             }
@@ -211,6 +213,7 @@ public sealed class Plans(KhaidaiDb db, OrderableMenu menu, TimeProvider clock)
 
         plan.ChangedAt = now;
         await db.SaveChangesAsync();
+        await Remember(plan, deviceToken);
         await transaction.CommitAsync();
 
         return await View(key, deviceToken);
@@ -239,7 +242,7 @@ public sealed class Plans(KhaidaiDb db, OrderableMenu menu, TimeProvider clock)
             return NotJoined;
         }
 
-        person.Picks = Copies(picks);
+        person.Picks = await Copies(picks, person.Picks);
         plan.ChangedAt = clock.GetUtcNow();
         await db.SaveChangesAsync();
         await transaction.CommitAsync();
@@ -249,6 +252,30 @@ public sealed class Plans(KhaidaiDb db, OrderableMenu menu, TimeProvider clock)
 
     /// <summary>The Plan with this key, until <see cref="DeleteExpiredPlans"/> deletes it.</summary>
     public Task<Plan?> Find(string key) => db.Plans.SingleOrDefaultAsync(p => p.Key == key);
+
+    /// <summary>
+    /// The Plan opened by its link, as this phone sees it; the phone remembers it, so "Choose Plan" lists it at the
+    /// Plan's Restaurant.
+    /// </summary>
+    public async Task<Outcome<PlanView>> Open(string key, string deviceToken)
+    {
+        if (await Find(key) is not { } plan)
+        {
+            return Refusal.NotFound();
+        }
+
+        await Remember(plan, deviceToken);
+
+        return await View(key, deviceToken);
+    }
+
+    /// <summary>The phone opened the Plan now; opening it again only moves it up the phone's list.</summary>
+    public async Task Remember(Plan plan, string deviceToken) =>
+        await db.Database.ExecuteSqlInterpolatedAsync($"""
+            INSERT INTO "PlanOpenings" ("Id", "RestaurantId", "PlanId", "DeviceToken", "OpenedAt")
+            VALUES ({Guid.CreateVersion7()}, {plan.RestaurantId}, {plan.Id}, {deviceToken}, {clock.GetUtcNow()})
+            ON CONFLICT ("PlanId", "DeviceToken") DO UPDATE SET "OpenedAt" = EXCLUDED."OpenedAt"
+            """);
 
     private Task<Plan?> LockedPlan(string key) => db.Plans.LockSingleOrDefault(p => p.Key, key);
 
@@ -312,9 +339,23 @@ public sealed class Plans(KhaidaiDb db, OrderableMenu menu, TimeProvider clock)
         return null;
     }
 
-    /// <summary>The picks as the person's own, so nothing else holds on to them.</summary>
-    private static List<PlanPick> Copies(IEnumerable<PlanPick> picks) =>
-        picks.Select(p => p with { OptionIds = p.OptionIds.ToList() }).ToList();
+    /// <summary>
+    /// The picks as the person's own, so nothing else holds on to them, each with the price it was picked at: a dish
+    /// they had picked before keeps its price from then, a new one gets today's.
+    /// </summary>
+    private async Task<List<PlanPick>> Copies(IReadOnlyList<PlanPick> picks, IReadOnlyList<PlanPick> before)
+    {
+        var shown = await menu.AsGuestsSeeNow(picks.Select(p => p.MenuItemId).Distinct().ToList());
+
+        return picks
+            .Select(p => p with
+            {
+                OptionIds = p.OptionIds.ToList(),
+                PickedPricePoisha = before.FirstOrDefault(b => b.SameDishAs(p))?.PickedPricePoisha
+                    ?? (shown[p.MenuItemId].Item.Pick(p.OptionIds) as Outcome<PickedItem>.Done)?.Value.UnitPricePoisha,
+            })
+            .ToList();
+    }
 
     private static PlanLineView Priced(
         PlanPick pick,

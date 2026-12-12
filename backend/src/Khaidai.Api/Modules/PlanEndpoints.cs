@@ -66,8 +66,61 @@ public static class PlanEndpoints
         long RoundingPoisha,
         long TotalPoisha);
 
+    /// <param name="Items">How many dishes everyone picked, all quantities added up.</param>
+    /// <param name="People">How many people pick in it.</param>
+    public sealed record OpenedPlanDto(string Key, string Name, int Items, int People);
+
+    /// <param name="Plan">A Plan Code or a Plan link, as typed or pasted in the one box, or a listed Plan's key.</param>
+    public sealed record ChoosePlanRequest(string? Plan);
+
+    /// <summary>A chosen Plan: the lines for this phone's Cart, and what changed since they were picked.</summary>
+    public sealed record ChosenPlanDto(string Name, IReadOnlyList<ChosenLineDto> Lines, PlanChangesDto Changes);
+
+    /// <param name="PickedBy">The display name of who picked it in the Plan: the Cart line says "picked by" them.</param>
+    /// <param name="UnitPricePoisha">The Menu Item with its Options at today's prices.</param>
+    /// <param name="NotOrderable">
+    /// "SoldOut" or "OutsideServingHours": a disabled line, never sent and not in the total, until it can be ordered
+    /// again; null when it can be ordered now.
+    /// </param>
+    public sealed record ChosenLineDto(
+        Guid MenuItemId,
+        int Quantity,
+        IReadOnlyList<Guid> OptionIds,
+        string PickedBy,
+        Bilingual Name,
+        long UnitPricePoisha,
+        string? NotOrderable);
+
+    /// <param name="Prices">Picks whose price changed since they were picked.</param>
+    /// <param name="NotOrderable">Picks that came in as disabled lines, and why.</param>
+    /// <param name="Removed">
+    /// Picks left out of the Cart, "NotOnMenu" (Hidden) or "OptionsChanged" (it can't be ordered as it was picked).
+    /// </param>
+    public sealed record PlanChangesDto(
+        IReadOnlyList<PriceChangeDto> Prices,
+        IReadOnlyList<NotOrderablePickDto> NotOrderable,
+        IReadOnlyList<RemovedPickDto> Removed);
+
+    public sealed record PriceChangeDto(Bilingual Name, long WasPoisha, long NowPoisha);
+
+    /// <param name="AvailableFrom">Outside its Serving Hours, when they start again, "HH:mm" in Bangladesh time.</param>
+    public sealed record NotOrderablePickDto(Bilingual Name, string Reason, string? AvailableFrom);
+
+    public sealed record RemovedPickDto(Bilingual Name, string PickedBy, string Because);
+
     public static void MapPlans(this IEndpointRouteBuilder app)
     {
+        var table = app.MapTableGroup();
+
+        table.MapGet("/plans", async (string tableKey, HttpContext http, PlanChoosing choosing) =>
+            await choosing.Opened(tableKey, http.DeviceToken()).Answer(opened => Results.Ok(opened
+                .Select(o => new OpenedPlanDto(o.Plan.Key, o.Plan.Name, o.Items, o.People))
+                .ToList())));
+
+        // Choosing reads the Plan only: the Cart it fills lives on the phone, and the Plan is not used up.
+        table.MapPost("/plan-choices", async (string tableKey, ChoosePlanRequest request, HttpContext http, PlanChoosing choosing) =>
+            await choosing.Choose(tableKey, http.DeviceToken(), request.Plan).Answer(chosen => Results.Ok(ToDto(chosen))));
+
         app.MapPublicRestaurantGroup().MapPost("/plans", async (StartPlanRequest request, HttpContext http, Plans plans) =>
             await plans.Start(http.DeviceToken(), request.Name, request.Me, ToPicks(request.Lines))
                 .Answer(view => Results.Created($"/api/plans/{view.Plan.Key}", ToDto(view))));
@@ -76,6 +129,11 @@ public static class PlanEndpoints
 
         plan.MapGet("", async (string planKey, HttpContext http, Plans plans) =>
             await plans.View(planKey, http.DeviceToken()).Answer(view => Results.Ok(ToDto(view))));
+
+        // The phone opened the Plan's link: it remembers the Plan, so "Choose Plan" lists it at the Restaurant's Tables.
+        // Not on reading it, which the Guest app's server does too, without knowing the phone.
+        plan.MapPost("/openings", async (string planKey, HttpContext http, Plans plans) =>
+            await plans.Open(planKey, http.DeviceToken()).Answer(view => Results.Ok(ToDto(view))));
 
         plan.MapPost("/people", async (string planKey, JoinPlanRequest request, HttpContext http, Plans plans, LiveHints hints) =>
             await AnswerAndHint(await plans.Join(planKey, http.DeviceToken(), request.Name), hints));
@@ -104,6 +162,25 @@ public static class PlanEndpoints
         (lines ?? [])
             .Select(l => new PlanPick { MenuItemId = l.MenuItemId, Quantity = l.Quantity, OptionIds = (l.OptionIds ?? []).ToList() })
             .ToList();
+
+    private static ChosenPlanDto ToDto(ChosenPlan chosen) => new(
+        chosen.Plan.Name,
+        chosen.Lines
+            .Select(l => new ChosenLineDto(
+                l.Pick.MenuItemId,
+                l.Pick.Quantity,
+                l.Pick.OptionIds,
+                l.PickedBy,
+                l.Name,
+                l.UnitPricePoisha,
+                l.NotOrderable?.ToString()))
+            .ToList(),
+        new PlanChangesDto(
+            chosen.Changes.Prices.Select(p => new PriceChangeDto(p.Name, p.WasPoisha, p.NowPoisha)).ToList(),
+            chosen.Changes.NotOrderable
+                .Select(l => new NotOrderablePickDto(l.Name, l.NotOrderable!.Value.ToString(), l.AvailableFrom?.ToString("HH:mm")))
+                .ToList(),
+            chosen.Changes.Removed.Select(r => new RemovedPickDto(r.Name, r.PickedBy, r.Because.ToString())).ToList()));
 
     private static PlanDto ToDto(PlanView view) => new(
         view.Plan.Key,

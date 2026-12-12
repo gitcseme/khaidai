@@ -1295,3 +1295,58 @@ export const joinPlan = (key: string, name: string) =>
 /** This phone's picks become these, replacing what it picked before: the last change wins. */
 export const changePlanPicks = (key: string, lines: PlanPick[]) =>
   request<Plan>(`${planPath(key)}/picks`, { method: "PUT", body: JSON.stringify({ lines }) });
+
+/**
+ * The phone opened the Plan's link: it remembers the Plan, so "Choose Plan" lists it at the Restaurant's Tables. The
+ * Plan screen says so once it loads on the phone; reading the Plan (`getPlan`) doesn't, as the server reads it too.
+ */
+export const openPlan = (key: string) => request<Plan>(`${planPath(key)}/openings`, { method: "POST" });
+
+// ---- Choosing a Plan at the Table, after the Table Code ----
+
+/** A Plan this phone opened for the Restaurant: `items` adds up everyone's quantities. */
+export type OpenedPlan = { key: string; name: string; items: number; people: number };
+
+/** The Plans this phone opened for the Table's Restaurant, the one it opened last first; forbidden before the Table Code. */
+export const getOpenedPlans = (tableKey: string) => request<OpenedPlan[]>(`${tablePath(tableKey)}/plans`);
+
+/** Why a chosen Plan's line can't be ordered now. */
+export type NotOrderableNow = "SoldOut" | "OutsideServingHours";
+
+/**
+ * A pick of a chosen Plan, for the chooser's Cart: marked "picked by" `pickedBy`, at today's `unitPricePoisha`.
+ * `notOrderable`: a disabled line, never sent and not in the total, until it can be ordered again.
+ */
+export type ChosenLine = {
+  menuItemId: string;
+  quantity: number;
+  optionIds: string[];
+  pickedBy: string;
+  name: Bilingual;
+  unitPricePoisha: number;
+  notOrderable: NotOrderableNow | null;
+};
+
+/**
+ * What changed since the Plan's picks were made: prices, picks that came in disabled (`availableFrom` "HH:mm" when
+ * outside Serving Hours), and picks left out: no longer on the Menu, or their Options changed.
+ */
+export type PlanChanges = {
+  prices: { name: Bilingual; wasPoisha: number; nowPoisha: number }[];
+  notOrderable: { name: Bilingual; reason: NotOrderableNow; availableFrom: string | null }[];
+  removed: { name: Bilingual; pickedBy: string; because: "NotOnMenu" | "OptionsChanged" }[];
+};
+
+export type ChosenPlan = { name: string; lines: ChosenLine[]; changes: PlanChanges };
+
+/**
+ * Chooses a Plan at the Table by what the Guest typed or pasted, a Plan Code or a Plan link, or a listed Plan's key.
+ * A wrong code is rejected (401) with the tries left, and after 5 the phone waits 5 minutes (423); another
+ * Restaurant's Plan is rejected (409) with where it can be chosen. The Plan is not used up.
+ */
+export const choosePlan = (tableKey: string, plan: string) =>
+  request<ChosenPlan>(
+    `${tablePath(tableKey)}/plan-choices`,
+    { method: "POST", body: JSON.stringify({ plan }) },
+    { rejects: [401, 404] },
+  );

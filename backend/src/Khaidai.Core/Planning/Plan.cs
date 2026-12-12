@@ -76,4 +76,30 @@ public sealed record PlanPick
     public int Quantity { get; set; }
 
     public List<Guid> OptionIds { get; set; } = [];
+
+    /// <summary>
+    /// The Menu Item with its Options as priced when it was picked, so choosing the Plan at the Table can say what
+    /// changed since; null for picks made before Plans kept it.
+    /// </summary>
+    public long? PickedPricePoisha { get; set; }
+
+    /// <summary>Whether this is the same dish as <paramref name="other"/>: the same Menu Item with the same Options.</summary>
+    public bool SameDishAs(PlanPick other) =>
+        MenuItemId == other.MenuItemId && OptionIds.Order().SequenceEqual(other.OptionIds.Order());
+}
+
+/// <summary>
+/// A phone (its device token) that opened a Plan: by its link, by starting or joining it, or by choosing it at a Table.
+/// The phone remembers it so that "Choose Plan" lists it at the Plan's Restaurant.
+/// </summary>
+public sealed class PlanOpening : Entity, IRestaurantOwned
+{
+    public Guid RestaurantId { get; set; }
+
+    public Guid PlanId { get; set; }
+
+    public required string DeviceToken { get; set; }
+
+    /// <summary>When the phone last opened it; the newest comes first in "Choose Plan".</summary>
+    public DateTimeOffset OpenedAt { get; set; }
 }

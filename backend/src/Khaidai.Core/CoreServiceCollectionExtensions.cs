@@ -92,6 +92,7 @@ public static class CoreServiceCollectionExtensions
         services.AddScoped<RestaurantProfile>();
         services.AddScoped<RestaurantFinder>();
         services.AddScoped<Plans>();
+        services.AddScoped<PlanChoosing>();
 
         services.AddKhaidaiMedia(configuration);
 

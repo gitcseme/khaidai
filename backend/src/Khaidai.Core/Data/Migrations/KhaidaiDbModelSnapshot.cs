@@ -1083,6 +1083,69 @@ namespace Khaidai.Core.Data.Migrations
                     b.ToTable("Plans");
                 });
 
+            modelBuilder.Entity("Khaidai.Core.Planning.PlanCodeGuesses", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("DeviceToken")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<Guid>("RestaurantId")
+                        .HasColumnType("uuid");
+
+                    b.ComplexProperty(typeof(Dictionary<string, object>), "Lockout", "Khaidai.Core.Planning.PlanCodeGuesses.Lockout#Lockout", b1 =>
+                        {
+                            b1.IsRequired();
+
+                            b1.Property<DateTimeOffset?>("LockedUntil")
+                                .HasColumnType("timestamp with time zone")
+                                .HasColumnName("LockedUntil");
+
+                            b1.Property<int>("WrongTries")
+                                .HasColumnType("integer")
+                                .HasColumnName("WrongTries");
+                        });
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("RestaurantId", "DeviceToken")
+                        .IsUnique();
+
+                    b.ToTable("PlanCodeGuesses");
+                });
+
+            modelBuilder.Entity("Khaidai.Core.Planning.PlanOpening", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("DeviceToken")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<DateTimeOffset>("OpenedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("PlanId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("RestaurantId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("PlanId", "DeviceToken")
+                        .IsUnique();
+
+                    b.HasIndex("RestaurantId", "DeviceToken");
+
+                    b.ToTable("PlanOpenings");
+                });
+
             modelBuilder.Entity("Khaidai.Core.Planning.PlanPerson", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1115,6 +1178,8 @@ namespace Khaidai.Core.Data.Migrations
 
                             b1.PrimitiveCollection<string>("OptionIds")
                                 .IsRequired();
+
+                            b1.Property<long?>("PickedPricePoisha");
 
                             b1.Property<int>("Quantity");
 
@@ -1654,6 +1719,30 @@ namespace Khaidai.Core.Data.Migrations
 
             modelBuilder.Entity("Khaidai.Core.Planning.Plan", b =>
                 {
+                    b.HasOne("Khaidai.Core.Tenancy.Restaurant", null)
+                        .WithMany()
+                        .HasForeignKey("RestaurantId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Khaidai.Core.Planning.PlanCodeGuesses", b =>
+                {
+                    b.HasOne("Khaidai.Core.Tenancy.Restaurant", null)
+                        .WithMany()
+                        .HasForeignKey("RestaurantId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Khaidai.Core.Planning.PlanOpening", b =>
+                {
+                    b.HasOne("Khaidai.Core.Planning.Plan", null)
+                        .WithMany()
+                        .HasForeignKey("PlanId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
                     b.HasOne("Khaidai.Core.Tenancy.Restaurant", null)
                         .WithMany()
                         .HasForeignKey("RestaurantId")
