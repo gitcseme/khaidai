@@ -50,13 +50,13 @@ public static class TableEndpoints
     /// The Table's short URL, which its QR code encodes: the Guest app's address (<c>GuestApp:BaseUrl</c>), then
     /// /t/ and the Table's key.
     /// </summary>
-    public static string ShortUrl(IConfiguration config, Table table)
-    {
-        var guestApp = config["GuestApp:BaseUrl"]
-            ?? throw new InvalidOperationException("GuestApp:BaseUrl, the Guest app's address, is not configured.");
+    public static string ShortUrl(IConfiguration config, Table table) => $"{GuestApp(config)}/t/{table.Key}";
 
-        return $"{guestApp.TrimEnd('/')}/t/{table.Key}";
-    }
+    /// <summary>The Guest app's address (<c>GuestApp:BaseUrl</c>), which every link Guests open starts with.</summary>
+    public static string GuestApp(IConfiguration config) =>
+        (config["GuestApp:BaseUrl"]
+            ?? throw new InvalidOperationException("GuestApp:BaseUrl, the Guest app's address, is not configured."))
+        .TrimEnd('/');
 
     internal static TableDto ToDto(Table table, IConfiguration config) =>
         new(table.Id, table.Label, table.Key, table.Code, ShortUrl(config, table));

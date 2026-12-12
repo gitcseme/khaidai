@@ -160,7 +160,7 @@ public static class MenuEditorEndpoints
         menu.MapPost(
             "/items/{id:guid}/photos",
             async (Guid id, HttpRequest request, ClaimsPrincipal user, MenuPhotos photos, IMediaUrls urls) =>
-                await photos.Add(editorOf(user), id, await Upload(request, MenuPhotos.MaxBytes), request.ContentType)
+                await photos.Add(editorOf(user), id, await request.ReadPhoto(), request.ContentType)
                     .Answer(photo => Results.Ok(ToDto(photo, urls))));
 
         menu.MapDelete(
@@ -178,7 +178,7 @@ public static class MenuEditorEndpoints
         menu.MapPost(
                 "/items/{id:guid}/video",
                 async (Guid id, HttpRequest request, ClaimsPrincipal user, MenuVideos videos, IMediaUrls urls) =>
-                    await videos.Add(editorOf(user), id, await Upload(request, MenuVideos.MaxBytes), request.ContentType)
+                    await videos.Add(editorOf(user), id, await request.ReadUpload(MenuVideos.MaxBytes), request.ContentType)
                         .Answer(video => Results.Ok(ToDto(video, urls))))
             .WithMetadata(new RequestSizeLimitAttribute(MenuVideos.MaxBytes + 1));
 
@@ -268,24 +268,6 @@ public static class MenuEditorEndpoints
             tags,
             r.SpiceLevel,
             r.Recommended);
-    }
-
-    /// <summary>
-    /// The upload's bytes, read no further than one past the most it may have, so an oversized upload is refused by
-    /// its rule (such as <see cref="MenuPhotos.MaxBytes"/>) without being read in full.
-    /// </summary>
-    private static async Task<byte[]> Upload(HttpRequest request, int maxBytes)
-    {
-        using var bytes = new MemoryStream();
-        var buffer = new byte[81_920];
-        int read;
-        while (bytes.Length <= maxBytes
-               && (read = await request.Body.ReadAsync(buffer, request.HttpContext.RequestAborted)) > 0)
-        {
-            bytes.Write(buffer, 0, read);
-        }
-
-        return bytes.ToArray();
     }
 
     /// <summary>A Category added or changed, as the editor shows it; its Menu Items aren't sent again.</summary>

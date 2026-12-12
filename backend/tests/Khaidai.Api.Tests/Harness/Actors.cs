@@ -297,7 +297,7 @@ public sealed class KitchenScreen : IAsyncDisposable
 /// <summary>
 /// Sets up Restaurants, Tables and Menus directly, quicker than the back office and the Menu editor would; a
 /// Menu given here is one Category, "Mains". Each test makes its own Restaurant, so tests don't see each
-/// other's data.
+/// other's data. Its Restaurants have gone live.
 /// </summary>
 public sealed class Arrange(IServiceProvider services)
 {
@@ -347,6 +347,9 @@ public sealed class Arrange(IServiceProvider services)
         // The first Owner, as Khaidai Admin creates them, who has chosen their PIN.
         var owner = StaffMember.Add(restaurant.Id, "Karim", Phones.New(), StaffRoles.Owner, now);
         owner.ChoosePin(KhaidaiApp.StaffPin, now);
+
+        // Gone live already, so Guests can open its Tables; RestaurantFromBackOffice makes one that hasn't.
+        restaurant.LiveSince = now;
 
         db.AddRange(restaurant, table, owner);
         if (menu.Count > 0)

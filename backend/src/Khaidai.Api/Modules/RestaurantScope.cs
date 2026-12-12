@@ -12,8 +12,9 @@ namespace Khaidai.Api.Modules;
 public static class RestaurantScope
 {
     /// <summary>
-    /// "/api/tables/{tableKey}": the Restaurant whose Table has this key; 404 if there is no such Table, and 410 if a
-    /// Manager has deleted it, so its QR code says the table no longer exists.
+    /// "/api/tables/{tableKey}": the Restaurant whose Table has this key; 404 if there is no such Table, 410 if a
+    /// Manager has deleted it, so its QR code says the table no longer exists, and 503 while the Restaurant isn't
+    /// open to Guests, so it says "Opening soon".
     /// </summary>
     public static RouteGroupBuilder MapTableGroup(this IEndpointRouteBuilder app) =>
         app.MapGroup("/api/tables/{tableKey}").AddEndpointFilter(async (context, next) =>
@@ -24,9 +25,29 @@ public static class RestaurantScope
                 return Results.NotFound();
             }
 
-            var gone = await context.HttpContext.RequestServices.GetRequiredService<TableSetup>().WhyGone(tableKey);
+            var services = context.HttpContext.RequestServices;
+            var refusal = await services.GetRequiredService<TableSetup>().WhyGone(tableKey)
+                ?? await services.GetRequiredService<RestaurantOpening>().WhyClosed();
 
-            return gone is null ? await next(context) : Answers.Problem(gone);
+            return refusal is null ? await next(context) : Answers.Problem(refusal);
+        });
+
+    /// <summary>
+    /// "/api/restaurants/{slug}", for anyone: the Restaurant whose public link has this slug; 404 if there is none,
+    /// and 503 while it isn't open to Guests, so the link says "Opening soon".
+    /// </summary>
+    public static RouteGroupBuilder MapPublicRestaurantGroup(this IEndpointRouteBuilder app) =>
+        app.MapGroup("/api/restaurants/{slug}").AddEndpointFilter(async (context, next) =>
+        {
+            if (context.HttpContext.GetRouteValue("slug") is not string slug
+                || !await Db(context).ScopeToRestaurantWithSlug(slug))
+            {
+                return Results.NotFound();
+            }
+
+            var closed = await context.HttpContext.RequestServices.GetRequiredService<RestaurantOpening>().WhyClosed();
+
+            return closed is null ? await next(context) : Answers.Problem(closed);
         });
 
     /// <summary>

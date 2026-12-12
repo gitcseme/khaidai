@@ -29,6 +29,9 @@ public enum RefusalKind
 
     /// <summary>Too soon after the last one: it may be done again after a wait, which the refusal says.</summary>
     TooSoon,
+
+    /// <summary>It isn't open yet, or not now, such as a Restaurant that hasn't gone live.</summary>
+    NotOpen,
 }
 
 /// <summary>Why a module said no, in words for people, of a kind the Api maps to one answer.</summary>
@@ -61,6 +64,8 @@ public sealed record Refusal(
     public static Refusal LockedOut(string message, DateTimeOffset? until) => new(RefusalKind.LockedOut, message, until);
 
     public static Refusal Gone(string message) => new(RefusalKind.Gone, message);
+
+    public static Refusal NotOpen(string message) => new(RefusalKind.NotOpen, message);
 
     public static Refusal TooSoon(string message, int retryAfterSeconds, string limit) =>
         new(RefusalKind.TooSoon, message, RetryAfterSeconds: retryAfterSeconds, Limit: limit);

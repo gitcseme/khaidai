@@ -3,7 +3,7 @@ import { STAFF_APP } from "./apps";
 import { ADMIN_EMAIL, adminSignedIn } from "./people";
 
 test("Khaidai Admin creates a Restaurant, and its Owner claims the account and signs in", async ({ browser }) => {
-  test.setTimeout(90_000); // waiting for a fresh authenticator code can take half a minute
+  test.setTimeout(150_000); // waiting for a fresh authenticator code can take half a minute, or a minute if another spec took it
 
   const slug = `e2e-${Date.now().toString(36)}`;
   const ownerPhone = `016${String(Math.floor(Math.random() * 100_000_000)).padStart(8, "0")}`;

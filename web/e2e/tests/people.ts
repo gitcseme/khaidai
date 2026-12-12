@@ -23,17 +23,26 @@ const ADMIN_TOTP_SECRET = "JBSWY3DPEHPK3PXP";
 
 /**
  * A back office device, on a counter screen's width, open at this path with the first Khaidai Admin signed in.
- * Waiting for a fresh authenticator code can take half a minute.
+ * Waiting for a fresh authenticator code can take half a minute. Khaidai accepts each code once only, so when a
+ * spec running alongside used the same code first, this one waits for the next.
  */
 export async function adminSignedIn(browser: Browser, path: string): Promise<Page> {
   const page = await (await browser.newContext({ viewport: { width: 1024, height: 768 } })).newPage();
   await page.goto(`${STAFF_APP}${path}`);
   await page.getByLabel("Email").fill(ADMIN_EMAIL);
   await page.getByLabel("Password").fill(ADMIN_PASSWORD);
-  await page.getByLabel("Code from your authenticator app").fill(await freshCode(ADMIN_TOTP_SECRET));
-  await page.getByRole("button", { name: "Sign in" }).click();
 
-  return page;
+  const signedIn = page.getByText(`Khaidai Admin · ${ADMIN_EMAIL}`);
+  const refused = page.getByRole("alert");
+  for (let attempt = 1; ; attempt++) {
+    await page.getByLabel("Code from your authenticator app").fill(await freshCode(ADMIN_TOTP_SECRET));
+    await page.getByRole("button", { name: "Sign in" }).click();
+    await signedIn.or(refused).first().waitFor();
+
+    if ((await signedIn.isVisible()) || attempt === 3) {
+      return page;
+    }
+  }
 }
 
 /** A Guest's phone of its own that has joined the Table under this display name. */

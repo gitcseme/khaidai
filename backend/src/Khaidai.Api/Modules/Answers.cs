@@ -79,6 +79,7 @@ public static class Answers
         RefusalKind.LockedOut => StatusCodes.Status423Locked,
         RefusalKind.Gone => StatusCodes.Status410Gone,
         RefusalKind.TooSoon => StatusCodes.Status429TooManyRequests,
+        RefusalKind.NotOpen => StatusCodes.Status503ServiceUnavailable,
         _ => throw new UnreachableException($"No HTTP answer for a refusal of kind {kind}."),
     };
 }

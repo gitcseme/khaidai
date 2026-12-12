@@ -86,6 +86,9 @@ public static class CoreServiceCollectionExtensions
         services.AddScoped<MenuPhotos>();
         services.AddScoped<MenuVideos>();
         services.AddScoped<MediaLimits>();
+        services.AddScoped<RestaurantOpening>();
+        services.AddScoped<Areas>();
+        services.AddScoped<RestaurantProfile>();
 
         services.AddKhaidaiMedia(configuration);
 

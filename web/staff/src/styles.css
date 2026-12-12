@@ -225,3 +225,19 @@ h1 { font-size: 20px; margin: 0 0 12px; }
 .table-code .table-message .presets button { font-size: 14px; }
 .table-code .table-message form { display: flex; flex-wrap: wrap; align-items: end; gap: 8px; }
 .table-code .table-message .sent { color: #8ce99a; margin: 0; }
+/* Settings: the profile's form fields, its logo and cover, and Go live. */
+.panel select, .panel textarea { font: inherit; padding: 10px 12px; border-radius: 8px; border: 1px solid #495057; background: #111; color: #f1f3f5; }
+.profile-photo { display: grid; gap: 8px; justify-items: start; border: 0; margin-top: 12px; }
+.profile-photo legend { color: #adb5bd; padding: 0; }
+.profile-photo legend small { margin-left: 6px; }
+.profile-photo img { border-radius: 8px; object-fit: cover; }
+.profile-photo.logo img { width: 96px; height: 96px; }
+.profile-photo.cover img { width: 320px; max-width: 100%; aspect-ratio: 1200 / 630; }
+.profile-photo .add-photo input { width: auto; }
+.go-live { display: grid; gap: 8px; justify-items: start; }
+.go-live h2 { margin: 0; }
+.go-live button { font: inherit; font-weight: 700; padding: 12px 18px; border: 0; border-radius: 8px; background: #2f9e44; color: #fff; cursor: pointer; }
+/* Back office: the Area list, and each Restaurant's slug and online state. */
+.areas { list-style: none; margin: 0 0 12px; padding: 0; display: grid; gap: 4px; }
+.areas li { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.restaurants .state { font-size: 13px; color: #adb5bd; }

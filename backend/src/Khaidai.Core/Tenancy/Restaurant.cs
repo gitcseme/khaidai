@@ -12,6 +12,42 @@ public sealed partial class Restaurant : Entity
     /// <summary>In the public link khaidai.app/r/&lt;slug&gt;; only Khaidai Admin sets it.</summary>
     public required string Slug { get; set; }
 
+    /// <summary>The part of a city it is in, from Khaidai Admin's Area list; null until its Manager picks one.</summary>
+    public Guid? AreaId { get; set; }
+
+    /// <summary>Its street address, as Guests read it on its public page.</summary>
+    public string? Address { get; set; }
+
+    /// <summary>The phone number Guests tap to call it from its public page.</summary>
+    public string? Phone { get; set; }
+
+    /// <summary>Its opening hours in its own words, such as "Every day 11:00–23:00, Friday from 14:00".</summary>
+    public string? OpeningHours { get; set; }
+
+    /// <summary>Its current logo's upload, whose sizes the media store keeps; null for none.</summary>
+    public Guid? LogoId { get; set; }
+
+    /// <summary>Its current cover photo's upload, whose sizes the media store keeps; null for none.</summary>
+    public Guid? CoverId { get; set; }
+
+    /// <summary>When an Owner or Manager flipped Go live; null before it, while QR codes say "Opening soon".</summary>
+    public DateTimeOffset? LiveSince { get; set; }
+
+    /// <summary>When Khaidai Admin took it offline; null while it is online.</summary>
+    public DateTimeOffset? OfflineSince { get; set; }
+
+    /// <summary>
+    /// Whether Guests may open its Menu, at a Table or from its public link: once it has gone live, and unless
+    /// Khaidai Admin has taken it offline. Otherwise both say "Opening soon".
+    /// </summary>
+    public bool OpenToGuests => Live && !Offline;
+
+    /// <summary>An Owner or Manager has flipped Go live.</summary>
+    public bool Live => LiveSince is not null;
+
+    /// <summary>Khaidai Admin has taken it offline.</summary>
+    public bool Offline => OfflineSince is not null;
+
     /// <summary>The language Guests first see the Menu in; they can switch to the other.</summary>
     public Language DefaultLanguage { get; set; } = Language.En;
 

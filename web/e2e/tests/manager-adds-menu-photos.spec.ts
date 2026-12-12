@@ -9,7 +9,7 @@ const MANAGER_PHONE = "01700000001";
 test("Khaidai Admin limits the photos, a Manager adds them from the phone, and Guests see thumbnails and a gallery", async ({
   browser,
 }) => {
-  test.setTimeout(120_000); // a fresh authenticator code, and the worker making the photos' sizes
+  test.setTimeout(180_000); // a fresh authenticator code (or the next, if another spec took it), and the worker making the photos' sizes
 
   // The demo Restaurant's Menu stays between runs, so this run's names are its own.
   const run = Math.random().toString(36).slice(2, 7);

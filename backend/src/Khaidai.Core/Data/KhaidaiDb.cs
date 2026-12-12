@@ -31,6 +31,8 @@ public sealed class KhaidaiDb(DbContextOptions<KhaidaiDb> options) : DbContext(o
 
     public DbSet<Restaurant> Restaurants => Set<Restaurant>();
 
+    public DbSet<Area> Areas => Set<Area>();
+
     public DbSet<Table> Tables => Set<Table>();
 
     public DbSet<Category> Categories => Set<Category>();
@@ -141,6 +143,21 @@ public sealed class KhaidaiDb(DbContextOptions<KhaidaiDb> options) : DbContext(o
             e.HasIndex(r => r.Slug).IsUnique();
             e.Property(r => r.DefaultLanguage).HasConversion<string>();
             e.Property(r => r.Bin).HasMaxLength(13);
+            e.HasOne<Area>().WithMany().HasForeignKey(r => r.AreaId).OnDelete(DeleteBehavior.Restrict);
+            e.Property(r => r.Address).HasMaxLength(RestaurantProfile.MaxAddressLength);
+            e.Property(r => r.Phone).HasMaxLength(RestaurantProfile.MaxPhoneLength);
+            e.Property(r => r.OpeningHours).HasMaxLength(RestaurantProfile.MaxOpeningHoursLength);
+        });
+
+        model.Entity<Area>(e =>
+        {
+            e.Property(a => a.CityEn).HasMaxLength(Area.MaxNameLength);
+            e.Property(a => a.CityBn).HasMaxLength(Area.MaxNameLength);
+            e.Property(a => a.NameEn).HasMaxLength(Area.MaxNameLength);
+            e.Property(a => a.NameBn).HasMaxLength(Area.MaxNameLength);
+
+            // Each area of a city is on the list once: Dhaka › Dhanmondi, not twice.
+            e.HasIndex(a => new { a.CityEn, a.NameEn }).IsUnique();
         });
 
         model.Entity<Category>(e =>

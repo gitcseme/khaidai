@@ -1,7 +1,7 @@
 // The one TypeScript client both apps use to talk to the Khaidai API.
 // Money is always in poisha (1 taka = 100 poisha). Every call answers with an Outcome (see request.ts).
 
-import { request, type CallOptions, type RequestOptions } from "./request";
+import { request, type CallOptions, type Outcome, type RequestOptions } from "./request";
 
 export * from "./request";
 
@@ -1018,7 +1018,8 @@ export const getAdminSetup = (setupToken: string) => request<AdminSetup>(adminSe
 export const finishAdminSetup = (setupToken: string, password: string, code: string) =>
   post(adminSetupPath(setupToken), { password, code });
 
-export type AdminRestaurant = { slug: string; name: Bilingual };
+/** A Restaurant in the back office: `live` is Go live; `offline` says Khaidai Admin has taken it offline. */
+export type AdminRestaurant = { slug: string; name: Bilingual; live: boolean; offline: boolean };
 
 /** How much media a Restaurant may upload; lowering a limit keeps the media already there. */
 export type MediaLimits = {
@@ -1060,3 +1061,125 @@ export const poishaFromTaka = (taka: number): number => Math.round(taka * 100);
 
 /** Poisha as the API counts money, in taka for a person to read or type. */
 export const takaFromPoisha = (poisha: number): number => poisha / 100;
+
+// ---- The Restaurant's profile, Go live, the Area list and the public page ----
+
+/** One entry of Khaidai Admin's Area list: Dhaka › Dhanmondi. */
+export type Area = { id: string; city: Bilingual; name: Bilingual };
+
+/** How people read an Area in a language: "Dhaka › Dhanmondi". */
+export const areaLabel = (area: Area, language: Language) =>
+  `${inLanguage(area.city, language)} › ${inLanguage(area.name, language)}`;
+
+/** The Area list Restaurants pick from, by city, then by area; anyone may read it. */
+export const getAreas = (options?: RequestOptions) => request<Area[]>("/api/areas", {}, options);
+
+/** An Area as Khaidai Admin enters it: city and name, each in English and Bangla. */
+export type AreaDraft = { cityEn: string; cityBn: string; nameEn: string; nameBn: string };
+
+export const addArea = (area: AreaDraft) =>
+  request<Area>("/api/admin/areas", { method: "POST", body: JSON.stringify(area) });
+
+export const changeArea = (id: string, area: AreaDraft) =>
+  request<Area>(`/api/admin/areas/${id}`, { method: "PUT", body: JSON.stringify(area) });
+
+/** Takes an Area off the list; refused while a Restaurant is in it. */
+export const removeArea = (id: string) => request<void>(`/api/admin/areas/${id}`, { method: "DELETE" });
+
+/**
+ * What Guests read about the Restaurant, as its Owners and Managers set it. The slug is Khaidai Admin's to change;
+ * `live` is Go live, and `offline` says Khaidai Admin has taken it offline.
+ */
+export type RestaurantProfile = {
+  name: Bilingual;
+  slug: string;
+  /** The public link, on the Guest app: khaidai.app/r/<slug>. */
+  publicUrl: string;
+  areaId: string | null;
+  address: string | null;
+  phone: string | null;
+  openingHours: string | null;
+  logoUrl: string | null;
+  coverUrl: string | null;
+  live: boolean;
+  offline: boolean;
+};
+
+/** A profile as the Settings screen sends it; blank texts are left out. */
+export type ProfileDraft = {
+  nameEn: string;
+  nameBn: string;
+  areaId: string | null;
+  address: string | null;
+  phone: string | null;
+  openingHours: string | null;
+};
+
+const PROFILE_PATH = "/api/staff/profile";
+
+export const getProfile = () => request<RestaurantProfile>(PROFILE_PATH);
+
+export const changeProfile = (profile: ProfileDraft) =>
+  request<RestaurantProfile>(PROFILE_PATH, { method: "PUT", body: JSON.stringify(profile) });
+
+/** The smallest logo Khaidai takes, so it stays sharp: square, 192 × 192. */
+export const LOGO_MIN = { width: 192, height: 192 } as const;
+
+/** The smallest cover photo Khaidai takes: 1200 × 630, the shape link previews show. */
+export const COVER_MIN = { width: 1200, height: 630 } as const;
+
+/** Which photo of the public page: the logo or the cover. */
+export type ProfilePhotoKind = "logo" | "cover";
+
+/** A logo or cover photo the browser has cropped to its shape and compressed, in place of the one before. */
+export const uploadProfilePhoto = (which: ProfilePhotoKind, photo: Blob) =>
+  request<RestaurantProfile>(`${PROFILE_PATH}/${which}`, { method: "PUT", body: photo });
+
+export const removeProfilePhoto = (which: ProfilePhotoKind) =>
+  request<RestaurantProfile>(`${PROFILE_PATH}/${which}`, { method: "DELETE" });
+
+/** Whether the Restaurant has gone live, and whether Khaidai Admin has taken it offline. */
+export type Opening = { live: boolean; offline: boolean };
+
+/** Go live, opening the Restaurant's QR codes and public link to Guests; or back off, to "Opening soon". */
+export const setLive = (live: boolean) =>
+  request<Opening>("/api/staff/live", { method: "PUT", body: JSON.stringify({ live }) });
+
+const adminRestaurantPath = (slug: string) => `/api/admin/restaurants/${encodeURIComponent(slug)}`;
+
+/** Khaidai Admin takes a Restaurant offline, so Guests see "Opening soon", or brings it back online. */
+export const setOffline = (slug: string, offline: boolean) =>
+  request<Opening>(`${adminRestaurantPath(slug)}/offline`, { method: "PUT", body: JSON.stringify({ offline }) });
+
+/** Khaidai Admin gives a Restaurant a new slug: its old public link stops working. */
+export const changeSlug = (slug: string, newSlug: string) =>
+  request<{ slug: string }>(`${adminRestaurantPath(slug)}/slug`, { method: "PUT", body: JSON.stringify({ slug: newSlug }) });
+
+/** A Restaurant's public page, khaidai.app/r/<slug>: its profile above the same Menu as at its Tables. */
+export type PublicRestaurant = {
+  name: Bilingual;
+  slug: string;
+  area: Area | null;
+  address: string | null;
+  phone: string | null;
+  openingHours: string | null;
+  logoUrl: string | null;
+  coverUrl: string | null;
+  /** The cover in the shape link previews show, 1200 × 630. */
+  previewImageUrl: string | null;
+  defaultLanguage: Language;
+  categories: MenuCategory[];
+};
+
+/**
+ * A Restaurant's public page. The Guest app renders it on its server, which passes the API's own `baseUrl`. Before
+ * Go live, or while offline, it is rejected with status 503 ("Opening soon").
+ */
+export const getPublicRestaurant = (slug: string, options?: RequestOptions) =>
+  request<PublicRestaurant>(`/api/restaurants/${encodeURIComponent(slug)}`, {}, options);
+
+/** A refusal that means the Restaurant isn't open to Guests yet, or is offline: show "Opening soon". */
+export const isOpeningSoon = (outcome: Outcome<unknown>) => outcome.kind === "rejected" && outcome.status === 503;
+
+/** A phone number as a tap-to-call link: "tel:" and its digits, with a leading + kept. */
+export const telLink = (phone: string) => `tel:${phone.replace(/[^\d+]/g, "")}`;
