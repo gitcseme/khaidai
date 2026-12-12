@@ -29,11 +29,10 @@ public sealed class TableBill(KhaidaiDb db, TableJoining joining)
             return TableJoining.NotJoined;
         }
 
-        var restaurant = await db.Restaurants.SingleAsync(r => r.Id == db.RestaurantId);
         var order = await db.Orders.OpenAt(table.Id).SingleOrDefaultAsync();
-        var bill = order is null ? Bill.Of([], BillRules.Of(restaurant)) : await db.BillOf(order, restaurant);
+        var bill = await db.BillOf(order);
 
-        return new TableBillView(bill, order?.BillRequestedAt is not null);
+        return new TableBillView(bill.Bill, order?.BillRequestedAt is not null);
     }
 
     /// <summary>
@@ -60,9 +59,9 @@ public sealed class TableBill(KhaidaiDb db, TableJoining joining)
         }
 
         var restaurant = await db.Restaurants.SingleAsync(r => r.Id == db.RestaurantId);
-        var payments = await db.PaymentsOf(order.Id);
+        var bill = await db.BillOf(order);
 
-        return new PaidBillView(order, restaurant, await db.BillOf(order, restaurant), payments);
+        return new PaidBillView(order, restaurant, bill.Bill, bill.Payments);
     }
 }
 

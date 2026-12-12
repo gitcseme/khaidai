@@ -7,12 +7,6 @@ namespace Khaidai.Core.Billing;
 /// <summary>A Discount on a whole Bill: a percentage of its subtotal, or a fixed amount; never both.</summary>
 public sealed record BillDiscount(int? Percent, long? AmountPoisha, string Reason)
 {
-    /// <summary>The Order's Discount; null when it has none.</summary>
-    public static BillDiscount? Of(Order order) =>
-        order.DiscountReason is { } reason
-            ? new BillDiscount(order.DiscountPercent, order.DiscountAmountPoisha, reason)
-            : null;
-
     /// <summary>
     /// What it takes off <paramref name="subtotalPoisha"/>: never more than the subtotal, should items be Voided since.
     /// </summary>
@@ -79,16 +73,14 @@ public sealed class BillCorrections(KhaidaiDb db, TimeProvider clock)
             return Refusal.NotFound();
         }
 
-        var restaurant = await db.Restaurants.AsNoTracking().SingleAsync(r => r.Id == db.RestaurantId);
-        var rounds = await db.BilledRounds(order.Id);
         var clean = discount with { Reason = discount.Reason.Trim() };
-        var bill = Bill.Of(rounds, BillQueries.RulesOf(order, restaurant), clean);
-        if (clean.AmountPoisha > bill.SubtotalPoisha)
+        var discounted = (await db.BillOf(order)).With(clean);
+        if (clean.AmountPoisha > discounted.Bill.SubtotalPoisha)
         {
             return OverSubtotal;
         }
 
-        if (bill.TotalPoisha <= (await db.PaymentsOf(order.Id)).Sum(p => p.AmountPoisha))
+        if (discounted.OwedPoisha <= 0)
         {
             return NothingLeftToPay;
         }
@@ -124,7 +116,8 @@ public sealed class BillCorrections(KhaidaiDb db, TimeProvider clock)
         }
 
         await db.Payments
-            .Where(p => p.OrderId == order.Id && p.SetAsideAt == null)
+            .Where(p => p.OrderId == order.Id)
+            .ThatCount()
             .ExecuteUpdateAsync(s => s.SetProperty(p => p.SetAsideAt, now));
 
         await db.SaveChangesAsync();

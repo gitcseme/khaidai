@@ -50,9 +50,6 @@ public sealed record PaymentRecorded(
 /// </summary>
 public sealed class BillPayments(KhaidaiDb db, TimeProvider clock)
 {
-    /// <summary>Above this total, in poisha (Tk 25,000), a Bill needs the buyer's name and BIN.</summary>
-    public const long BuyerRequiredAbovePoisha = 2_500_000;
-
     private static readonly Refusal UnknownMethod = Refusal.Invalid("A Payment is cash or card.");
 
     private static readonly Refusal NoAmount = Refusal.Invalid("A Payment needs an amount.");
@@ -80,12 +77,9 @@ public sealed class BillPayments(KhaidaiDb db, TimeProvider clock)
             return Refusal.NotFound();
         }
 
-        var restaurant = await db.Restaurants.AsNoTracking().SingleAsync(r => r.Id == db.RestaurantId);
         var order = await db.Orders.AsNoTracking().OpenAt(table.Id).SingleOrDefaultAsync();
 
-        return order is null
-            ? new StaffBill(Bill.Of([], BillRules.Of(restaurant)), false, [], 0, 0, false)
-            : await StaffBillOf(order, restaurant);
+        return await StaffBillOf(order);
     }
 
     /// <summary>
@@ -99,24 +93,20 @@ public sealed class BillPayments(KhaidaiDb db, TimeProvider clock)
             return Refusal.NotFound();
         }
 
-        var restaurant = await db.Restaurants.AsNoTracking().SingleAsync(r => r.Id == db.RestaurantId);
-
-        return await StaffBillOf(order, restaurant);
+        return await StaffBillOf(order);
     }
 
-    private async Task<StaffBill> StaffBillOf(Order order, Restaurant restaurant)
+    private async Task<StaffBill> StaffBillOf(Order? order)
     {
-        var bill = await db.BillOf(order, restaurant);
-        var payments = await db.PaymentsOf(order.Id);
-        var paid = payments.Sum(p => p.AmountPoisha);
+        var bill = await db.BillOf(order);
 
         return new StaffBill(
-            bill,
-            order.BillRequestedAt is not null,
-            payments,
-            paid,
-            bill.TotalPoisha - paid,
-            bill.TotalPoisha > BuyerRequiredAbovePoisha);
+            bill.Bill,
+            order?.BillRequestedAt is not null,
+            bill.Payments,
+            bill.PaidPoisha,
+            bill.OwedPoisha,
+            bill.BuyerRequired);
     }
 
     /// <summary>
@@ -146,7 +136,7 @@ public sealed class BillPayments(KhaidaiDb db, TimeProvider clock)
         }
 
         var restaurant = (await db.Restaurants.LockSingleOrDefault(r => r.Id, db.RestaurantId))!;
-        var owed = await Take(order, restaurant, payment, by);
+        var owed = await Take(order, payment, by);
         if (owed.Refusal is { } refusal)
         {
             return refusal;
@@ -199,8 +189,7 @@ public sealed class BillPayments(KhaidaiDb db, TimeProvider clock)
             return Refusal.NotFound();
         }
 
-        var restaurant = await db.Restaurants.AsNoTracking().SingleAsync(r => r.Id == db.RestaurantId);
-        var owed = await Take(order, restaurant, payment, by);
+        var owed = await Take(order, payment, by);
         if (owed.Refusal is { } refusal)
         {
             return refusal;
@@ -229,10 +218,10 @@ public sealed class BillPayments(KhaidaiDb db, TimeProvider clock)
     /// Adds the Payment toward the Order's Bill, not yet saved, unless it is more than is owed, or it settles a Bill
     /// over Tk 25,000 without the buyer.
     /// </summary>
-    private async Task<Owed> Take(Order order, Restaurant restaurant, PaymentToRecord payment, StaffHand by)
+    private async Task<Owed> Take(Order order, PaymentToRecord payment, StaffHand by)
     {
-        var bill = await db.BillOf(order, restaurant);
-        var owed = bill.TotalPoisha - (await db.PaymentsOf(order.Id)).Sum(p => p.AmountPoisha);
+        var bill = await db.BillOf(order);
+        var owed = bill.OwedPoisha;
         if (owed <= 0)
         {
             return new Owed(owed, NothingOwed);
@@ -246,7 +235,7 @@ public sealed class BillPayments(KhaidaiDb db, TimeProvider clock)
         order.NoteBillDetails(Clean(payment.VatChallanNumber), Clean(payment.BuyerName), Clean(payment.BuyerBin));
 
         var settles = payment.AmountPoisha == owed;
-        if (settles && bill.TotalPoisha > BuyerRequiredAbovePoisha && (order.BuyerName is null || order.BuyerBin is null))
+        if (settles && bill.BuyerRequired && (order.BuyerName is null || order.BuyerBin is null))
         {
             return new Owed(owed, NoBuyer);
         }
