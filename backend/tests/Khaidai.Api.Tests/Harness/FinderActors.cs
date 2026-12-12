@@ -7,7 +7,13 @@ namespace Khaidai.Api.Tests.Harness;
 /// <param name="Slug">Opens its public page, khaidai.app/r/&lt;slug&gt;.</param>
 /// <param name="Area">The Area it is in; null until its Manager picks one.</param>
 /// <param name="LogoUrl">Its logo, square; null for none.</param>
-public sealed record FinderResultDto(string Slug, Bilingual Name, AreaDto? Area, string? LogoUrl);
+/// <param name="TopPopularMenuItem">Its most ordered Popular Menu Item; null while none is Popular.</param>
+public sealed record FinderResultDto(
+    string Slug,
+    Bilingual Name,
+    AreaDto? Area,
+    string? LogoUrl,
+    Bilingual? TopPopularMenuItem);
 
 public sealed record FinderListingRequest(bool Listed);
 

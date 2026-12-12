@@ -46,12 +46,13 @@ export function whyNotOrderable(item: MenuItem, language: Language, words: Words
 /** A Menu Item's badges and tags, the same on its Menu row and its detail page. */
 export function Labels({ item, language, words }: { item: MenuItem; language: Language; words: Words }) {
   const spice = spiceLabel(item.spiceLevel, language);
-  if (!item.recommended && item.tags.length === 0 && spice === null) {
+  if (!item.popular && !item.recommended && item.tags.length === 0 && spice === null) {
     return null;
   }
 
   return (
-    <span className="labels">
+    <span className={item.soldOut ? "labels sold-out" : "labels"}>
+      {item.popular && <span className="badge">🔥 {words.popular}</span>}
       {item.recommended && <span className="badge">★ {words.recommended}</span>}
       {item.tags.map((tag) => (
         <span key={tag} className={`tag ${tag}`}>
@@ -381,9 +382,40 @@ export function MenuSections({
     .map((category) => ({ category, items: category.items.filter((item) => fits(item, filters)) }))
     .filter(({ items }) => items.length > 0);
 
+  // The Popular chip's list: the Popular Menu Items, then the Recommended ones that aren't Popular, each in Menu order.
+  const all = shown.flatMap(({ category, items }) => items.map((item) => ({ category, item })));
+  const highlighted = [
+    ...all.filter(({ item }) => item.popular),
+    ...all.filter(({ item }) => item.recommended && !item.popular),
+  ];
+
+  const row = (item: MenuItem, category: MenuCategory, testId: string) => {
+    const by = pickedBy(item.id);
+
+    return (
+      <div className={canOrder(item) ? "item" : "item greyed"} key={item.id} data-testid={testId}>
+        <button type="button" className="open" onClick={() => onOpen(item.id)}>
+          <Thumbnail item={item} name={t(item.name)} colour={category.colour} words={words} />
+          <span className="text">
+            <b>{t(item.name)}</b>
+            {t(item.shortDescription) && <span className="short">{t(item.shortDescription)}</span>}
+            <Labels item={item} language={language} words={words} />
+            {by.length > 0 && <span className="picked-by">👀 {fill(words.pickedThis, { guests: by.join(", ") })}</span>}
+            <span className="meta">
+              {servesLabel(item, language) && <span>{servesLabel(item, language)}</span>}
+              <span className="price">{formatTaka(item.pricePoisha)}</span>
+            </span>
+          </span>
+        </button>
+        {control?.(item)}
+      </div>
+    );
+  };
+
   return (
     <>
       <nav className="chips" aria-label={words.categories}>
+        {highlighted.length > 0 && <a href="#c-popular">🔥 {words.popular}</a>}
         {shown.map(({ category }) => (
           <a key={category.id} href={`#c-${category.id}`}>
             {t(category.name)}
@@ -406,32 +438,18 @@ export function MenuSections({
 
       {shown.length === 0 && <p className="nothing">{words.nothingFits}</p>}
 
+      {highlighted.length > 0 && (
+        <section id="c-popular" className="category" aria-labelledby="h-popular">
+          <h2 id="h-popular">🔥 {words.popular}</h2>
+          {highlighted.map(({ category, item }) => row(item, category, "popular-item"))}
+        </section>
+      )}
+
       {shown.map(({ category, items }) => (
         <section key={category.id} id={`c-${category.id}`} className="category">
           <h2>{t(category.name)}</h2>
 
-          {items.map((item) => {
-            const by = pickedBy(item.id);
-
-            return (
-              <div className={canOrder(item) ? "item" : "item greyed"} key={item.id} data-testid="menu-item">
-                <button type="button" className="open" onClick={() => onOpen(item.id)}>
-                  <Thumbnail item={item} name={t(item.name)} colour={category.colour} words={words} />
-                  <span className="text">
-                    <b>{t(item.name)}</b>
-                    {t(item.shortDescription) && <span className="short">{t(item.shortDescription)}</span>}
-                    <Labels item={item} language={language} words={words} />
-                    {by.length > 0 && <span className="picked-by">👀 {fill(words.pickedThis, { guests: by.join(", ") })}</span>}
-                    <span className="meta">
-                      {servesLabel(item, language) && <span>{servesLabel(item, language)}</span>}
-                      <span className="price">{formatTaka(item.pricePoisha)}</span>
-                    </span>
-                  </span>
-                </button>
-                {control?.(item)}
-              </div>
-            );
-          })}
+          {items.map((item) => row(item, category, "menu-item"))}
         </section>
       ))}
     </>

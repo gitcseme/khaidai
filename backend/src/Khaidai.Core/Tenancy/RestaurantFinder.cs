@@ -1,10 +1,13 @@
 using Khaidai.Core.Data;
+using Khaidai.Core.Menu;
 using Microsoft.EntityFrameworkCore;
 
 namespace Khaidai.Core.Tenancy;
 
-/// <summary>A Restaurant the finder found, with the Area it is in, if any.</summary>
-public sealed record FoundRestaurant(Restaurant Restaurant, Area? Area);
+/// <summary>
+/// A Restaurant the finder found, with the Area it is in, if any, and its top Popular Menu Item, if it has one.
+/// </summary>
+public sealed record FoundRestaurant(Restaurant Restaurant, Area? Area, Bilingual? TopPopularMenuItem);
 
 /// <summary>
 /// The Restaurant finder: Guests find a Restaurant before their visit by its name, in Bangla or English, in one
@@ -62,10 +65,23 @@ public sealed class RestaurantFinder(KhaidaiDb db)
             .Select(r => new { Restaurant = r, Area = db.Areas.SingleOrDefault(a => a.Id == r.AreaId) })
             .ToListAsync();
 
-        return found.Select(f => new FoundRestaurant(f.Restaurant, f.Area)).ToList();
+        var ids = found.Select(f => f.Restaurant.Id).ToArray();
+        var dishes = await db.Database
+            .SqlQuery<TopPopularMenuItem>($"SELECT * FROM khaidai_top_popular_menu_items({ids})")
+            .ToDictionaryAsync(d => d.RestaurantId);
+
+        return found
+            .Select(f => new FoundRestaurant(
+                f.Restaurant,
+                f.Area,
+                dishes.TryGetValue(f.Restaurant.Id, out var dish) ? new Bilingual(dish.NameEn, dish.NameBn) : null))
+            .ToList();
     }
 
     /// <summary>The query as plain text in a LIKE pattern: its own % and _ match only themselves.</summary>
     private static string EscapeLike(string text) =>
         text.Replace(@"\", @"\\").Replace("%", @"\%").Replace("_", @"\_");
 }
+
+/// <summary>A Restaurant's best-placed Popular Menu Item that isn't Hidden, as the database finds it across them.</summary>
+internal sealed record TopPopularMenuItem(Guid RestaurantId, string? NameEn, string? NameBn);

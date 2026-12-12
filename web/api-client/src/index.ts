@@ -100,6 +100,8 @@ export type MenuItem = {
   spiceLevel: number | null;
   /** A Manager's pick, highlighted to Guests. */
   recommended: boolean;
+  /** Among the Restaurant's most ordered over the past week, counted by paid Orders; a Sold Out one keeps it. */
+  popular: boolean;
   /** Sold Out for the rest of the business day: shown greyed, and it can't be added. */
   soldOut: boolean;
   /** Outside its Category's Serving Hours: when they start again, "HH:mm" in Bangladesh time; null when it can be ordered. */
@@ -1195,6 +1197,8 @@ export type FinderResult = {
   area: Area | null;
   /** Its logo, 192 × 192; null for none. */
   logoUrl: string | null;
+  /** Its most ordered Popular Menu Item, to help Guests choose; null while none is Popular. */
+  topPopularMenuItem: Bilingual | null;
 };
 
 /**

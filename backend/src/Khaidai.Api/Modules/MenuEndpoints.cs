@@ -27,6 +27,7 @@ public static class MenuEndpoints
 
     /// <param name="Tags">From the fixed list: "Vegetarian", "ContainsBeef", "ContainsSeafood", "ContainsNuts".</param>
     /// <param name="SpiceLevel">From 0, not spicy, to 3; null when the Restaurant didn't say.</param>
+    /// <param name="Popular">Among the Restaurant's most ordered over the past week; a Sold Out one keeps the badge.</param>
     /// <param name="SoldOut">Sold Out for the rest of the business day: shown, but it can't be ordered.</param>
     /// <param name="AvailableFrom">Outside its Category's Serving Hours: when they start again, "HH:mm".</param>
     /// <param name="Photos">Those ready to show, in order: the first is its thumbnail on the Menu.</param>
@@ -44,6 +45,7 @@ public static class MenuEndpoints
         IReadOnlyList<string> Tags,
         int? SpiceLevel,
         bool Recommended,
+        bool Popular,
         bool SoldOut,
         string? AvailableFrom,
         IReadOnlyList<MenuPhotoDto> Photos,
@@ -155,6 +157,7 @@ public static class MenuEndpoints
             m.Tags.Names(),
             m.SpiceLevel,
             m.Recommended,
+            m.Popular,
             shown.SoldOut,
             shown.AvailableFrom is { } from ? ServingHours.Clock(from) : null,
             m.Photos
