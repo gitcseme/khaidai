@@ -119,6 +119,13 @@ public sealed partial class Restaurant : Entity
     /// <summary>The Restaurant's wall-clock time at this moment.</summary>
     public static TimeOnly LocalTime(DateTimeOffset moment) => TimeOnly.FromDateTime(moment.ToOffset(LocalOffset).DateTime);
 
+    /// <summary>The calendar day, midnight to midnight, the Restaurant is on at this moment.</summary>
+    public static DateOnly LocalDay(DateTimeOffset moment) => DateOnly.FromDateTime(moment.ToOffset(LocalOffset).DateTime);
+
+    /// <summary>The moment the Restaurant's calendar day <paramref name="day"/> begins, in UTC as Postgres keeps it.</summary>
+    public static DateTimeOffset LocalDayStart(DateOnly day) =>
+        new DateTimeOffset(day.ToDateTime(TimeOnly.MinValue), LocalOffset).ToUniversalTime();
+
     /// <summary>When the business day running at <paramref name="moment"/> ends: the next cut-off after it, in UTC.</summary>
     public DateTimeOffset BusinessDayEnd(DateTimeOffset moment)
     {

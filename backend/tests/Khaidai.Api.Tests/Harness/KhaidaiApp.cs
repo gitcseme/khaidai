@@ -34,13 +34,18 @@ public sealed class KhaidaiApp : WebApplicationFactory<Program>, IAsyncLifetime
 
     public FakeTimeProvider Clock { get; } = new(new DateTimeOffset(2026, 12, 5, 12, 0, 0, TimeSpan.Zero));
 
+    private static readonly TimeSpan BangladeshOffset = TimeSpan.FromHours(6);
+
+    /// <summary>The calendar day it is now in Bangladesh, by the clock.</summary>
+    public DateOnly Today => DateOnly.FromDateTime(Clock.GetUtcNow().ToOffset(BangladeshOffset).DateTime);
+
     /// <summary>
     /// Moves the clock on to the next moment the wall clock in Bangladesh (UTC+6, where Restaurants are) says
     /// <paramref name="localTime"/>. Every test shares the clock, so a test that cares what time of day it is sets it.
     /// </summary>
     public void MoveClockTo(TimeOnly localTime)
     {
-        var now = Clock.GetUtcNow().ToOffset(TimeSpan.FromHours(6));
+        var now = Clock.GetUtcNow().ToOffset(BangladeshOffset);
         var next = new DateTimeOffset(now.Date + localTime.ToTimeSpan(), now.Offset);
 
         Clock.Advance((next > now ? next : next.AddDays(1)) - now);

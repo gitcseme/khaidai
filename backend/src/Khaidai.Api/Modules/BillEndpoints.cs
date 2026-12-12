@@ -102,6 +102,30 @@ public static class BillEndpoints
         IReadOnlyList<PaidPaymentDto> Payments,
         long DiscountPoisha);
 
+    /// <summary>
+    /// The Orders of the calendar days <paramref name="From"/> to <paramref name="To"/>, Bangladesh time:
+    /// <paramref name="Count"/> paid Orders, whose totals sum to <paramref name="TotalPoisha"/>. Orders in progress,
+    /// Cleared or reopened are listed too, but count toward neither.
+    /// </summary>
+    public sealed record OrdersListDto(
+        DateOnly From,
+        DateOnly To,
+        int Count,
+        long TotalPoisha,
+        IReadOnlyList<OrderRowDto> Orders);
+
+    /// <param name="Status">"Paid", "InProgress", "Cleared" or "Reopened".</param>
+    /// <param name="CompletedAt">When its Bill was paid or the Table Cleared; null while in progress.</param>
+    /// <param name="PaymentMethods">"Cash" and "Card", each once, in the order they were first taken.</param>
+    public sealed record OrderRowDto(
+        Guid OrderId,
+        string Status,
+        DateTimeOffset? CompletedAt,
+        string Table,
+        int? BillNumber,
+        long TotalPoisha,
+        IReadOnlyList<string> PaymentMethods);
+
     /// <param name="UnitPricePoisha">The frozen Menu price, as the Guests saw it.</param>
     public sealed record PaidBillLineDto(
         Bilingual Name,
@@ -138,6 +162,11 @@ public static class BillEndpoints
                             request.Bin))
                     .Answer(r => Results.Ok(ToDto(r))))
             .RequirePermission(StaffPermission.RunTheRestaurant);
+
+        // The Orders list: Owners any range of days, Managers today (the rule is OrdersList's).
+        staff.MapGet("/orders", async (DateOnly? from, DateOnly? to, ClaimsPrincipal user, OrdersList orders) =>
+                await orders.Of(from, to, user.HeldStaffRoles()).Answer(list => Results.Ok(ToDto(list))))
+            .RequirePermission(StaffPermission.OrdersList);
 
         staff.MapGet("/bill-requests", async (BillRequests requests) =>
                 (await requests.Open()).Select(r => new BillRequestDto(r.TableId, r.Table, r.BillRequestedAt)))
@@ -345,6 +374,22 @@ public static class BillEndpoints
             payments.Select(p => new PaidPaymentDto(p.Method.ToString(), p.AmountPoisha, p.PaidAt)).ToList(),
             bill.DiscountPoisha);
     }
+
+    private static OrdersListDto ToDto(OrdersOfDays list) => new(
+        list.From,
+        list.To,
+        list.Count,
+        list.TotalPoisha,
+        list.Orders
+            .Select(o => new OrderRowDto(
+                o.OrderId,
+                o.Status.ToString(),
+                o.CompletedAt,
+                o.Table,
+                o.BillNumber,
+                o.TotalPoisha,
+                o.PaymentMethods.Select(m => m.ToString()).ToList()))
+            .ToList());
 
     private static PaymentDto ToDto(Payment payment) =>
         new(payment.Method.ToString(), payment.AmountPoisha, payment.PaidAt, payment.StaffName);

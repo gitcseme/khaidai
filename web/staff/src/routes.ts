@@ -11,6 +11,7 @@ export type Route =
   | { name: "tableOrder"; tableId: string }
   | { name: "alerts" }
   | { name: "settings" }
+  | { name: "orders" }
   | { name: "backOffice" }
   | { name: "adminMenu"; slug: string }
   | { name: "adminSetup"; setupToken: string };
@@ -22,6 +23,7 @@ const SCREEN_PATHS = {
   menu: "/menu",
   team: "/team",
   settings: "/settings",
+  orders: "/orders",
 } as const;
 
 const TABLE_ORDER = /^\/tables\/([^/]+)$/;
@@ -35,7 +37,7 @@ const ADMIN_SETUP = /^\/admin\/setup\/([^/]+)$/;
 export function routeOf(pathname: string): Route {
   const path = pathname.length > 1 ? pathname.replace(/\/$/, "") : pathname;
 
-  for (const name of ["kitchen", "tables", "alerts", "menu", "team", "settings"] as const) {
+  for (const name of ["kitchen", "tables", "alerts", "menu", "team", "settings", "orders"] as const) {
     if (path === SCREEN_PATHS[name]) {
       return { name };
     }
@@ -68,6 +70,7 @@ export function pathOf(route: Route): string {
     case "tables":
     case "alerts":
     case "settings":
+    case "orders":
     case "menu":
     case "team":
       return SCREEN_PATHS[route.name];
