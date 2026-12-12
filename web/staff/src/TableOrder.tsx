@@ -1,12 +1,10 @@
-import { useCallback, useEffect, useState } from "react";
-import { HubConnectionBuilder, HubConnectionState } from "@microsoft/signalr";
+import { useCallback, useState } from "react";
 import {
   canOrder,
   formatTaka,
   getStaffTableOrder,
   getTableMenu,
   inLanguage,
-  LIVE_HUB_PATH,
   mostPicks,
   picked,
   sendRoundForGuests,
@@ -17,6 +15,7 @@ import {
   type TableMenu,
 } from "@khaidai/api-client";
 import { Problem, useSubmit } from "./forms";
+import { useLive } from "./live";
 import { Loaded, useScreenData } from "./outcomes";
 import { pathOf } from "./routes";
 import { SettleBill } from "./Payments";
@@ -38,32 +37,17 @@ export function TableOrderScreen({ tableId, me }: { tableId: string; me: StaffMe
   const takesPayments = me.permissions.includes("PaymentsAndPhones");
 
   // Live updates: the hub only says the Restaurant's Rounds changed; the page reloads, also on every (re)connect.
-  useEffect(() => {
-    let disposed = false;
-    const hub = new HubConnectionBuilder().withUrl(LIVE_HUB_PATH).withAutomaticReconnect().build();
-    const watch = async () => {
-      await hub.invoke("WatchTableOrders");
-      if (!disposed) {
-        void reload();
-      }
-    };
-
-    hub.on("changed", () => !disposed && void reload());
-    hub.onreconnected(() => void watch().catch(() => {}));
-    hub.start().then(watch).catch(() => {});
-
-    return () => {
-      disposed = true;
-      if (hub.state !== HubConnectionState.Disconnected) {
-        void hub.stop();
-      }
-    };
-  }, [reload]);
+  const live = useLive({ what: "TableOrders" }, () => void reload());
 
   return (
     <Loaded state={state} loading="Loading the Order…" notFound="This Table isn't here any more.">
       {(order) => (
         <main className="table-order">
+          {!live && (
+            <div className="offline" role="alert">
+              Offline · new Rounds won't show until the connection is back
+            </div>
+          )}
           <p>
             <a href={pathOf({ name: "tables" })}>← Tables</a>
           </p>

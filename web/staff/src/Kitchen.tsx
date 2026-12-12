@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useState } from "react";
-import { HubConnectionBuilder, HubConnectionState } from "@microsoft/signalr";
 import {
   acceptRound,
   changeEta,
@@ -7,7 +6,6 @@ import {
   getKitchenMenu,
   getKitchenRounds,
   inLanguage,
-  LIVE_HUB_PATH,
   markReady,
   setSoldOut,
   undoRound,
@@ -19,6 +17,7 @@ import {
 } from "@khaidai/api-client";
 import { Problem, useSubmit } from "./forms";
 import { Loaded, useScreenData, type Loadable } from "./outcomes";
+import { useLive } from "./live";
 import { useRinging, useShift } from "./shift";
 import { sentBy, SentLines, voidReasonLabel, VoidForm } from "./Voids";
 
@@ -55,51 +54,23 @@ export function Kitchen() {
   const { state, reload } = useScreenData(loadQueue);
   const soldOut = useScreenData(getKitchenMenu);
   const reloadSoldOut = soldOut.reload;
-  const [connected, setConnected] = useState(false);
   const shift = useShift();
 
-  useEffect(() => {
-    let disposed = false; // events from a connection this screen already closed are ignored
-
-    const hub = new HubConnectionBuilder().withUrl(LIVE_HUB_PATH).withAutomaticReconnect().build();
-
-    const offline = () => !disposed && setConnected(false);
-
-    const watch = async () => {
-      await hub.invoke("WatchKitchen");
-      if (disposed) {
-        return;
-      }
-
-      setConnected(true);
+  // A hint reloads what it names; watching, first and after every reconnect, reloads both.
+  const live = useLive({ what: "Kitchen" }, (why) => {
+    if ("hint" in why) {
+      void (why.hint === "kitchen.sold-out" ? reloadSoldOut() : reload());
+    } else {
       void reload();
       void reloadSoldOut();
-    };
-
-    hub.on("changed", (hint: { topic: string }) => {
-      if (!disposed) {
-        void (hint.topic === "kitchen.sold-out" ? reloadSoldOut() : reload());
-      }
-    });
-    hub.onreconnecting(offline);
-    hub.onreconnected(() => void watch().catch(offline));
-    hub.onclose(offline);
-
-    hub.start().then(watch).catch(offline);
-
-    return () => {
-      disposed = true;
-      if (hub.state !== HubConnectionState.Disconnected) {
-        void hub.stop();
-      }
-    };
-  }, [reload, reloadSoldOut]);
+    }
+  });
 
   // Every Round still waiting for the Kitchen rings, over and over, until someone Accepts it.
   const waiting = state.kind === "ok" ? state.value.rounds.filter((r) => r.status === "WaitingForKitchen").length : 0;
   useRinging(shift.started && waiting > 0, shift.ring);
 
-  const offline = !connected || !shift.networkUp;
+  const offline = !live || !shift.networkUp;
 
   return (
     <main className={shift.started ? "kitchen on-shift" : "kitchen"}>

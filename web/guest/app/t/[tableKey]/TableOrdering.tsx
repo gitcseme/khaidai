@@ -9,7 +9,6 @@ import {
   copyRound,
   getBill,
   getPaidBill,
-  deviceTokenHeaders,
   meTooFromRound,
   picked,
   formatTaka,
@@ -22,7 +21,6 @@ import {
   guestLimit,
   inLanguage,
   joinTable,
-  LIVE_HUB_PATH,
   MAX_NAME_LENGTH,
   MAX_LINES_PER_ROUND,
   MAX_PHONES_PER_ORDER,
@@ -54,6 +52,7 @@ import {
 } from "@khaidai/api-client";
 import { billSums, ItemDetail, MenuSections, money, Quantity, whyNotOrderable, type Filters } from "../../menu/MenuParts";
 import { digits, fill, LANGUAGE_KEY, WORDS, type Words } from "../../menu/words";
+import { useLive } from "../../live";
 import { anythingChanged, ChoosePlanSheet, WhatChangedSheet } from "./ChoosePlan";
 
 /**
@@ -482,57 +481,21 @@ export function TableOrdering({ tableKey, menu: firstMenu }: TableOrderingProps)
     return () => clearTimeout(hide);
   }, [copyNote]);
 
-  // Live updates: the hub only says the Table's Order changed; the phone reloads it, also on every (re)connect,
-  // when it publishes its Cart again too, should a publish have been lost while it was away. The live client loads
-  // after the first screen, so it never weighs on it.
+  // Once joined, the phone reads its Order at once, without waiting for the live client to load.
   useEffect(() => {
-    if (seat !== "joined") {
-      return;
+    if (seat === "joined") {
+      void reloadOrder();
     }
+  }, [seat, reloadOrder]);
 
-    let disposed = false;
-    let stop = () => {};
-
+  // Live updates: the hub only says the Table's Order changed; the phone reloads it, also on every (re)connect,
+  // when it publishes its Cart again too, should a publish have been lost while it was away.
+  useLive(seat === "joined" ? { what: "Table", tableKey } : null, (why) => {
     void reloadOrder();
-    void import("@microsoft/signalr").then(({ HubConnectionBuilder, HubConnectionState }) => {
-      if (disposed) {
-        return;
-      }
-
-      const hub = new HubConnectionBuilder()
-        .withUrl(LIVE_HUB_PATH, { headers: deviceTokenHeaders() })
-        .withAutomaticReconnect()
-        .build();
-
-      const watch = async () => {
-        await hub.invoke("WatchTable", tableKey);
-        if (!disposed) {
-          void reloadOrder();
-        }
-      };
-      const rewatch = async () => {
-        await watch();
-        if (!disposed) {
-          republish();
-        }
-      };
-
-      hub.on("changed", () => !disposed && void reloadOrder());
-      hub.onreconnected(() => void rewatch().catch(() => {}));
-      hub.start().then(watch).catch(() => {});
-
-      stop = () => {
-        if (hub.state !== HubConnectionState.Disconnected) {
-          void hub.stop();
-        }
-      };
-    });
-
-    return () => {
-      disposed = true;
-      stop();
-    };
-  }, [seat, tableKey, reloadOrder, republish]);
+    if ("watching" in why && why.watching === "again") {
+      republish();
+    }
+  });
 
   // After the first render, so the server's HTML (in the Restaurant's default language) matches.
   useEffect(() => {
