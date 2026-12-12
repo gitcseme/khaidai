@@ -140,10 +140,11 @@ public static class BillEndpoints
     public static void MapBill(this IEndpointRouteBuilder app)
     {
         var table = app.MapTableGroup();
+        var seated = app.MapSeatedPhoneGroup();
 
-        table.MapGet("/bill", async (string tableKey, HttpContext http, TableBill bill) =>
-            await bill.View(tableKey, http.DeviceToken()).Answer(view => Results.Ok(ToDto(view))));
-        table.MapPost("/bill-request", AskForTheBill);
+        seated.MapGet("/bill", async (HttpContext http, TableBill bill) =>
+            Results.Ok(ToDto(await bill.View(http.SeatedPhone()))));
+        seated.MapPost("/bill-request", AskForTheBill);
 
         // The phone keeps the paid Bill of its visit after the Order closed and its link to the Table ended.
         table.MapGet("/paid-bill", async (string tableKey, HttpContext http, TableBill bill) =>
@@ -270,13 +271,9 @@ public static class BillEndpoints
         new(request.Method ?? "", request.AmountPoisha, request.VatChallanNumber, request.BuyerName, request.BuyerBin);
 
     /// <summary>A first request tells every phone at the Table and every Staff screen that lights Tables up.</summary>
-    private static async Task<IResult> AskForTheBill(
-        string tableKey,
-        HttpContext http,
-        BillRequests requests,
-        LiveHints hints)
+    private static async Task<IResult> AskForTheBill(HttpContext http, BillRequests requests, LiveHints hints)
     {
-        var outcome = await requests.Ask(tableKey, http.DeviceToken());
+        var outcome = await requests.Ask(http.SeatedPhone());
 
         if (outcome is Outcome<BillAsked>.Done { Value: { IsNew: true } asked })
         {

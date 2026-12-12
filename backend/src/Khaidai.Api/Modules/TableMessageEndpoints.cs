@@ -21,10 +21,9 @@ public static class TableMessageEndpoints
 
     public static void MapTableMessages(this IEndpointRouteBuilder app)
     {
-        app.MapTableGroup().MapGet("/messages", async (string tableKey, HttpContext http, TableMessages messages) =>
-            await messages.AtTable(tableKey, http.DeviceToken())
-                .Answer(list => Results.Ok(list.Select(m =>
-                    new TableMessageDto(m.Id, m.Preset?.ToString(), m.Text, m.SentAt)))));
+        app.MapSeatedPhoneGroup().MapGet("/messages", async (HttpContext http, TableMessages messages) =>
+            Results.Ok((await messages.AtTable(http.SeatedPhone()))
+                .Select(m => new TableMessageDto(m.Id, m.Preset?.ToString(), m.Text, m.SentAt))));
 
         // The signed-in Staff member's own Restaurant: the session decides, never the URL.
         app.MapStaffGroup("/api/staff/tables")

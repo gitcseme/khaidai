@@ -42,17 +42,12 @@ public sealed record TableVisit(Guid VisitId);
 /// The Order one Table's phones share: each phone publishes its Cart for the rest to see, and only its own; only
 /// phones that entered the Table Code see any of it. The unit of work is scoped to the Table's Restaurant already.
 /// </summary>
-public sealed class TableOrder(KhaidaiDb db, TableJoining joining, TimeProvider clock)
+public sealed class TableOrder(KhaidaiDb db, TimeProvider clock)
 {
-    /// <summary>The Order as this phone sees it, or why it may not.</summary>
-    public async Task<Outcome<TableOrderView>> View(string tableKey, string deviceToken)
+    /// <summary>The Order as the seated phone sees it.</summary>
+    public async Task<TableOrderView> View(SeatedPhone seated)
     {
-        var table = await db.Tables.SingleAsync(t => t.Key == tableKey);
-        if (await joining.PhoneAt(table, deviceToken) is not { } me)
-        {
-            return TableJoining.NotJoined;
-        }
-
+        var (table, me) = (seated.Table, seated.Phone);
         var others = await db.JoinedPhones
             .Where(p => p.TableId == table.Id && p.VisitId == table.VisitId && p.Id != me.Id && p.RemovedAt == null)
             .OrderBy(p => p.JoinedAt)
@@ -71,7 +66,7 @@ public sealed class TableOrder(KhaidaiDb db, TableJoining joining, TimeProvider 
                 .Select(r => new OrderRound(
                     r,
                     r.GuestName ?? "",
-                    r.DeviceToken == deviceToken,
+                    r.DeviceToken == seated.DeviceToken,
                     r.ReadyInSeconds(now)))
                 .ToList());
     }
@@ -119,20 +114,14 @@ public sealed class TableOrder(KhaidaiDb db, TableJoining joining, TimeProvider 
     /// Publishes this phone's Cart, as it is now on the phone, for the rest of the Table to see; it replaces what
     /// the phone published before, and never another phone's.
     /// </summary>
-    public async Task<Outcome<TableVisit>> PublishCart(string tableKey, string deviceToken, IReadOnlyList<LineToSend> lines)
+    public async Task<Outcome<TableVisit>> PublishCart(SeatedPhone seated, IReadOnlyList<LineToSend> lines)
     {
-        var table = await db.Tables.SingleAsync(t => t.Key == tableKey);
-        if (await joining.PhoneAt(table, deviceToken) is not { } phone)
-        {
-            return TableJoining.NotJoined;
-        }
-
         if (LineToSend.WhyNot(lines) is { } whyNot)
         {
             return whyNot;
         }
 
-        phone.Cart = lines
+        seated.Phone.Cart = lines
             .Select(l => new CartLine
             {
                 MenuItemId = l.MenuItemId,
@@ -144,6 +133,6 @@ public sealed class TableOrder(KhaidaiDb db, TableJoining joining, TimeProvider 
 
         await db.SaveChangesAsync();
 
-        return new TableVisit(table.VisitId);
+        return seated.Visit;
     }
 }

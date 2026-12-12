@@ -110,16 +110,16 @@ public static class PlanEndpoints
 
     public static void MapPlans(this IEndpointRouteBuilder app)
     {
-        var table = app.MapTableGroup();
+        var seated = app.MapSeatedPhoneGroup();
 
-        table.MapGet("/plans", async (string tableKey, HttpContext http, PlanChoosing choosing) =>
-            await choosing.Opened(tableKey, http.DeviceToken()).Answer(opened => Results.Ok(opened
+        seated.MapGet("/plans", async (HttpContext http, PlanChoosing choosing) =>
+            Results.Ok((await choosing.Opened(http.SeatedPhone()))
                 .Select(o => new OpenedPlanDto(o.Plan.Key, o.Plan.Name, o.Items, o.People))
-                .ToList())));
+                .ToList()));
 
         // Choosing reads the Plan only: the Cart it fills lives on the phone, and the Plan is not used up.
-        table.MapPost("/plan-choices", async (string tableKey, ChoosePlanRequest request, HttpContext http, PlanChoosing choosing) =>
-            await choosing.Choose(tableKey, http.DeviceToken(), request.Plan).Answer(chosen => Results.Ok(ToDto(chosen))));
+        seated.MapPost("/plan-choices", async (ChoosePlanRequest request, HttpContext http, PlanChoosing choosing) =>
+            await choosing.Choose(http.SeatedPhone(), request.Plan).Answer(chosen => Results.Ok(ToDto(chosen))));
 
         app.MapPublicRestaurantGroup().MapPost("/plans", async (StartPlanRequest request, HttpContext http, Plans plans) =>
             await plans.Start(http.DeviceToken(), request.Name, request.Me, ToPicks(request.Lines))

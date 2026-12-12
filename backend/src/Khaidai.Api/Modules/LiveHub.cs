@@ -1,3 +1,4 @@
+using Khaidai.Core;
 using Khaidai.Core.Data;
 using Khaidai.Core.Ordering;
 using Khaidai.Core.Planning;
@@ -68,12 +69,12 @@ public sealed class LiveHub(KhaidaiDb db, TableJoining joining, TableSetup table
             throw new HubException(TableJoining.NotJoined.Message);
         }
 
-        if (await joining.PhoneAt(tableKey, token) is not { } phone)
+        if (await joining.Seat(tableKey, token) is not Outcome<SeatedPhone>.Done { Value: var seated })
         {
             throw new HubException(TableJoining.NotJoined.Message);
         }
 
-        await Groups.AddToGroupAsync(Context.ConnectionId, TableGroup(new TableVisit(phone.VisitId)));
+        await Groups.AddToGroupAsync(Context.ConnectionId, TableGroup(seated.Visit));
     }
 
     /// <summary>The phones on one Plan's screen.</summary>

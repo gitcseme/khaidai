@@ -62,7 +62,7 @@ public sealed record ChosenPlan(Plan Plan, IReadOnlyList<ChosenLine> Lines, Plan
 /// Choosing only reads the Plan, so it is never used up. The Cart lives on the phone, so choosing only says what to
 /// put in it, by the Menu as it is now. The unit of work is scoped to the Table's Restaurant already.
 /// </summary>
-public sealed class PlanChoosing(KhaidaiDb db, TableJoining joining, OrderableMenu menu, Plans plans, TimeProvider clock)
+public sealed class PlanChoosing(KhaidaiDb db, OrderableMenu menu, Plans plans, TimeProvider clock)
 {
     private static readonly Refusal NotAPlan = Refusal.Invalid("Type the Plan Code or paste the Plan link.");
 
@@ -70,14 +70,10 @@ public sealed class PlanChoosing(KhaidaiDb db, TableJoining joining, OrderableMe
 
     private const string NoPlanWithCode = "No Plan here has that Plan Code.";
 
-    /// <summary>The Plans this phone opened for the Restaurant, the one it opened last first.</summary>
-    public async Task<Outcome<IReadOnlyList<OpenedPlan>>> Opened(string tableKey, string deviceToken)
+    /// <summary>The Plans the seated phone opened for the Restaurant, the one it opened last first.</summary>
+    public async Task<IReadOnlyList<OpenedPlan>> Opened(SeatedPhone seated)
     {
-        if (await joining.PhoneAt(tableKey, deviceToken) is null)
-        {
-            return TableJoining.NotJoined;
-        }
-
+        var deviceToken = seated.DeviceToken;
         var opened = await (
                 from opening in db.PlanOpenings
                 join plan in db.Plans on opening.PlanId equals plan.Id
@@ -99,15 +95,12 @@ public sealed class PlanChoosing(KhaidaiDb db, TableJoining joining, OrderableMe
 
     /// <summary>
     /// Chooses the Plan that <paramref name="planText"/> names, a Plan Code or a Plan link from the one box: every
-    /// person's picks, in the order they joined, become lines for this phone's Cart. The phone remembers the Plan.
+    /// person's picks, in the order they joined, become lines for the seated phone's Cart. The phone remembers the
+    /// Plan.
     /// </summary>
-    public async Task<Outcome<ChosenPlan>> Choose(string tableKey, string deviceToken, string? planText)
+    public async Task<Outcome<ChosenPlan>> Choose(SeatedPhone seated, string? planText)
     {
-        if (await joining.PhoneAt(tableKey, deviceToken) is null)
-        {
-            return TableJoining.NotJoined;
-        }
-
+        var deviceToken = seated.DeviceToken;
         var found = PlanText.Read(planText) switch
         {
             PlanText.Key key => await ByKey(key.Value),

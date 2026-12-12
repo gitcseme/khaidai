@@ -32,17 +32,20 @@ public static class WaiterCallEndpoints
 
     public static void MapWaiterCalls(this IEndpointRouteBuilder app)
     {
-        var table = app.MapTableGroup();
+        var seated = app.MapSeatedPhoneGroup();
 
-        table.MapGet("/waiter-call", async (string tableKey, HttpContext http, WaiterCalls calls) =>
-            await calls.AtTable(tableKey, http.DeviceToken())
-                .Answer(c => Results.Ok(new WaiterCallDto(c.Status.ToString(), c.By, c.Mine, c.CallAgainAt))));
+        seated.MapGet("/waiter-call", async (HttpContext http, WaiterCalls calls) =>
+        {
+            var c = await calls.AtTable(http.SeatedPhone());
 
-        table.MapPost("/waiter-call", async (string tableKey, HttpContext http, WaiterCalls calls, LiveHints hints) =>
-            await HintAndAnswer(await calls.Call(tableKey, http.DeviceToken()), hints));
+            return Results.Ok(new WaiterCallDto(c.Status.ToString(), c.By, c.Mine, c.CallAgainAt));
+        });
 
-        table.MapDelete("/waiter-call", async (string tableKey, HttpContext http, WaiterCalls calls, LiveHints hints) =>
-            await HintAndAnswer(await calls.Cancel(tableKey, http.DeviceToken()), hints));
+        seated.MapPost("/waiter-call", async (HttpContext http, WaiterCalls calls, LiveHints hints) =>
+            await HintAndAnswer(await calls.Call(http.SeatedPhone()), hints));
+
+        seated.MapDelete("/waiter-call", async (HttpContext http, WaiterCalls calls, LiveHints hints) =>
+            await HintAndAnswer(await calls.Cancel(http.SeatedPhone()), hints));
 
         // The signed-in Staff member's own Restaurant: the session decides, never the URL.
         var staff = app.MapStaffGroup("/api/staff/waiter-calls").RequirePermission(StaffPermission.WaiterCalls);

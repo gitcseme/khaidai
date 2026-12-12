@@ -64,7 +64,8 @@ public sealed class RoundSender(KhaidaiDb db, OrderableMenu orderable, TableJoin
 
     /// <summary>
     /// Sends a Round from a Guest phone at the Table with this key, from <paramref name="ipAddress"/> (empty when
-    /// unknown). A phone sends at most 1 Round every 5 seconds from one network.
+    /// unknown). A phone sends at most 1 Round every 5 seconds from one network. Only a seated phone sends one, but a
+    /// retry of a Round the Kitchen has already is answered first, whether the phone is still seated or not.
     /// </summary>
     public async Task<Outcome<SentRound>> Send(
         string tableKey,
@@ -81,12 +82,14 @@ public sealed class RoundSender(KhaidaiDb db, OrderableMenu orderable, TableJoin
             return AlreadySent(existing, table);
         }
 
-        // Only a phone seated at the Table, which entered its Table Code, orders to it.
-        if (await joining.PhoneAt(table, deviceToken) is not { } phone)
+        // Only a phone seated at the Table, which entered its Table Code, orders to it. Seated here, not by the
+        // endpoint, so a retry of a Round sent already finds it, even once the phone is no longer seated.
+        if (await joining.Seat(table, deviceToken) is not Outcome<SeatedPhone>.Done { Value: var seated })
         {
             return TableJoining.NotJoined;
         }
 
+        var phone = seated.Phone;
         if (LineToSend.WhyNotFromGuest(lines) is { } overLimit)
         {
             return overLimit;

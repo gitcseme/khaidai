@@ -54,7 +54,7 @@ public sealed record TableMessageSent(TableVisit Visit);
 /// <see cref="TableMessage.MaxPerTable"/> to one Table within <see cref="TableMessage.LimitWindow"/>. The unit of work
 /// is scoped to the Restaurant already.
 /// </summary>
-public sealed class TableMessages(KhaidaiDb db, TableJoining joining, TimeProvider clock)
+public sealed class TableMessages(KhaidaiDb db, TimeProvider clock)
 {
     /// <summary>
     /// Sends the message to every phone on the Table's current visit. A Table no phone has joined is refused: the
@@ -98,21 +98,13 @@ public sealed class TableMessages(KhaidaiDb db, TableJoining joining, TimeProvid
         return new TableMessageSent(new TableVisit(table.VisitId));
     }
 
-    /// <summary>Every message of the Table's current visit, oldest first, or why this phone may not read them.</summary>
-    public async Task<Outcome<List<GuestTableMessage>>> AtTable(string tableKey, string deviceToken)
-    {
-        var table = await db.Tables.SingleAsync(t => t.Key == tableKey);
-        if (await joining.PhoneAt(table, deviceToken) is null)
-        {
-            return TableJoining.NotJoined;
-        }
-
-        return await db.TableMessages
-            .Where(m => m.VisitId == table.VisitId)
+    /// <summary>Every message of the seated phone's Table's current visit, oldest first.</summary>
+    public Task<List<GuestTableMessage>> AtTable(SeatedPhone seated) =>
+        db.TableMessages
+            .Where(m => m.VisitId == seated.Table.VisitId)
             .OrderBy(m => m.SentAt)
             .Select(m => new GuestTableMessage(m.Id, m.Preset, m.Text, m.SentAt))
             .ToListAsync();
-    }
 
     /// <summary>Refuses a message over the Table's limit, saying how long until the oldest drops out of the window.</summary>
     private async Task<Refusal?> TooSoon(Table table, DateTimeOffset now)

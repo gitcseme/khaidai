@@ -31,20 +31,16 @@ public sealed record CopiedPicks(IReadOnlyList<CartLine> Lines, IReadOnlyList<Sk
 /// paid. The Cart lives on the phone, so copying only says what to put in it, by the Menu as it is now. The unit of
 /// work is scoped to the Table's Restaurant already.
 /// </summary>
-public sealed class RoundCopying(KhaidaiDb db, TableJoining joining, OrderableMenu orderable)
+public sealed class RoundCopying(KhaidaiDb db, OrderableMenu orderable)
 {
     /// <summary>
-    /// The picks to copy from a Round of the Table: every line of it, with its quantity, Options and note; or, for
-    /// "+ Me too", the one line <paramref name="lineId"/>, once, with its Options but not its Guest's note.
+    /// The picks to copy from a Round of the seated phone's Table: every line of it, with its quantity, Options and
+    /// note; or, for "+ Me too", the one line <paramref name="lineId"/>, once, with its Options but not its Guest's
+    /// note.
     /// </summary>
-    public async Task<Outcome<CopiedPicks>> Copy(string tableKey, string deviceToken, Guid roundId, Guid? lineId = null)
+    public async Task<Outcome<CopiedPicks>> Copy(SeatedPhone seated, Guid roundId, Guid? lineId = null)
     {
-        var table = await db.Tables.SingleAsync(t => t.Key == tableKey);
-        if (await joining.PhoneAt(table, deviceToken) is null)
-        {
-            return TableJoining.NotJoined;
-        }
-
+        var table = seated.Table;
         var round = await (
                 from r in db.Rounds.Include(r => r.Lines).ThenInclude(l => l.Options).AsSplitQuery()
                 join order in db.Orders.Open() on r.OrderId equals order.Id

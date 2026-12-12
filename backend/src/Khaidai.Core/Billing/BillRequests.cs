@@ -17,25 +17,21 @@ public sealed record BillAsked(Guid RestaurantId, TableVisit Visit, bool IsNew);
 /// "Ask for the Bill": any phone at the Table asks, and the Table lights up for Staff until the Order closes. The
 /// unit of work is scoped to the Restaurant already.
 /// </summary>
-public sealed class BillRequests(KhaidaiDb db, TableJoining joining, TimeProvider clock)
+public sealed class BillRequests(KhaidaiDb db, TimeProvider clock)
 {
     private static readonly Refusal NothingToPay = Refusal.Conflict("There is nothing to pay yet: send a Round first.");
 
-    /// <summary>Asks for the Bill of the Table's open Order; asking again keeps the first request.</summary>
-    public async Task<Outcome<BillAsked>> Ask(string tableKey, string deviceToken)
+    /// <summary>
+    /// The seated phone asks for the Bill of its Table's open Order; asking again keeps the first request.
+    /// </summary>
+    public async Task<Outcome<BillAsked>> Ask(SeatedPhone seated)
     {
-        var table = await db.Tables.SingleAsync(t => t.Key == tableKey);
-        if (await joining.PhoneAt(table, deviceToken) is null)
-        {
-            return TableJoining.NotJoined;
-        }
-
-        if (await db.Orders.OpenAt(table.Id).SingleOrDefaultAsync() is not { } order)
+        if (await db.Orders.OpenAt(seated.Table.Id).SingleOrDefaultAsync() is not { } order)
         {
             return NothingToPay;
         }
 
-        var visit = new TableVisit(table.VisitId);
+        var visit = seated.Visit;
         if (!order.AskForBill(clock.GetUtcNow()))
         {
             return new BillAsked(db.RestaurantId, visit, IsNew: false);

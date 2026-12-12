@@ -77,6 +77,7 @@ public static class OrderingEndpoints
     public static void MapOrdering(this IEndpointRouteBuilder app)
     {
         var table = app.MapTableGroup();
+        var seated = app.MapSeatedPhoneGroup();
 
         table.MapGet("/joined", async (string tableKey, HttpContext http, TableJoining joining) =>
             await joining.SeatAt(tableKey, http.DeviceToken()) is var seat && seat.Phone is { } phone
@@ -84,19 +85,19 @@ public static class OrderingEndpoints
                 : new JoinedDto(false, null, seat.Removed, seat.MovedToTableKey));
         table.MapPost("/join", JoinTable);
         table.MapPost("/rounds", SendRound);
-        table.MapGet("/order", async (string tableKey, HttpContext http, TableOrder order) =>
-            await order.View(tableKey, http.DeviceToken()).Answer(view => Results.Ok(ToDto(view))));
-        table.MapPut("/cart", PublishCart);
+        seated.MapGet("/order", async (HttpContext http, TableOrder order) =>
+            Results.Ok(ToDto(await order.View(http.SeatedPhone()))));
+        seated.MapPut("/cart", PublishCart);
 
         // Copying from a sent Round reads only: the Cart it fills lives on the phone.
-        table.MapGet(
+        seated.MapGet(
             "/rounds/{roundId:guid}/picks",
-            (string tableKey, Guid roundId, HttpContext http, RoundCopying copying) =>
-                copying.Copy(tableKey, http.DeviceToken(), roundId).Answer(c => Results.Ok(ToDto(c))));
-        table.MapGet(
+            (Guid roundId, HttpContext http, RoundCopying copying) =>
+                copying.Copy(http.SeatedPhone(), roundId).Answer(c => Results.Ok(ToDto(c))));
+        seated.MapGet(
             "/rounds/{roundId:guid}/lines/{lineId:guid}/picks",
-            (string tableKey, Guid roundId, Guid lineId, HttpContext http, RoundCopying copying) =>
-                copying.Copy(tableKey, http.DeviceToken(), roundId, lineId).Answer(c => Results.Ok(ToDto(c))));
+            (Guid roundId, Guid lineId, HttpContext http, RoundCopying copying) =>
+                copying.Copy(http.SeatedPhone(), roundId, lineId).Answer(c => Results.Ok(ToDto(c))));
 
         app.MapKitchen();
         app.MapOrderCorrections();
@@ -144,13 +145,12 @@ public static class OrderingEndpoints
     }
 
     private static async Task<IResult> PublishCart(
-        string tableKey,
         CartRequest request,
         HttpContext http,
         TableOrder order,
         LiveHints hints)
     {
-        var outcome = await order.PublishCart(tableKey, http.DeviceToken(), ToLines(request.Lines));
+        var outcome = await order.PublishCart(http.SeatedPhone(), ToLines(request.Lines));
 
         if (outcome is Outcome<TableVisit>.Done { Value: var visit })
         {
