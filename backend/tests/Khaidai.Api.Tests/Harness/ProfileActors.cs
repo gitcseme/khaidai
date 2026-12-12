@@ -37,6 +37,7 @@ public sealed record ProfileRequest(
 /// <param name="CoverUrl">Its cover photo, as its public page shows it; null for none.</param>
 /// <param name="Live">An Owner or Manager has flipped Go live.</param>
 /// <param name="Offline">Khaidai Admin has taken it offline.</param>
+/// <param name="ListedInFinder">Guests find it in the finder, once it is live and online.</param>
 public sealed record ProfileDto(
     Bilingual Name,
     string Slug,
@@ -48,7 +49,8 @@ public sealed record ProfileDto(
     string? LogoUrl,
     string? CoverUrl,
     bool Live,
-    bool Offline);
+    bool Offline,
+    bool ListedInFinder);
 
 public sealed record SlugRequest(string Slug);
 

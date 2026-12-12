@@ -21,6 +21,7 @@ namespace Khaidai.Core.Data.Migrations
                 .HasAnnotation("ProductVersion", "10.0.15")
                 .HasAnnotation("Relational:MaxIdentifierLength", 63);
 
+            NpgsqlModelBuilderExtensions.HasPostgresExtension(modelBuilder, "pg_trgm");
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
 
             modelBuilder.Entity("Khaidai.Core.Admin.AdminSession", b =>
@@ -368,15 +369,6 @@ namespace Khaidai.Core.Data.Migrations
                     b.Property<DateTimeOffset>("AddedAt")
                         .HasColumnType("timestamp with time zone");
 
-                    b.Property<long>("LargeBytes")
-                        .HasColumnType("bigint");
-
-                    b.Property<int>("LargeHeight")
-                        .HasColumnType("integer");
-
-                    b.Property<int>("LargeWidth")
-                        .HasColumnType("integer");
-
                     b.Property<Guid>("MenuItemId")
                         .HasColumnType("uuid");
 
@@ -400,14 +392,39 @@ namespace Khaidai.Core.Data.Migrations
                     b.Property<DateTimeOffset?>("SizesMadeAt")
                         .HasColumnType("timestamp with time zone");
 
-                    b.Property<long>("SmallBytes")
-                        .HasColumnType("bigint");
+                    b.ComplexProperty(typeof(Dictionary<string, object>), "Large", "Khaidai.Core.Menu.MenuItemVideo.Large#MadeVideoFile", b1 =>
+                        {
+                            b1.IsRequired();
 
-                    b.Property<int>("SmallHeight")
-                        .HasColumnType("integer");
+                            b1.Property<long>("Bytes")
+                                .HasColumnType("bigint")
+                                .HasColumnName("LargeBytes");
 
-                    b.Property<int>("SmallWidth")
-                        .HasColumnType("integer");
+                            b1.Property<int>("Height")
+                                .HasColumnType("integer")
+                                .HasColumnName("LargeHeight");
+
+                            b1.Property<int>("Width")
+                                .HasColumnType("integer")
+                                .HasColumnName("LargeWidth");
+                        });
+
+                    b.ComplexProperty(typeof(Dictionary<string, object>), "Small", "Khaidai.Core.Menu.MenuItemVideo.Small#MadeVideoFile", b1 =>
+                        {
+                            b1.IsRequired();
+
+                            b1.Property<long>("Bytes")
+                                .HasColumnType("bigint")
+                                .HasColumnName("SmallBytes");
+
+                            b1.Property<int>("Height")
+                                .HasColumnType("integer")
+                                .HasColumnName("SmallHeight");
+
+                            b1.Property<int>("Width")
+                                .HasColumnType("integer")
+                                .HasColumnName("SmallWidth");
+                        });
 
                     b.HasKey("Id");
 
@@ -1188,6 +1205,9 @@ namespace Khaidai.Core.Data.Migrations
                     b.Property<int>("LastBillNumber")
                         .HasColumnType("integer");
 
+                    b.Property<bool>("ListedInFinder")
+                        .HasColumnType("boolean");
+
                     b.Property<DateTimeOffset?>("LiveSince")
                         .HasColumnType("timestamp with time zone");
 
@@ -1235,6 +1255,16 @@ namespace Khaidai.Core.Data.Migrations
                     b.HasKey("Id");
 
                     b.HasIndex("AreaId");
+
+                    b.HasIndex("NameBn");
+
+                    NpgsqlIndexBuilderExtensions.HasMethod(b.HasIndex("NameBn"), "gin");
+                    NpgsqlIndexBuilderExtensions.HasOperators(b.HasIndex("NameBn"), new[] { "gin_trgm_ops" });
+
+                    b.HasIndex("NameEn");
+
+                    NpgsqlIndexBuilderExtensions.HasMethod(b.HasIndex("NameEn"), "gin");
+                    NpgsqlIndexBuilderExtensions.HasOperators(b.HasIndex("NameEn"), new[] { "gin_trgm_ops" });
 
                     b.HasIndex("Slug")
                         .IsUnique();

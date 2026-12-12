@@ -33,6 +33,7 @@ public static class RestaurantEndpoints
     /// <param name="CoverUrl">The cover photo as the public page shows it, 640 × 336; null for none.</param>
     /// <param name="Live">An Owner or Manager has flipped Go live.</param>
     /// <param name="Offline">Khaidai Admin has taken it offline: Guests see "Opening soon" even after Go live.</param>
+    /// <param name="ListedInFinder">Guests find it in the finder while it is live and online.</param>
     public sealed record ProfileDto(
         Bilingual Name,
         string Slug,
@@ -44,7 +45,8 @@ public static class RestaurantEndpoints
         string? LogoUrl,
         string? CoverUrl,
         bool Live,
-        bool Offline);
+        bool Offline,
+        bool ListedInFinder);
 
     /// <summary>One entry of the Area list: Dhaka › Dhanmondi.</summary>
     public sealed record AreaDto(Guid Id, Bilingual City, Bilingual Name);
@@ -97,7 +99,8 @@ public static class RestaurantEndpoints
             UrlOf(restaurant, ProfilePhoto.Logo, ProfilePhoto.LogoSize, Urls),
             UrlOf(restaurant, ProfilePhoto.Cover, ProfilePhoto.CoverSize, Urls),
             restaurant.Live,
-            restaurant.Offline);
+            restaurant.Offline,
+            restaurant.ListedInFinder);
     }
 
     private static ProfileEntry Entry(ProfileRequest request) => new(
