@@ -47,26 +47,6 @@ public sealed class OrderableMenu(KhaidaiDb db, TimeProvider clock)
     }
 
     /// <summary>
-    /// The Menu Items with these ids, with their Option Groups, if a Guest at the Table can order every one of them
-    /// now; otherwise why not.
-    /// </summary>
-    public async Task<Outcome<IReadOnlyDictionary<Guid, MenuItem>>> FindOrderable(IReadOnlyCollection<Guid> ids)
-    {
-        var items = await AsGuestsSeeNow(ids);
-        if (items.Count != ids.Distinct().Count())
-        {
-            return Refusal.Invalid("A line is not on this Restaurant's Menu.");
-        }
-
-        if (items.Values.FirstOrDefault(i => !i.CanOrder) is { } not)
-        {
-            return Refusal.Invalid(not.WhyNot!);
-        }
-
-        return items.Values.ToDictionary(i => i.Item.Id, i => i.Item);
-    }
-
-    /// <summary>
     /// Each of the Menu Items with these ids as Guests see it now, with its Option Groups; one that isn't shown
     /// (Hidden, or not on the Menu) is left out.
     /// </summary>

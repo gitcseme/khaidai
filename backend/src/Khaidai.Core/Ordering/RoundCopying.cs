@@ -31,7 +31,7 @@ public sealed record CopiedPicks(IReadOnlyList<CartLine> Lines, IReadOnlyList<Sk
 /// paid. The Cart lives on the phone, so copying only says what to put in it, by the Menu as it is now. The unit of
 /// work is scoped to the Table's Restaurant already.
 /// </summary>
-public sealed class RoundCopying(KhaidaiDb db, OrderableMenu orderable)
+public sealed class RoundCopying(KhaidaiDb db, LinesOnMenu menu)
 {
     /// <summary>
     /// The picks to copy from a Round of the seated phone's Table: every line of it, with its quantity, Options and
@@ -59,18 +59,17 @@ public sealed class RoundCopying(KhaidaiDb db, OrderableMenu orderable)
             return Refusal.NotFound();
         }
 
-        var items = await orderable.AsGuestsSeeNow(lines.Select(l => l.MenuItemId).Distinct().ToList());
+        var onMenu = await menu.Check(lines, l => l.MenuItemId, OptionIds);
         var copied = new List<CartLine>();
         var skipped = new List<SkippedPick>();
 
-        foreach (var line in lines)
+        foreach (var checkedLine in onMenu)
         {
-            var optionIds = line.Options.OrderBy(o => o.Position).Select(o => o.OptionId).ToList();
+            var line = checkedLine.Line;
             var why = round.Status == RoundStatus.Voided || line.Voided ? SkipReason.Voided
-                : !items.TryGetValue(line.MenuItemId, out var item) ? SkipReason.NotOrderable
-                : item.SoldOut ? SkipReason.SoldOut
-                : !item.CanOrder || item.Item.Pick(optionIds) is Outcome<PickedItem>.Refused ? SkipReason.NotOrderable
-                : (SkipReason?)null;
+                : checkedLine.Item is { SoldOut: true } ? SkipReason.SoldOut
+                : checkedLine is CheckedLine<RoundLine>.Priced { Item.CanOrder: true } ? (SkipReason?)null
+                : SkipReason.NotOrderable;
 
             if (why is { } reason)
             {
@@ -82,11 +81,15 @@ public sealed class RoundCopying(KhaidaiDb db, OrderableMenu orderable)
             {
                 MenuItemId = line.MenuItemId,
                 Quantity = lineId is null ? line.Quantity : 1,
-                OptionIds = optionIds,
+                OptionIds = OptionIds(line),
                 Note = lineId is null ? line.Note : null,
             });
         }
 
         return new CopiedPicks(copied, skipped);
     }
+
+    /// <summary>The Options picked on a sent line, in the order it was sent with them.</summary>
+    private static List<Guid> OptionIds(RoundLine line) =>
+        line.Options.OrderBy(o => o.Position).Select(o => o.OptionId).ToList();
 }
