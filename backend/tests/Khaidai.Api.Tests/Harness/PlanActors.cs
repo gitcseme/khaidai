@@ -1,7 +1,4 @@
 using System.Net.Http.Json;
-using System.Threading.Channels;
-using Microsoft.AspNetCore.Http.Connections;
-using Microsoft.AspNetCore.SignalR.Client;
 
 namespace Khaidai.Api.Tests.Harness;
 
@@ -126,50 +123,12 @@ public static class PlanScreens
 }
 
 /// <summary>A phone's live connection to a Plan: it hears when someone changed it, then reloads.</summary>
-public sealed class PlanScreen : IAsyncDisposable
+public sealed class PlanScreen : LiveScreen
 {
-    private readonly HubConnection _hub;
-    private readonly Channel<string> _hints = Channel.CreateUnbounded<string>();
-
-    private PlanScreen(HubConnection hub) => _hub = hub;
-
-    public static async Task<PlanScreen> Open(KhaidaiApp app, GuestPhone phone, string key)
+    private PlanScreen()
     {
-        var token = await phone.DeviceToken();
-        var hub = new HubConnectionBuilder()
-            .WithUrl(new Uri(app.Server.BaseAddress, "/hubs/live"), o =>
-            {
-                o.HttpMessageHandlerFactory = _ => app.Server.CreateHandler();
-                o.Transports = HttpTransportType.LongPolling;
-                o.Headers["X-Device-Token"] = token;
-            })
-            .Build();
-
-        var screen = new PlanScreen(hub);
-        hub.On<Hint>("changed", h => screen._hints.Writer.TryWrite(h.Topic));
-
-        try
-        {
-            await hub.StartAsync();
-            await hub.InvokeAsync("WatchPlan", key);
-        }
-        catch
-        {
-            await hub.DisposeAsync();
-            throw;
-        }
-
-        return screen;
     }
 
-    public async Task<string> NextHint()
-    {
-        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
-
-        return await _hints.Reader.ReadAsync(timeout.Token);
-    }
-
-    public async ValueTask DisposeAsync() => await _hub.DisposeAsync();
-
-    private sealed record Hint(string Topic);
+    public static Task<PlanScreen> Open(KhaidaiApp app, GuestPhone phone, string key) =>
+        Watch(new PlanScreen(), app, phone, "WatchPlan", key);
 }
