@@ -88,4 +88,10 @@ public sealed class LiveHints(IHubContext<LiveHub> hub)
         hub.Clients
             .Group(LiveHub.TableGroup(visit))
             .SendAsync("changed", new Hint("table.order"));
+
+    /// <summary>Someone joined a Plan or changed their picks: every phone on its screen reloads it.</summary>
+    public Task PlanChanged(Guid planId) =>
+        hub.Clients
+            .Group(LiveHub.PlanGroup(planId))
+            .SendAsync("changed", new Hint("plan.picks"));
 }

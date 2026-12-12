@@ -79,6 +79,7 @@ public static class WebApplicationExtensions
         app.MapTables();
         app.MapRestaurant();
         app.MapFinder();
+        app.MapPlans();
         app.MapAdmin();
         app.MapMenu();
         app.MapMenuEditor();

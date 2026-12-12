@@ -37,10 +37,27 @@ public static class RestaurantScope
     /// and 503 while it isn't open to Guests, so the link says "Opening soon".
     /// </summary>
     public static RouteGroupBuilder MapPublicRestaurantGroup(this IEndpointRouteBuilder app) =>
-        app.MapGroup("/api/restaurants/{slug}").AddEndpointFilter(async (context, next) =>
+        app.MapOpenToGuestsGroup("/api/restaurants/{slug}", "slug", (db, slug) => db.ScopeToRestaurantWithSlug(slug));
+
+    /// <summary>
+    /// "/api/plans/{planKey}", for anyone with the Plan's link: the Restaurant of the Plan with this key; 404 if there
+    /// is no such Plan, and 503 while its Restaurant isn't open to Guests.
+    /// </summary>
+    public static RouteGroupBuilder MapPlanGroup(this IEndpointRouteBuilder app) =>
+        app.MapOpenToGuestsGroup("/api/plans/{planKey}", "planKey", (db, key) => db.ScopeToRestaurantOfPlan(key));
+
+    /// <summary>
+    /// A group anyone may open, scoped by its route value <paramref name="routeValue"/>; 404 when
+    /// <paramref name="scope"/> finds no Restaurant by it, and 503 while the Restaurant isn't open to Guests.
+    /// </summary>
+    private static RouteGroupBuilder MapOpenToGuestsGroup(
+        this IEndpointRouteBuilder app,
+        string pattern,
+        string routeValue,
+        Func<KhaidaiDb, string, Task<bool>> scope) =>
+        app.MapGroup(pattern).AddEndpointFilter(async (context, next) =>
         {
-            if (context.HttpContext.GetRouteValue("slug") is not string slug
-                || !await Db(context).ScopeToRestaurantWithSlug(slug))
+            if (context.HttpContext.GetRouteValue(routeValue) is not string value || !await scope(Db(context), value))
             {
                 return Results.NotFound();
             }

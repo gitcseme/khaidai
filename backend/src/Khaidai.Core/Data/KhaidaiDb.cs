@@ -4,6 +4,7 @@ using Khaidai.Core.Admin;
 using Khaidai.Core.Billing;
 using Khaidai.Core.Menu;
 using Khaidai.Core.Ordering;
+using Khaidai.Core.Planning;
 using Khaidai.Core.Sessions;
 using Khaidai.Core.Staff;
 using Khaidai.Core.Tenancy;
@@ -61,6 +62,10 @@ public sealed class KhaidaiDb(DbContextOptions<KhaidaiDb> options) : DbContext(o
 
     public DbSet<LastRoundFromPhone> LastRoundsFromPhones => Set<LastRoundFromPhone>();
 
+    public DbSet<Plan> Plans => Set<Plan>();
+
+    public DbSet<PlanPerson> PlanPeople => Set<PlanPerson>();
+
     public DbSet<StaffMember> StaffMembers => Set<StaffMember>();
 
     public DbSet<StaffSession> StaffSessions => Set<StaffSession>();
@@ -104,6 +109,10 @@ public sealed class KhaidaiDb(DbContextOptions<KhaidaiDb> options) : DbContext(o
     /// <summary>Scopes to the Restaurant of the Staff session with this token hash; false if there is none.</summary>
     public Task<bool> ScopeToRestaurantOfStaffSession(string tokenHash) =>
         ScopeToRestaurantFrom($"SELECT khaidai_restaurant_of_staff_session({tokenHash}) AS \"Value\"");
+
+    /// <summary>Scopes to the Restaurant of the Plan with this key; false if there is no such Plan.</summary>
+    public Task<bool> ScopeToRestaurantOfPlan(string planKey) =>
+        ScopeToRestaurantFrom($"SELECT khaidai_restaurant_of_plan({planKey}) AS \"Value\"");
 
     /// <summary>Scopes to the Restaurant with this slug; false if there is none.</summary>
     public async Task<bool> ScopeToRestaurantWithSlug(string slug)
@@ -344,6 +353,29 @@ public sealed class KhaidaiDb(DbContextOptions<KhaidaiDb> options) : DbContext(o
             // The limit counts one Table's recent messages; the phones read their visit's.
             e.HasIndex(m => new { m.TableId, m.SentAt });
             e.HasIndex(m => new { m.VisitId, m.SentAt });
+        });
+
+        model.Entity<Plan>(e =>
+        {
+            e.HasIndex(p => p.Key).IsUnique();
+            e.Property(p => p.Key).HasMaxLength(Plan.KeyLength);
+            e.Property(p => p.Code).HasMaxLength(Plan.CodeLength);
+            e.Property(p => p.Name).HasMaxLength(Plan.MaxNameLength);
+            e.Ignore(p => p.AvailableUntil);
+
+            // A Plan Code brings back one Plan at its Restaurant.
+            e.HasIndex(p => new { p.RestaurantId, p.Code }).IsUnique();
+
+            // What the deletion job looks for: Plans nobody has changed for a while.
+            e.HasIndex(p => p.ChangedAt);
+        });
+
+        model.Entity<PlanPerson>(e =>
+        {
+            e.HasOne<Plan>().WithMany().HasForeignKey(p => p.PlanId).OnDelete(DeleteBehavior.Cascade);
+            e.HasIndex(p => new { p.PlanId, p.DeviceToken }).IsUnique();
+            e.Property(p => p.Name).HasMaxLength(PlanPerson.MaxNameLength);
+            e.ComplexCollection(p => p.Picks, c => c.ToJson());
         });
 
         model.Entity<StaffMember>(e =>

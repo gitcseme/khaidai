@@ -31,8 +31,8 @@ export const GUEST_LIMITS = ["RoundsPerPhone", "LinesPerRound", "QuantityPerLine
 
 export type GuestLimit = (typeof GUEST_LIMITS)[number];
 
-/** Khaidai's fixed limits, as a refusal names them: the Guests' spam limits, and Table Messages per Table for Staff. */
-export type Limit = GuestLimit | "TableMessagesPerTable";
+/** Khaidai's fixed limits, as a refusal names them: the Guests' spam limits, people per Plan, and Table Messages per Table for Staff. */
+export type Limit = GuestLimit | "PeoplePerPlan" | "TableMessagesPerTable";
 
 /** The limit a refusal names, if it is one a Guest meets; Staff's own limits are never theirs. */
 export const guestLimit = (limit: Limit | null): GuestLimit | null => GUEST_LIMITS.find((l) => l === limit) ?? null;
