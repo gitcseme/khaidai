@@ -106,10 +106,24 @@ export type MenuItem = {
   availableFrom: string | null;
   /** In order: the first is its thumbnail on the Menu. None: the Menu shows its initials instead. */
   photos: MenuPhoto[];
+  /** Its short video once it is ready, first in the detail page's gallery; null when it has none. */
+  video: MenuVideo | null;
 };
 
 /** A Menu Item's photo, 4:3: a small thumbnail for the Menu row, and a large one for the detail page's gallery. */
 export type MenuPhoto = { thumbnailUrl: string; largeUrl: string };
+
+/**
+ * A Menu Item's video: its poster, how long it lasts, and two sizes of H.264 MP4, so a phone on mobile data can pick
+ * the smaller and say how much it will download before the Guest taps.
+ */
+export type MenuVideo = { posterUrl: string; seconds: number; small: MenuVideoFile; large: MenuVideoFile };
+
+/** One size of a video: 360p (small) or 480p (large). */
+export type MenuVideoFile = { url: string; bytes: number; width: number; height: number };
+
+/** The longest video a Menu Item may have; the Menu editor trims longer ones before they are sent. */
+export const MOST_VIDEO_SECONDS = 15;
 
 /** Whether a Guest at the Table can add it now: neither Sold Out nor outside its Serving Hours. */
 export const canOrder = (item: MenuItem) => !item.soldOut && item.availableFrom === null;
@@ -866,10 +880,26 @@ export type EditorItem = {
   soldOut: boolean;
   /** In order: the first is its thumbnail on the Menu. Added, removed and ordered on their own, not saved with it. */
   photos: EditorPhoto[];
+  /** Its one video, added and removed on its own, not saved with it; null when it has none. */
+  video: EditorVideo | null;
 };
 
 /** A Menu Item's photo in the editor; `thumbnailUrl` is null while Khaidai is still making its sizes. */
 export type EditorPhoto = { id: string; thumbnailUrl: string | null };
+
+/**
+ * A Menu Item's video in the editor. `playUrl` is null while Khaidai is still making its sizes; `posterUrl` is null
+ * until the first poster is made, and stays the old one until a new moment's poster is.
+ */
+export type EditorVideo = {
+  id: string;
+  seconds: number;
+  posterAtSeconds: number;
+  posterUrl: string | null;
+  /** Khaidai is still making the poster at `posterAtSeconds`. */
+  posterPending: boolean;
+  playUrl: string | null;
+};
 
 /** An Option Group as the editor sends it: an id keeps an existing one, null makes a new one. */
 export type EditorOptionGroup = Omit<OptionGroup, "id" | "options"> & { id: string | null; options: EditorOption[] };
@@ -893,13 +923,18 @@ export type CategoryDraft = {
 };
 
 /**
- * The whole Menu, Hidden Menu Items included, and how many photos Khaidai Admin lets the Restaurant give each Menu
- * Item.
+ * The whole Menu, Hidden Menu Items included, how many photos Khaidai Admin lets the Restaurant give each Menu Item,
+ * and whether each may have a video.
  */
-export type EditorMenu = { defaultLanguage: Language; categories: EditorCategory[]; maxPhotosPerMenuItem: number };
+export type EditorMenu = {
+  defaultLanguage: Language;
+  categories: EditorCategory[];
+  maxPhotosPerMenuItem: number;
+  videoAllowed: boolean;
+};
 
 /** A Menu Item to add or change: serves-N is one number (servesMax null) or a range. */
-export type MenuItemDraft = Omit<EditorItem, "id" | "soldOut" | "photos">;
+export type MenuItemDraft = Omit<EditorItem, "id" | "soldOut" | "photos" | "video">;
 
 export type MenuEdit = { at: string; editor: "Staff" | "KhaidaiAdmin"; by: string; what: string };
 
@@ -931,6 +966,13 @@ function menuEditorApi(base: string) {
       request<void>(`${base}/items/${itemId}/photos/${photoId}`, { method: "DELETE" }),
     /** Every photo of the Menu Item, once each, in the new order; the first is its thumbnail. */
     orderPhotos: (itemId: string, ids: string[]) => put(`${base}/items/${itemId}/photo-order`, { ids }),
+    /** A video of at most MOST_VIDEO_SECONDS, trimmed by the browser (see `videoForUpload`); one per Menu Item. */
+    addVideo: (itemId: string, video: Blob) =>
+      request<EditorVideo>(`${base}/items/${itemId}/video`, { method: "POST", body: video }),
+    removeVideo: (itemId: string) => request<void>(`${base}/items/${itemId}/video`, { method: "DELETE" }),
+    /** Shows the moment `atSeconds` into the video as its poster, once Khaidai has made it. */
+    changePoster: (itemId: string, atSeconds: number) =>
+      request<EditorVideo>(`${base}/items/${itemId}/video/poster`, { method: "PUT", body: JSON.stringify({ atSeconds }) }),
   };
 }
 
@@ -980,7 +1022,11 @@ export const finishAdminSetup = (setupToken: string, password: string, code: str
 export type AdminRestaurant = { slug: string; name: Bilingual; live: boolean; offline: boolean };
 
 /** How much media a Restaurant may upload; lowering a limit keeps the media already there. */
-export type MediaLimits = { maxPhotosPerMenuItem: number };
+export type MediaLimits = {
+  maxPhotosPerMenuItem: number;
+  /** Whether each Menu Item may have a video; off until Khaidai Admin turns it on. */
+  videoAllowed: boolean;
+};
 
 /** The most photos Khaidai Admin can let a Restaurant give each Menu Item. */
 export const MOST_PHOTOS_PER_MENU_ITEM = 10;

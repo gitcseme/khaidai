@@ -81,7 +81,8 @@ public sealed record DefaultLanguageRequest(string Language);
 public sealed record EditorMenuDto(
     string DefaultLanguage,
     IReadOnlyList<EditorCategoryDto> Categories,
-    int MaxPhotosPerMenuItem);
+    int MaxPhotosPerMenuItem,
+    bool VideoAllowed);
 
 public sealed record EditorCategoryDto(
     Guid Id,
@@ -106,7 +107,8 @@ public sealed record EditorItemDto(
     int? SpiceLevel,
     bool Recommended,
     bool SoldOut,
-    IReadOnlyList<EditorPhotoDto> Photos)
+    IReadOnlyList<EditorPhotoDto> Photos,
+    EditorVideoDto? Video)
 {
     public OptionGroupDto Group(string nameEn) => OptionGroups.Single(g => g.Name.En == nameEn);
 
@@ -129,6 +131,21 @@ public sealed record EditorItemDto(
 
 /// <param name="ThumbnailUrl">Null while the worker is still making its sizes.</param>
 public sealed record EditorPhotoDto(Guid Id, string? ThumbnailUrl);
+
+/// <param name="Seconds">How long it lasts, as uploaded.</param>
+/// <param name="PosterAtSeconds">The moment its poster shows.</param>
+/// <param name="PosterUrl">Null until the worker has made it; the old one meanwhile, after a change.</param>
+/// <param name="PosterPending">The worker is still making the poster at <paramref name="PosterAtSeconds"/>.</param>
+/// <param name="PlayUrl">Null while the worker is still making its sizes; Guests don't see it until then.</param>
+public sealed record EditorVideoDto(
+    Guid Id,
+    double Seconds,
+    double PosterAtSeconds,
+    string? PosterUrl,
+    bool PosterPending,
+    string? PlayUrl);
+
+public sealed record PosterRequest(double AtSeconds);
 
 /// <param name="Editor">"Staff" or "KhaidaiAdmin".</param>
 public sealed record MenuEditDto(DateTimeOffset At, string Editor, string By, string What);
@@ -189,6 +206,24 @@ public sealed class MenuEditor(HttpClient http, string basePath)
     /// <summary>Puts a Menu Item's photos in this order; the first is its thumbnail.</summary>
     public Task<HttpResponseMessage> OrderPhotos(Guid itemId, params Guid[] ids) =>
         http.PutAsJsonAsync($"{basePath}/items/{itemId}/photo-order", new OrderRequest(ids));
+
+    /// <summary>Uploads a Menu Item's video, as the Menu editor does once the browser has trimmed it.</summary>
+    public Task<HttpResponseMessage> AddVideo(Guid itemId, VideoFile video)
+    {
+        var content = new ByteArrayContent(video.Bytes);
+        content.Headers.ContentType = new MediaTypeHeaderValue(video.ContentType);
+
+        return http.PostAsync($"{basePath}/items/{itemId}/video", content);
+    }
+
+    public async Task<EditorVideoDto> AddedVideo(Guid itemId, VideoFile video) =>
+        await Read<EditorVideoDto>(await AddVideo(itemId, video));
+
+    public Task<HttpResponseMessage> RemoveVideo(Guid itemId) => http.DeleteAsync($"{basePath}/items/{itemId}/video");
+
+    /// <summary>Shows the moment <paramref name="atSeconds"/> into the video as its poster.</summary>
+    public Task<HttpResponseMessage> ChangePoster(Guid itemId, double atSeconds) =>
+        http.PutAsJsonAsync($"{basePath}/items/{itemId}/video/poster", new PosterRequest(atSeconds));
 
     public async Task<EditorItemDto> Item(Guid itemId) =>
         (await Menu()).Categories.SelectMany(c => c.Items).Single(i => i.Id == itemId);

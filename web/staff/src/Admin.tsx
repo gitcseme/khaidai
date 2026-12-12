@@ -138,7 +138,10 @@ function AdminMenu({ slug }: { slug: string }) {
   );
 }
 
-/** How many photos each of the Restaurant's Menu Items may have; lowering it keeps the photos already there. */
+/**
+ * How many photos each of the Restaurant's Menu Items may have, and whether it may have a video; lowering a limit
+ * keeps the media already there.
+ */
 function MediaLimitsPanel({ slug, onSaved }: { slug: string; onSaved: () => void }) {
   const load = useCallback(() => getMediaLimits(slug), [slug]);
   const { state } = useScreenData(load);
@@ -155,13 +158,14 @@ function MediaLimitsPanel({ slug, onSaved }: { slug: string; onSaved: () => void
 
 function MediaLimitsForm({ slug, limits, onSaved }: { slug: string; limits: MediaLimits; onSaved: () => void }) {
   const [photos, setPhotos] = useState(String(limits.maxPhotosPerMenuItem));
+  const [video, setVideo] = useState(limits.videoAllowed);
   const [saved, setSaved] = useState(false);
   const { error, busy, submit } = useSubmit();
 
   const save = (e: FormEvent) =>
     submit(
       e,
-      () => changeMediaLimits(slug, { maxPhotosPerMenuItem: Number(photos) }),
+      () => changeMediaLimits(slug, { maxPhotosPerMenuItem: Number(photos), videoAllowed: video }),
       () => {
         setSaved(true);
         onSaved();
@@ -186,6 +190,18 @@ function MediaLimitsForm({ slug, limits, onSaved }: { slug: string; limits: Medi
         />
       </Field>
 
+      <label className="check">
+        <input
+          type="checkbox"
+          checked={video}
+          onChange={(e) => {
+            setVideo(e.target.checked);
+            setSaved(false);
+          }}
+        />
+        Video allowed, one per Menu Item
+      </label>
+
       <Problem error={error} />
 
       <button type="submit" disabled={busy}>
@@ -194,7 +210,7 @@ function MediaLimitsForm({ slug, limits, onSaved }: { slug: string; limits: Medi
 
       {saved && (
         <p className="done" role="status">
-          Saved. Menu Items keep the photos they have.
+          Saved. Menu Items keep the photos and videos they have.
         </p>
       )}
     </form>

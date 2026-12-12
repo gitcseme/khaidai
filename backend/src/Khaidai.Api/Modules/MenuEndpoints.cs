@@ -30,6 +30,7 @@ public static class MenuEndpoints
     /// <param name="SoldOut">Sold Out for the rest of the business day: shown, but it can't be ordered.</param>
     /// <param name="AvailableFrom">Outside its Category's Serving Hours: when they start again, "HH:mm".</param>
     /// <param name="Photos">Those ready to show, in order: the first is its thumbnail on the Menu.</param>
+    /// <param name="Video">Its video once it is ready to show, first in the detail page's gallery; null otherwise.</param>
     public sealed record MenuItemDto(
         Guid Id,
         Bilingual Name,
@@ -45,10 +46,20 @@ public static class MenuEndpoints
         bool Recommended,
         bool SoldOut,
         string? AvailableFrom,
-        IReadOnlyList<MenuPhotoDto> Photos);
+        IReadOnlyList<MenuPhotoDto> Photos,
+        MenuVideoDto? Video);
 
     /// <summary>A photo in the sizes Guests see: on the Menu row, and in the detail page's gallery.</summary>
     public sealed record MenuPhotoDto(string ThumbnailUrl, string LargeUrl);
+
+    /// <summary>
+    /// A video as Guests see it: its poster, how long it lasts, and two sizes, so a phone on mobile data can pick the
+    /// smaller and say how much it will download before the Guest taps.
+    /// </summary>
+    public sealed record MenuVideoDto(string PosterUrl, double Seconds, MenuVideoFileDto Small, MenuVideoFileDto Large);
+
+    /// <summary>One size of a video: an H.264 MP4 of <paramref name="Bytes"/>, its picture <paramref name="Width"/> × <paramref name="Height"/>.</summary>
+    public sealed record MenuVideoFileDto(string Url, long Bytes, int Width, int Height);
 
     /// <param name="MaxPicks">Pick-several only: at most this many Options; null for no maximum.</param>
     public sealed record OptionGroupDto(
@@ -151,12 +162,30 @@ public static class MenuEndpoints
                 .Select(p => new MenuPhotoDto(
                     urls.UrlOf(p, MenuPhotoSize.Thumbnail),
                     urls.UrlOf(p, MenuPhotoSize.Large)))
-                .ToList());
+                .ToList(),
+            m.Video is { Ready: true } video && urls.PosterUrlOf(video) is { } poster
+                ? new MenuVideoDto(
+                    poster,
+                    video.Seconds,
+                    ToDto(video, MenuVideoSize.Small, urls),
+                    ToDto(video, MenuVideoSize.Large, urls))
+                : null);
+    }
+
+    private static MenuVideoFileDto ToDto(MenuItemVideo video, VideoSize size, IMediaUrls urls)
+    {
+        var made = video.Made(size);
+
+        return new MenuVideoFileDto(urls.UrlOf(video.KeyOf(size)), made.Bytes, made.Width, made.Height);
     }
 
     /// <summary>Where phones download one size of a Menu photo, the same for Guests and the Menu editor.</summary>
     public static string UrlOf(this IMediaUrls urls, MenuItemPhoto photo, MenuPhotoSize size) =>
         urls.UrlOf(photo.KeyOf(size));
+
+    /// <summary>Where phones download a Menu video's current poster; null until the worker has made one.</summary>
+    public static string? PosterUrlOf(this IMediaUrls urls, MenuItemVideo video) =>
+        video.PosterMadeAtMs is { } at ? urls.UrlOf(video.PosterKeyAt(at)) : null;
 
     /// <summary>A Category's Serving Hours, the same for Guests and the Menu editor.</summary>
     public static ServingHoursDto? ToDto(ServingHours? hours) =>

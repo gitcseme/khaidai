@@ -1,10 +1,11 @@
-import { useCallback, useEffect, useState, type ChangeEvent, type FormEvent, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type ChangeEvent, type FormEvent, type ReactNode, type RefObject } from "react";
 import {
   CATEGORY_COLOURS,
   formatTaka,
   inLanguage,
   MAX_SPICE_LEVEL,
   MENU_TAGS,
+  MOST_VIDEO_SECONDS,
   spiceLabel,
   tagLabel,
   poishaFromTaka,
@@ -25,9 +26,13 @@ import {
 import { Field, Problem, useSubmit } from "./forms";
 import { Loaded, useScreenData } from "./outcomes";
 import { photoForUpload } from "./photoUpload";
+import { trimmedVideo, typedVideo, videoLength } from "./videoUpload";
 import { Sortable } from "./Sortable";
 
 const EMPTY: Bilingual = { en: null, bn: null };
+
+/** What Khaidai Admin lets the Restaurant give each Menu Item: how many photos, and whether a video. */
+type Media = { mostPhotos: number; videoAllowed: boolean };
 
 const display = (text: Bilingual) => inLanguage(text, "en");
 
@@ -103,7 +108,7 @@ function Editor({
             api={api}
             category={category}
             categories={menu.categories}
-            mostPhotos={menu.maxPhotosPerMenuItem}
+            media={{ mostPhotos: menu.maxPhotosPerMenuItem, videoAllowed: menu.videoAllowed }}
             handle={handle}
             onChanged={onChanged}
             onReorder={(ids) => save(() => api.orderItems(category.id, ids))}
@@ -220,7 +225,7 @@ function CategoryPanel({
   api,
   category,
   categories,
-  mostPhotos,
+  media,
   handle,
   onChanged,
   onReorder,
@@ -228,7 +233,7 @@ function CategoryPanel({
   api: MenuEditorApi;
   category: EditorCategory;
   categories: EditorCategory[];
-  mostPhotos: number;
+  media: Media;
   handle: ReactNode;
   onChanged: () => Promise<void>;
   onReorder: (ids: string[]) => void;
@@ -285,7 +290,7 @@ function CategoryPanel({
             api={api}
             item={item}
             categories={categories}
-            mostPhotos={mostPhotos}
+            media={media}
             handle={itemHandle}
             onChanged={onChanged}
           />
@@ -317,14 +322,14 @@ function ItemRow({
   api,
   item,
   categories,
-  mostPhotos,
+  media,
   handle,
   onChanged,
 }: {
   api: MenuEditorApi;
   item: EditorItem;
   categories: EditorCategory[];
-  mostPhotos: number;
+  media: Media;
   handle: ReactNode;
   onChanged: () => Promise<void>;
 }) {
@@ -333,7 +338,8 @@ function ItemRow({
   if (editing) {
     return (
       <div className="item-edit">
-        <ItemPhotos api={api} item={item} most={mostPhotos} onChanged={onChanged} />
+        <ItemPhotos api={api} item={item} most={media.mostPhotos} onChanged={onChanged} />
+        {(media.videoAllowed || item.video) && <ItemVideo api={api} item={item} onChanged={onChanged} />}
         <ItemForm
           categories={categories}
           initial={item}
@@ -476,6 +482,236 @@ function ItemPhotos({
       )}
       <Problem error={error} />
     </fieldset>
+  );
+}
+
+/** Seconds as a Manager reads them: "4 s", "12.5 s". */
+const secondsLabel = (seconds: number) => `${Math.round(seconds * 10) / 10} s`;
+
+/**
+ * A Menu Item's one video: filmed with the phone's camera or picked from its gallery, trimmed here to 15 seconds
+ * when it is longer, then sent. It is saved at once, not with the Menu Item's Save. Once Khaidai has made its sizes, a
+ * Manager can pause it at the best moment and make that its poster.
+ */
+function ItemVideo({ api, item, onChanged }: { api: MenuEditorApi; item: EditorItem; onChanged: () => Promise<void> }) {
+  const { error, busy, run } = useSubmit();
+  const [problem, setProblem] = useState<string | null>(null);
+  const [toTrim, setToTrim] = useState<{ file: File; seconds: number } | null>(null);
+  const [step, setStep] = useState<string | null>(null);
+  const tips = useRef<HTMLDialogElement>(null);
+  const player = useRef<HTMLVideoElement>(null);
+  const name = display(item.name);
+  const video = item.video;
+
+  // Guests see a video once its sizes are made, and a new poster once it is made; until then, keep checking.
+  const processing = video !== null && (video.playUrl === null || video.posterPending);
+  useEffect(() => {
+    if (!processing) {
+      return;
+    }
+
+    const check = setTimeout(() => void onChanged(), PROCESSING_CHECK_MS);
+
+    return () => clearTimeout(check);
+  }, [processing, video, onChanged]);
+
+  const send = async (file: Blob) => {
+    setStep("Sending the video…");
+    await run(() => api.addVideo(item.id, file), onChanged);
+    setStep(null);
+  };
+
+  const pick = async (e: ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    setProblem(null);
+    if (!file) {
+      return;
+    }
+
+    const seconds = await videoLength(file);
+    if (seconds === null) {
+      setProblem("That file isn't a video. Film one with the camera, or pick one from the gallery.");
+    } else if (seconds <= MOST_VIDEO_SECONDS) {
+      await send(typedVideo(file));
+    } else {
+      setToTrim({ file, seconds });
+    }
+  };
+
+  const trim = async (file: File, start: number) => {
+    setStep("Trimming the video… The first time, this fetches Khaidai's trimmer, about 30 MB.");
+    const trimmed = await trimmedVideo(file, start).catch(() => null);
+    setToTrim(null);
+    if (!trimmed) {
+      setStep(null);
+      setProblem("Khaidai couldn't trim that video. Try another, or trim it on the phone first.");
+      return;
+    }
+
+    await send(trimmed);
+  };
+
+  return (
+    <fieldset className="video">
+      <legend>
+        Video <small>one, at most {MOST_VIDEO_SECONDS} seconds · Guests tap to play it</small>
+      </legend>
+
+      <button type="button" className="link" onClick={() => tips.current?.showModal()}>
+        Filming tips
+      </button>
+      <FilmingTips dialog={tips} />
+
+      {video ? (
+        <div className="current">
+          {video.playUrl ? (
+            <video
+              ref={player}
+              src={video.playUrl}
+              poster={video.posterUrl ?? undefined}
+              aria-label={`Video of ${name}`}
+              controls
+              muted
+              playsInline
+              preload="metadata"
+              width={320}
+            />
+          ) : (
+            <span className="processing">Getting it ready…</span>
+          )}
+          <p>
+            {secondsLabel(video.seconds)} · poster at {secondsLabel(video.posterAtSeconds)}
+            {video.posterPending && video.playUrl && " · making the new poster…"}
+          </p>
+          {video.playUrl && (
+            <button
+              type="button"
+              className="link"
+              disabled={busy}
+              onClick={() => void run(() => api.changePoster(item.id, player.current?.currentTime ?? 0), onChanged)}
+            >
+              Use this moment as the poster
+            </button>
+          )}
+          <button
+            type="button"
+            className="link danger"
+            disabled={busy}
+            onClick={() => void run(() => api.removeVideo(item.id), onChanged)}
+          >
+            Remove video
+          </button>
+        </div>
+      ) : toTrim ? (
+        <Trimmer
+          file={toTrim.file}
+          seconds={toTrim.seconds}
+          busy={step !== null}
+          onTrim={(start) => void trim(toTrim.file, start)}
+          onCancel={() => setToTrim(null)}
+        />
+      ) : (
+        <label className="add-photo">
+          {step ?? "Add a video"}
+          {/* No `capture`: phones then offer both the camera and the gallery. */}
+          <input type="file" accept="video/*" disabled={step !== null} onChange={(e) => void pick(e)} />
+        </label>
+      )}
+
+      {step && toTrim && <p role="status">{step}</p>}
+      {problem && (
+        <p className="error" role="alert">
+          {problem}
+        </p>
+      )}
+      <Problem error={error} />
+    </fieldset>
+  );
+}
+
+/**
+ * Picks which 15 seconds of a longer video to keep: the Manager slides the start, and the preview jumps there.
+ */
+function Trimmer({
+  file,
+  seconds,
+  busy,
+  onTrim,
+  onCancel,
+}: {
+  file: File;
+  seconds: number;
+  busy: boolean;
+  onTrim: (start: number) => void;
+  onCancel: () => void;
+}) {
+  const [start, setStart] = useState(0);
+  const [url, setUrl] = useState<string | null>(null);
+  const preview = useRef<HTMLVideoElement>(null);
+  const latest = Math.max(0, seconds - MOST_VIDEO_SECONDS);
+
+  useEffect(() => {
+    const objectUrl = URL.createObjectURL(file);
+    setUrl(objectUrl);
+
+    return () => URL.revokeObjectURL(objectUrl);
+  }, [file]);
+
+  return (
+    <div className="trimmer">
+      <p>
+        This video is {secondsLabel(seconds)}. Pick the {MOST_VIDEO_SECONDS} seconds to keep.
+      </p>
+      {url && <video ref={preview} src={url} muted playsInline controls preload="metadata" width={320} />}
+      <Field label="Start at (seconds)">
+        <input
+          type="range"
+          min={0}
+          max={latest}
+          step={0.1}
+          value={start}
+          disabled={busy}
+          onChange={(e) => {
+            const at = Number(e.target.value);
+            setStart(at);
+            if (preview.current) {
+              preview.current.currentTime = at;
+            }
+          }}
+        />
+      </Field>
+      <p>
+        Keeps {secondsLabel(start)} to {secondsLabel(Math.min(seconds, start + MOST_VIDEO_SECONDS))}
+      </p>
+      <button type="button" disabled={busy} onClick={() => onTrim(start)}>
+        Trim to {MOST_VIDEO_SECONDS} seconds and send
+      </button>
+      <button type="button" className="link" disabled={busy} onClick={onCancel}>
+        Cancel
+      </button>
+    </div>
+  );
+}
+
+/** How to film a dish with a phone so it looks good on the Menu, in the few seconds a Guest watches. */
+function FilmingTips({ dialog }: { dialog: RefObject<HTMLDialogElement | null> }) {
+  return (
+    <dialog ref={dialog} className="filming-tips" aria-labelledby="filming-tips-title">
+      <h2 id="filming-tips-title">Filming tips</h2>
+      <ul>
+        <li>Film by a window or under a bright white light, not a yellow bulb.</li>
+        <li>Hold the phone sideways: the Menu shows videos wider than tall.</li>
+        <li>Get close, so the dish fills the screen.</li>
+        <li>Show it moving: steam rising, sauce pouring, a spoon lifting rice.</li>
+        <li>Rest your elbows on the table, or the phone on a glass, to keep it steady.</li>
+        <li>Keep it to {MOST_VIDEO_SECONDS} seconds. Khaidai trims a longer video, and you pick which part to keep.</li>
+        <li>Guests start it with the sound off, so it doesn't need talking or music.</li>
+      </ul>
+      <button type="button" onClick={() => dialog.current?.close()}>
+        Got it
+      </button>
+    </dialog>
   );
 }
 

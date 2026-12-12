@@ -96,6 +96,12 @@ public sealed partial class Restaurant : Entity
     /// </summary>
     public int MaxPhotosPerMenuItem { get; set; } = MediaLimits.DefaultMaxPhotosPerMenuItem;
 
+    /// <summary>
+    /// Whether its Menu Items may have a video, as Khaidai Admin set it; off at first. Turning it off keeps the videos
+    /// already there; it only stops new ones.
+    /// </summary>
+    public bool VideoAllowed { get; set; }
+
     /// <summary>Restaurants are in Bangladesh, which keeps one offset from UTC all year.</summary>
     public static readonly TimeSpan LocalOffset = TimeSpan.FromHours(6);
 

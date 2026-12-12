@@ -38,11 +38,13 @@ public sealed record OptionDraft(Guid? Id, Bilingual Name, long PriceAdditionPoi
 
 /// <param name="ReadAt">When it was read: a Menu Item is Sold Out or not as of then.</param>
 /// <param name="MaxPhotosPerMenuItem">How many photos Khaidai Admin lets the Restaurant give each Menu Item.</param>
+/// <param name="VideoAllowed">Whether Khaidai Admin lets the Restaurant give each Menu Item a video.</param>
 public sealed record EditorMenu(
     Language DefaultLanguage,
     IReadOnlyList<MenuSection> Categories,
     DateTimeOffset ReadAt,
-    int MaxPhotosPerMenuItem);
+    int MaxPhotosPerMenuItem,
+    bool VideoAllowed);
 
 /// <summary>
 /// Managers build their Restaurant's Menu, and Khaidai Admin can do it on the Restaurant's behalf. The unit of
@@ -71,7 +73,8 @@ public sealed class MenuEditor(KhaidaiDb db, TimeProvider clock)
             restaurant.DefaultLanguage,
             await MenuSections.Load(db, db.MenuItems),
             clock.GetUtcNow(),
-            restaurant.MaxPhotosPerMenuItem);
+            restaurant.MaxPhotosPerMenuItem,
+            restaurant.VideoAllowed);
     }
 
     public async Task<Outcome<Category>> AddCategory(Editor editor, CategoryDraft draft)
@@ -172,7 +175,7 @@ public sealed class MenuEditor(KhaidaiDb db, TimeProvider clock)
 
         await using var transaction = await db.Database.BeginTransactionAsync();
 
-        if (await db.MenuItems.WithOptionGroups().WithPhotos().SingleOrDefaultAsync(m => m.Id == id) is not { } item
+        if (await db.MenuItems.WithOptionGroups().WithMedia().SingleOrDefaultAsync(m => m.Id == id) is not { } item
             || !await db.Categories.AnyAsync(c => c.Id == draft.CategoryId))
         {
             return Refusal.NotFound();

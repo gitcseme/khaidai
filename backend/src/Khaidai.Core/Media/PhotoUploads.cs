@@ -21,7 +21,7 @@ public static class PhotoUploads
     /// </summary>
     public static Outcome<string> Check(byte[] content, string? contentType, int minWidth, int minHeight)
     {
-        if (contentType is null || MediaKeys.ExtensionOf(contentType) is not { } extension)
+        if (contentType is null || !contentType.StartsWith("image/") || MediaKeys.ExtensionOf(contentType) is not { } extension)
         {
             return Refusal.Invalid("A photo is a JPEG, PNG or WebP image.");
         }

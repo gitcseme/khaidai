@@ -4,7 +4,8 @@ using Microsoft.EntityFrameworkCore;
 namespace Khaidai.Core.Tenancy;
 
 /// <param name="MaxPhotosPerMenuItem">How many photos each of the Restaurant's Menu Items may have.</param>
-public sealed record MediaLimitsSettings(int MaxPhotosPerMenuItem);
+/// <param name="VideoAllowed">Whether each of the Restaurant's Menu Items may have a video.</param>
+public sealed record MediaLimitsSettings(int MaxPhotosPerMenuItem, bool VideoAllowed);
 
 /// <summary>
 /// How much media Khaidai Admin lets a Restaurant upload, to keep storage under control. Lowering a limit keeps the
@@ -26,6 +27,7 @@ public sealed class MediaLimits(KhaidaiDb db)
 
         var restaurant = await Restaurant();
         restaurant.MaxPhotosPerMenuItem = limits.MaxPhotosPerMenuItem;
+        restaurant.VideoAllowed = limits.VideoAllowed;
         await db.SaveChangesAsync();
 
         return Of(restaurant);
@@ -33,5 +35,6 @@ public sealed class MediaLimits(KhaidaiDb db)
 
     private Task<Restaurant> Restaurant() => db.Restaurants.SingleAsync(r => r.Id == db.RestaurantId);
 
-    private static MediaLimitsSettings Of(Restaurant restaurant) => new(restaurant.MaxPhotosPerMenuItem);
+    private static MediaLimitsSettings Of(Restaurant restaurant) =>
+        new(restaurant.MaxPhotosPerMenuItem, restaurant.VideoAllowed);
 }
