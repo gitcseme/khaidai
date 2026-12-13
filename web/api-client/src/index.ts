@@ -4,6 +4,8 @@
 import { request, type CallOptions, type Outcome, type RequestOptions } from "./request";
 
 export * from "./request";
+export * from "./live";
+export * from "./cartLines";
 
 export type Language = "en" | "bn";
 
@@ -265,8 +267,6 @@ export type StaffMe = {
   manageableRoles: StaffRole[];
 };
 
-export const LIVE_HUB_PATH = "/hubs/live";
-
 const tableMenuPath = (tableKey: string) => `/api/tables/${encodeURIComponent(tableKey)}/menu`;
 
 /** The Menu at a Table. The Guest app renders it on its server, which passes the API's own `baseUrl`. */
@@ -485,9 +485,6 @@ export type IdleOrder = { id: string; table: string; lastRoundAt: string };
 export type LateWaiterCall = { id: string; table: string; by: string; calledAt: string };
 
 export type ManagerAlerts = { lateRounds: LateRound[]; idleOrders: IdleOrder[]; lateWaiterCalls: LateWaiterCall[] };
-
-/** The live hint Manager screens hear when something they raise changes. */
-export const ALERTS_HINT = "manager.alerts";
 
 export const getAlerts = () => request<ManagerAlerts>("/api/staff/alerts");
 

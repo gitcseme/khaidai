@@ -1,11 +1,10 @@
 import { expect, test } from "@playwright/test";
 import path from "node:path";
 import { GUEST_APP } from "./apps";
-import { adminSignedIn, staffSignedIn } from "./people";
+import { adminSignedIn, MANAGER, newPhone, staffSignedIn } from "./people";
 
-// The demo Restaurant the API seeds in Development, and its Manager.
+// The demo Restaurant the API seeds in Development.
 const DEMO_SLUG = "star-kabab";
-const MANAGER_PHONE = "01700000001";
 
 /** A 20-second clip, as a phone films it: H.264 and AAC in MP4, a keyframe every second. */
 const LONG_CLIP = path.join(__dirname, "fixtures", "dish-20s.mp4");
@@ -26,7 +25,7 @@ test("Khaidai Admin allows video, a Manager trims one to 15 s and picks its post
   await admin.getByRole("button", { name: "Save media limits" }).click();
   await expect(admin.getByRole("status")).toHaveText("Saved. Menu Items keep the photos and videos they have.");
 
-  const manager = await staffSignedIn(browser, "/menu", MANAGER_PHONE);
+  const manager = await staffSignedIn(browser, "/menu", MANAGER);
   await manager.getByLabel("Category name in English").fill(category);
   await manager.getByRole("button", { name: "Add Category" }).click();
   const panel = manager.getByTestId("category").filter({ hasText: category });
@@ -73,7 +72,7 @@ test("Khaidai Admin allows video, a Manager trims one to 15 s and picks its post
   await expect(video).not.toContainText("making the new poster", { timeout: 60_000 });
   await expect(preview).not.toHaveAttribute("poster", firstPoster!);
 
-  const guest = await (await browser.newContext({ viewport: { width: 360, height: 740 }, isMobile: true })).newPage();
+  const guest = await newPhone(browser);
   await guest.goto(`${GUEST_APP}/t/demo-7`);
 
   const kebabRow = guest.getByTestId("menu-item").filter({ hasText: kebab });

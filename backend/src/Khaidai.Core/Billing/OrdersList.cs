@@ -103,51 +103,31 @@ public sealed class OrdersList(KhaidaiDb db, TimeProvider clock)
 
     private async Task<List<OrderRow>> RowsOf(IReadOnlyList<Order> orders)
     {
-        var ids = orders.Select(o => o.Id).ToList();
-        var restaurant = await db.Restaurants.AsNoTracking().SingleAsync(r => r.Id == db.RestaurantId);
+        var bills = await db.BillsOf(orders);
         var tableIds = orders.Select(o => o.TableId).Distinct().ToList();
         var tables = await db.Tables.AsNoTracking()
             .Where(t => tableIds.Contains(t.Id))
             .ToDictionaryAsync(t => t.Id, t => t.Label);
 
-        var rounds = (await db.Rounds
-                .Include(r => r.Lines).ThenInclude(l => l.Options)
-                .AsSplitQuery()
-                .AsNoTracking()
-                .Where(r => ids.Contains(r.OrderId))
-                .OrderBy(r => r.SentAt)
-                .ToListAsync())
-            .ToLookup(r => r.OrderId);
-
-        var payments = (await db.Payments.AsNoTracking()
-                .Where(p => ids.Contains(p.OrderId) && p.SetAsideAt == null)
-                .OrderBy(p => p.PaidAt)
-                .ThenBy(p => p.Id)
-                .ToListAsync())
-            .ToLookup(p => p.OrderId);
-
         return orders
-            .Select(o =>
-            {
-                var status = StatusOf(o);
-                var bill = Bill.Of(rounds[o.Id], BillQueries.RulesOf(o, restaurant), BillDiscount.Of(o));
-
-                return new OrderRow(
-                    o.Id,
-                    status,
-                    o.ClosedAt,
-                    tables[o.TableId],
-                    o.BillNumber,
-                    bill.TotalPoisha,
-                    payments[o.Id].Select(p => p.Method).Distinct().ToList());
-            })
+            .Select(o => new OrderRow(
+                o.Id,
+                StatusOf(o),
+                o.ClosedAt,
+                tables[o.TableId],
+                o.BillNumber,
+                bills[o.Id].Bill.TotalPoisha,
+                bills[o.Id].Payments.Select(p => p.Method).Distinct().ToList()))
             .ToList();
     }
 
     private static OrderRowStatus StatusOf(Order order) =>
-        order.ClosedAt is null ? OrderRowStatus.InProgress
-        : order.ClearedAt is not null ? OrderRowStatus.Cleared
-        : order.IsReopened ? OrderRowStatus.Reopened
-        : OrderRowStatus.Paid;
+        order.Status switch
+        {
+            OrderStatus.Open => OrderRowStatus.InProgress,
+            OrderStatus.Cleared => OrderRowStatus.Cleared,
+            OrderStatus.Reopened => OrderRowStatus.Reopened,
+            _ => OrderRowStatus.Paid,
+        };
 
 }

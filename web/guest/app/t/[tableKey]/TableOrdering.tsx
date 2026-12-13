@@ -9,10 +9,10 @@ import {
   copyRound,
   getBill,
   getPaidBill,
-  deviceTokenHeaders,
+  findLine,
+  lineKey,
   meTooFromRound,
   picked,
-  formatTaka,
   getJoined,
   getOpenedPlans,
   getTableMenu,
@@ -22,15 +22,12 @@ import {
   guestLimit,
   inLanguage,
   joinTable,
-  LIVE_HUB_PATH,
   MAX_NAME_LENGTH,
   MAX_LINES_PER_ROUND,
   MAX_PHONES_PER_ORDER,
   MAX_QUANTITY_PER_LINE,
   mirrorDeviceToken,
-  publishCart,
   ROUND_WAIT_SECONDS,
-  sendRound,
   TABLE_CODE_LENGTH,
   tableMessageText,
   type Bilingual,
@@ -52,35 +49,15 @@ import {
   type TableOrder,
   type WaiterCall,
 } from "@khaidai/api-client";
-import { billSums, ItemDetail, MenuSections, money, Quantity, whyNotOrderable, type Filters } from "../../menu/MenuParts";
+import { billSums, ItemDetail, MenuSections, money, Quantity, signedMoney, whyNotOrderable, type Filters } from "../../menu/MenuParts";
 import { digits, fill, LANGUAGE_KEY, WORDS, type Words } from "../../menu/words";
+import { useForAWhile } from "../../forAWhile";
+import { useLive } from "../../live";
+import { moveKeptCart, useCart } from "./cart";
 import { anythingChanged, ChoosePlanSheet, WhatChangedSheet } from "./ChoosePlan";
-
-/**
- * A Cart line: a Menu Item with its picked Options and note. The same picks and note add up on one line. A line from
- * a chosen Plan says who picked it, and stays apart from the same dish anyone else picked.
- */
-type CartLine = {
-  key: string;
-  menuItemId: string;
-  optionIds: string[];
-  note: string | null;
-  quantity: number;
-  pickedBy?: string | null;
-};
 
 /** How often the phone reads the Menu again while its Cart holds disabled lines, to see them come back. */
 const MENU_RECHECK_MS = 10_000;
-
-// rejected: the API refused the Round (its reason, in English, may be shown); overLimit: it hit one of Khaidai's spam
-// limits, which the Guest is told in their own language; unreachable: it may not have arrived.
-type SendState =
-  | { kind: "idle" }
-  | { kind: "sending" }
-  | { kind: "sent" }
-  | { kind: "rejected"; reason: string | null }
-  | { kind: "overLimit"; limit: GuestLimit; seconds: number | null }
-  | { kind: "unreachable" };
 
 // Whether this phone has joined the Table: unknown until the API says (or can't be reached; sending then tells).
 // "paid" once the Bill of the visit it joined was paid: the Order closed, and the phone only shows the paid Bill.
@@ -94,12 +71,7 @@ type Seat = "unknown" | "joined" | "needsCode" | "paid" | "removed" | "moving";
  */
 function seatOrFollow(tableKey: string, joined: Joined): Seat {
   if (joined.movedTo) {
-    const kept = localStorage.getItem(cartKey(tableKey));
-    if (kept) {
-      localStorage.setItem(cartKey(joined.movedTo), kept);
-      localStorage.removeItem(cartKey(tableKey));
-    }
-
+    moveKeptCart(tableKey, joined.movedTo);
     location.replace(`/t/${encodeURIComponent(joined.movedTo)}`);
 
     return "moving";
@@ -118,16 +90,8 @@ type TableOrderingProps = {
   menu: TableMenu;
 };
 
-/** The Guest's own choice of language, kept on the phone across visits. */
-
-/** The phone's Cart at one Table, kept on the phone so it survives a refresh or a dropped connection. */
-const cartKey = (tableKey: string) => `kd_cart:${tableKey}`;
-
 /** How long "Asha just picked …" stays up. */
 const PICK_STRIP_MS = 8000;
-
-/** How long the phone waits for picking to settle before it publishes its Cart to the Table. */
-const PUBLISH_DELAY_MS = 300;
 
 /** How long a notice about a Round ("Round 1 is Ready") stays up. */
 const NOTICE_MS = 8000;
@@ -214,9 +178,6 @@ const limitWords = (limit: GuestLimit, seconds: number | null, language: Languag
   return fill(text, { n: digits(n, language) });
 };
 
-const lineKey = (menuItemId: string, optionIds: string[], note: string | null, pickedBy: string | null = null) =>
-  JSON.stringify([menuItemId, [...optionIds].sort(), note ?? "", ...(pickedBy === null ? [] : [pickedBy])]);
-
 /** How many of each Menu Item a Cart holds, whatever its Options. */
 const countByItem = (lines: { menuItemId: string; quantity: number }[]) =>
   lines.reduce((counts, l) => counts.set(l.menuItemId, (counts.get(l.menuItemId) ?? 0) + l.quantity), new Map<string, number>());
@@ -235,19 +196,6 @@ function newestPick(before: GuestCart[], after: GuestCart[]): Omit<LatestPick, "
   return null;
 }
 
-/** The Cart this phone kept for the Table, or an empty one. */
-function keptCart(tableKey: string): CartLine[] {
-  try {
-    const kept = JSON.parse(localStorage.getItem(cartKey(tableKey)) ?? "[]") as CartLine[];
-
-    return Array.isArray(kept) ? kept : [];
-  } catch {
-    return [];
-  }
-}
-
-const toRequest = ({ menuItemId, quantity, optionIds, note }: CartLine): LineRequest => ({ menuItemId, quantity, optionIds, note });
-
 export function TableOrdering({ tableKey, menu: firstMenu }: TableOrderingProps) {
   // The Menu as the server rendered it, read again while the Cart holds lines that can't be ordered now.
   const [menu, setMenu] = useState(firstMenu);
@@ -255,9 +203,6 @@ export function TableOrdering({ tableKey, menu: firstMenu }: TableOrderingProps)
   // "Choose Plan" open, with the Plans this phone opened if read already; and what changed in the Plan just chosen.
   const [choosing, setChoosing] = useState<{ opened: OpenedPlan[] | null } | null>(null);
   const [changed, setChanged] = useState<ChosenPlan | null>(null);
-  const [cart, setCart] = useState<CartLine[]>([]);
-  const [cartKept, setCartKept] = useState(false);
-  const [state, setState] = useState<SendState>({ kind: "idle" });
   const [openItemId, setOpenItemId] = useState<string | null>(null);
   const [filters, setFilters] = useState<Filters>({ vegetarian: false, noBeef: false });
   const [tab, setTab] = useState<Tab>("menu");
@@ -266,19 +211,16 @@ export function TableOrdering({ tableKey, menu: firstMenu }: TableOrderingProps)
   const [paidBill, setPaidBill] = useState<PaidBill | null>(null);
   const [waiterCall, setWaiterCall] = useState<WaiterCall | null>(null);
   const [calling, setCalling] = useState(false);
-  const [callProblem, setCallProblem] = useState<string | null>(null);
+  const [callProblem, setCallProblem] = useForAWhile<string>(NOTICE_MS);
   // The Restaurant's messages to the Table, and the newest one that came while this phone watched, as a banner.
   const [messages, setMessages] = useState<TableMessage[]>([]);
   const [banner, setBanner] = useState<TableMessage | null>(null);
-  const [latestPick, setLatestPick] = useState<LatestPick | null>(null);
-  const [notice, setNotice] = useState<Notice | null>(null);
+  const [latestPick, setLatestPick] = useForAWhile<LatestPick>(PICK_STRIP_MS);
+  const [notice, setNotice] = useForAWhile<Notice>(NOTICE_MS);
   // What copying from a sent Round did: added to the Cart, and what it left out.
-  const [copyNote, setCopyNote] = useState<string | null>(null);
+  const [copyNote, setCopyNote] = useForAWhile<string>(NOTICE_MS);
   const [orderReadAt, setOrderReadAt] = useState(0);
   const now = useNow(10_000);
-
-  // The id of a Round that hasn't been confirmed yet; reused on Retry so the kitchen gets it once.
-  const [pendingRoundId, setPendingRoundId] = useState<string | null>(null);
 
   const items = useMemo(() => new Map(menu.categories.flatMap((c) => c.items).map((i) => [i.id, i])), [menu]);
   const openItem = (openItemId && items.get(openItemId)) || null;
@@ -305,47 +247,14 @@ export function TableOrdering({ tableKey, menu: firstMenu }: TableOrderingProps)
     return joined.kind === "ok" ? seatOrFollow(tableKey, joined.value) : "needsCode";
   }, [tableKey]);
 
-  // The Cart lives on the phone: back after a refresh, and kept as it changes.
-  useEffect(() => {
-    setCart(keptCart(tableKey));
-    setCartKept(true);
-  }, [tableKey]);
-
-  useEffect(() => {
-    if (cartKept) {
-      localStorage.setItem(cartKey(tableKey), JSON.stringify(cart));
-    }
-  }, [cart, cartKept, tableKey]);
-
-  /**
-   * Whether a Cart line can be ordered now. A line a chosen Plan brought in for a dish Sold Out or outside its
-   * Serving Hours is a disabled line: never sent and not in the total, until the dish can be ordered again.
-   */
-  const orderable = (line: CartLine) => {
-    const item = items.get(line.menuItemId);
-
-    return item !== undefined && canOrder(item);
-  };
-
-  const sendable = cart.filter(orderable);
-
-  // The rest of the Table sees the Cart as it changes, but not its disabled lines, which aren't going to the kitchen;
-  // only this phone publishes it, once picking settles. While a Round is sending, the Cart is on its way to the
-  // kitchen, and the Round takes its place for the Table.
-  const sending = state.kind === "sending";
-  const latestCart = useRef(sendable);
-  latestCart.current = sendable;
-  const republish = useCallback(() => void publishCart(tableKey, latestCart.current.map(toRequest)), [tableKey]);
-
-  useEffect(() => {
-    if (!cartKept || seat !== "joined" || sending) {
-      return;
-    }
-
-    const publish = setTimeout(republish, PUBLISH_DELAY_MS);
-
-    return () => clearTimeout(publish);
-  }, [cart, menu, cartKept, seat, sending, republish]);
+  const cart = useCart({
+    tableKey,
+    items,
+    publishing: seat === "joined",
+    onSent: () => void reloadOrder(),
+    onForbidden: async () => setSeat(await whereNow()),
+  });
+  const { state } = cart;
 
   // The Table's shared Order, reloaded on every hint; the others' newest pick shows for a moment. Hints come in
   // bursts, so only the newest reload counts: an older answer arriving late never undoes a newer one.
@@ -397,7 +306,7 @@ export function TableOrdering({ tableKey, menu: firstMenu }: TableOrderingProps)
 
       if (paid.kind === "ok") {
         setPaidBill(paid.value);
-        setCart([]);
+        cart.clear();
         setSeat("paid");
       } else {
         const seat = await whereNow();
@@ -430,26 +339,6 @@ export function TableOrdering({ tableKey, menu: firstMenu }: TableOrderingProps)
     setOrderReadAt(Date.now());
   }, [tableKey, whereNow]);
 
-  useEffect(() => {
-    if (!latestPick) {
-      return;
-    }
-
-    const hide = setTimeout(() => setLatestPick(null), PICK_STRIP_MS);
-
-    return () => clearTimeout(hide);
-  }, [latestPick]);
-
-  useEffect(() => {
-    if (!notice) {
-      return;
-    }
-
-    const hide = setTimeout(() => setNotice(null), NOTICE_MS);
-
-    return () => clearTimeout(hide);
-  }, [notice]);
-
   // "A waiter is coming" lasts until the Table may call again; then the bell is back, without waiting for a hint.
   const callAgainAt = waiterCall?.status === "Coming" ? Date.parse(waiterCall.callAgainAt) : null;
   useEffect(() => {
@@ -462,77 +351,21 @@ export function TableOrdering({ tableKey, menu: firstMenu }: TableOrderingProps)
     return () => clearTimeout(back);
   }, [callAgainAt, reloadOrder]);
 
+  // Once joined, the phone reads its Order at once, without waiting for the live client to load.
   useEffect(() => {
-    if (!callProblem) {
-      return;
+    if (seat === "joined") {
+      void reloadOrder();
     }
-
-    const hide = setTimeout(() => setCallProblem(null), NOTICE_MS);
-
-    return () => clearTimeout(hide);
-  }, [callProblem]);
-
-  useEffect(() => {
-    if (!copyNote) {
-      return;
-    }
-
-    const hide = setTimeout(() => setCopyNote(null), NOTICE_MS);
-
-    return () => clearTimeout(hide);
-  }, [copyNote]);
+  }, [seat, reloadOrder]);
 
   // Live updates: the hub only says the Table's Order changed; the phone reloads it, also on every (re)connect,
-  // when it publishes its Cart again too, should a publish have been lost while it was away. The live client loads
-  // after the first screen, so it never weighs on it.
-  useEffect(() => {
-    if (seat !== "joined") {
-      return;
-    }
-
-    let disposed = false;
-    let stop = () => {};
-
+  // when it publishes its Cart again too, should a publish have been lost while it was away.
+  useLive(seat === "joined" ? { what: "Table", tableKey } : null, (why) => {
     void reloadOrder();
-    void import("@microsoft/signalr").then(({ HubConnectionBuilder, HubConnectionState }) => {
-      if (disposed) {
-        return;
-      }
-
-      const hub = new HubConnectionBuilder()
-        .withUrl(LIVE_HUB_PATH, { headers: deviceTokenHeaders() })
-        .withAutomaticReconnect()
-        .build();
-
-      const watch = async () => {
-        await hub.invoke("WatchTable", tableKey);
-        if (!disposed) {
-          void reloadOrder();
-        }
-      };
-      const rewatch = async () => {
-        await watch();
-        if (!disposed) {
-          republish();
-        }
-      };
-
-      hub.on("changed", () => !disposed && void reloadOrder());
-      hub.onreconnected(() => void rewatch().catch(() => {}));
-      hub.start().then(watch).catch(() => {});
-
-      stop = () => {
-        if (hub.state !== HubConnectionState.Disconnected) {
-          void hub.stop();
-        }
-      };
-    });
-
-    return () => {
-      disposed = true;
-      stop();
-    };
-  }, [seat, tableKey, reloadOrder, republish]);
+    if ("watching" in why && why.watching === "again") {
+      cart.republish();
+    }
+  });
 
   // After the first render, so the server's HTML (in the Restaurant's default language) matches.
   useEffect(() => {
@@ -577,16 +410,7 @@ export function TableOrdering({ tableKey, menu: firstMenu }: TableOrderingProps)
     scrollTo(0, 0);
   };
 
-  const unitPrice = (line: CartLine) => {
-    const item = items.get(line.menuItemId);
-
-    return item ? picked(item, line.optionIds).unitPricePoisha : 0;
-  };
-
-  const count = sendable.reduce((sum, l) => sum + l.quantity, 0);
-  const total = sendable.reduce((sum, l) => sum + unitPrice(l) * l.quantity, 0);
-  // Disabled lines the Guest sees: a dish the Menu shows but that can't be ordered now.
-  const holdsDisabled = cart.some((l) => items.has(l.menuItemId) && !orderable(l));
+  const { count, totalPoisha, holdsDisabled } = cart;
 
   // While disabled lines wait in the Cart, the phone reads the Menu again now and then: a dish back on sale, or whose
   // Serving Hours began, comes back before the Guest sends. Not a hint, as live updates are elsewhere: Serving Hours
@@ -621,35 +445,8 @@ export function TableOrdering({ tableKey, menu: firstMenu }: TableOrderingProps)
       .filter((l) => l.menuItemId === menuItemId && !l.voided)
       .reduce((sum, l) => sum + l.quantity, 0);
 
-  /**
-   * Adds `delta` to the line with these picks and note, starting it if it isn't in the Cart yet; `pickedBy` for a
-   * line a chosen Plan brought in.
-   */
-  const changeLine = (
-    menuItemId: string,
-    optionIds: string[],
-    note: string | null,
-    delta: number,
-    pickedBy: string | null = null,
-  ) => {
-    setState({ kind: "idle" });
-    setPendingRoundId(null);
-
-    const key = lineKey(menuItemId, optionIds, note, pickedBy);
-    setCart((current) => {
-      const line = current.find((l) => l.key === key);
-      // A line stops at the most a Guest may send of it, however it is added to.
-      const quantity = Math.min((line?.quantity ?? 0) + delta, MAX_QUANTITY_PER_LINE);
-      const next = line
-        ? current.map((l) => (l.key === key ? { ...l, quantity } : l))
-        : [...current, { key, menuItemId, optionIds, note, quantity, pickedBy }];
-
-      return next.filter((l) => l.quantity > 0);
-    });
-  };
-
   /** "Me too": another Guest's unsent pick, with its Options, into this phone's Cart; their note stays theirs. */
-  const meToo = (line: LineRequest) => changeLine(line.menuItemId, line.optionIds, null, 1);
+  const meToo = (line: LineRequest) => cart.change({ menuItemId: line.menuItemId, optionIds: line.optionIds, note: null }, 1);
 
   /**
    * Copying from a sent Round ("+ Me too" on a line, or a whole Round): the server says what can be ordered now, it
@@ -663,7 +460,7 @@ export function TableOrdering({ tableKey, menu: firstMenu }: TableOrderingProps)
     }
 
     const { lines, skipped } = outcome.value;
-    lines.forEach((l) => changeLine(l.menuItemId, l.optionIds, l.note, l.quantity));
+    cart.add(lines);
     const left = skipped
       .map((s) => fill(words[`skipped${s.reason}`], { item: t(s.name) }))
       .join(", ");
@@ -677,17 +474,7 @@ export function TableOrdering({ tableKey, menu: firstMenu }: TableOrderingProps)
    */
   const choosePlan = (chosen: ChosenPlan) => {
     setChoosing(null);
-    setState({ kind: "idle" });
-    setPendingRoundId(null);
-    // Each pick takes its line's quantity, not adds to it: choosing the Plan again never doubles it.
-    setCart((current) =>
-      chosen.lines.reduce((next, l) => {
-        const key = lineKey(l.menuItemId, l.optionIds, null, l.pickedBy);
-        const line = { key, menuItemId: l.menuItemId, optionIds: l.optionIds, note: null, quantity: l.quantity, pickedBy: l.pickedBy };
-
-        return next.some((c) => c.key === key) ? next.map((c) => (c.key === key ? line : c)) : [...next, line];
-      }, current),
-    );
+    cart.choosePlan(chosen.lines);
     if (anythingChanged(chosen)) {
       setChanged(chosen);
     } else {
@@ -705,53 +492,12 @@ export function TableOrdering({ tableKey, menu: firstMenu }: TableOrderingProps)
     }
   };
 
-  // Disabled lines are never sent: they stay in the Cart, until the Guest removes them or they can be ordered.
-  const send = async () => {
-    const roundId = pendingRoundId ?? crypto.randomUUID();
-    setPendingRoundId(roundId);
-    setState({ kind: "sending" });
-
-    const sent = sendable.map((l) => l.key);
-    const outcome = await sendRound(tableKey, roundId, sendable.map(toRequest));
-
-    switch (outcome.kind) {
-      case "ok":
-        setCart((current) => current.filter((l) => !sent.includes(l.key)));
-        setPendingRoundId(null);
-        setState({ kind: "sent" });
-        void reloadOrder();
-        break;
-      case "unreachable":
-        // It may have arrived: Retry sends the same id, so the kitchen gets it once.
-        setState({ kind: "unreachable" });
-        break;
-      case "forbidden":
-        // The phone hasn't joined this visit (or the visit moved on): the Cart waits for the Table Code, or goes with
-        // the Order to the Table Staff moved it to.
-        setPendingRoundId(null);
-        setState({ kind: "idle" });
-        setSeat(await whereNow());
-        break;
-      default: {
-        // Refused: sending the same Cart again won't help, and a changed Cart is a new Round. The Cart stays, so a
-        // Guest told to wait, or to split their Round, sends it again as it is or once they've changed it.
-        setPendingRoundId(null);
-        const limit = outcome.kind === "rejected" ? guestLimit(outcome.limit) : null;
-        setState(
-          outcome.kind === "rejected" && limit
-            ? { kind: "overLimit", limit, seconds: outcome.retryAfterSeconds }
-            : { kind: "rejected", reason: "message" in outcome ? outcome.message : null },
-        );
-      }
-    }
-  };
-
   const sendLabel =
     state.kind === "sending"
       ? words.sending
       : state.kind === "unreachable"
         ? words.retry
-        : `${words.send} · ${count} · ${formatTaka(total)}`;
+        : `${words.send} · ${digits(count, language)} · ${signedMoney(totalPoisha, language)}`;
 
   /** A Menu row's control: a plain Menu Item is added in place; one with Option Groups opens to ask them. */
   const rowControl = (item: MenuItem) => {
@@ -768,14 +514,14 @@ export function TableOrdering({ tableKey, menu: firstMenu }: TableOrderingProps)
       );
     }
 
-    const plain = cart.find((l) => l.key === lineKey(item.id, [], null));
+    const plain = { menuItemId: item.id, optionIds: [], note: null };
 
     return (
       <Quantity
         addLabel={words.add}
         labels={{ add: `Add ${t(item.name)}`, more: `Add one more ${t(item.name)}`, less: `Remove one ${t(item.name)}` }}
-        quantity={plain?.quantity ?? 0}
-        onChange={(delta) => changeLine(item.id, [], null, delta)}
+        quantity={findLine(cart.lines, plain)?.quantity ?? 0}
+        onChange={(delta) => cart.change(plain, delta)}
       />
     );
   };
@@ -899,7 +645,7 @@ export function TableOrdering({ tableKey, menu: firstMenu }: TableOrderingProps)
           words={words}
           alreadyOrdered={alreadyOrdered(openItem.id)}
           onAdd={(optionIds, note) => {
-            changeLine(openItem.id, optionIds, note, 1);
+            cart.change({ menuItemId: openItem.id, optionIds, note }, 1);
             history.back();
           }}
         />
@@ -954,9 +700,9 @@ export function TableOrdering({ tableKey, menu: firstMenu }: TableOrderingProps)
             </button>
           )}
 
-          {ordering && cart.length > 0 && (
+          {ordering && cart.lines.length > 0 && (
             <section className="cart" aria-label={words.cart}>
-              {cart.map((line) => {
+              {cart.lines.map((line) => {
                 const item = items.get(line.menuItemId);
                 if (!item) {
                   return null;
@@ -969,7 +715,7 @@ export function TableOrdering({ tableKey, menu: firstMenu }: TableOrderingProps)
                 const whyNot = whyNotOrderable(item, language, words);
 
                 return (
-                  <div key={line.key} className={whyNot ? "line disabled" : "line"} data-testid="cart-line">
+                  <div key={lineKey(line)} className={whyNot ? "line disabled" : "line"} data-testid="cart-line">
                     <div>
                       <b>
                         {line.quantity > 1 && whyNot && `${digits(line.quantity, language)}× `}
@@ -985,7 +731,7 @@ export function TableOrdering({ tableKey, menu: firstMenu }: TableOrderingProps)
                         type="button"
                         className="link"
                         aria-label={`Remove ${which}`}
-                        onClick={() => changeLine(line.menuItemId, line.optionIds, line.note, -line.quantity, line.pickedBy ?? null)}
+                        onClick={() => cart.change(line, -line.quantity)}
                       >
                         {words.removeLine}
                       </button>
@@ -995,7 +741,7 @@ export function TableOrdering({ tableKey, menu: firstMenu }: TableOrderingProps)
                         labels={{ add: `${which}: one more`, more: `${which}: one more`, less: `${which}: one less` }}
                         quantity={line.quantity}
                         max={MAX_QUANTITY_PER_LINE}
-                        onChange={(delta) => changeLine(line.menuItemId, line.optionIds, line.note, delta, line.pickedBy ?? null)}
+                        onChange={(delta) => cart.change(line, delta)}
                       />
                     )}
                   </div>
@@ -1030,7 +776,7 @@ export function TableOrdering({ tableKey, menu: firstMenu }: TableOrderingProps)
             <TableCodeEntry tableKey={tableKey} language={language} words={words} onJoined={() => void joined()} />
           ) : (
             ordering && (
-              <button className="send" disabled={count === 0 || state.kind === "sending"} onClick={send}>
+              <button className="send" disabled={count === 0 || state.kind === "sending"} onClick={() => void cart.send()}>
                 {sendLabel}
               </button>
             )
@@ -1204,7 +950,7 @@ function PaidBillPage({ bill, language, words }: { bill: PaidBill; language: Lan
         {sums.map((sum) => (
           <div key={sum.label} className={sum.className ? `row ${sum.className}` : "row"} data-testid="bill-sum">
             <span>{sum.label}</span>
-            <span>{sum.poisha < 0 ? `−${money(-sum.poisha, language)}` : money(sum.poisha, language)}</span>
+            <span>{signedMoney(sum.poisha, language)}</span>
           </div>
         ))}
       </div>
@@ -1288,7 +1034,7 @@ function BillTab({
         {sums.map((sum) => (
           <div key={sum.label} className={sum.className ? `row ${sum.className}` : "row"} data-testid="bill-sum">
             <span>{sum.label}</span>
-            <span>{sum.poisha < 0 ? `−${money(-sum.poisha, language)}` : money(sum.poisha, language)}</span>
+            <span>{signedMoney(sum.poisha, language)}</span>
           </div>
         ))}
       </div>

@@ -464,6 +464,10 @@ export function MenuSections({
 export const money = (poisha: number, language: Language) =>
   language === "bn" ? toBanglaDigits(formatTaka(poisha)) : formatTaka(poisha);
 
+/** An amount that may be taken off, such as a Discount: "−৳50", with the minus before the taka sign. */
+export const signedMoney = (poisha: number, language: Language) =>
+  poisha < 0 ? `−${money(-poisha, language)}` : money(poisha, language);
+
 /** The sums of a Bill, or of a Plan's Estimated Bill, which never has a Discount. */
 export type BillSumsOf = {
   subtotalPoisha: number;

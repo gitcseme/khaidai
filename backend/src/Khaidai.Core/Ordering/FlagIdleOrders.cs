@@ -28,8 +28,8 @@ public sealed class FlagIdleOrders(
         var due = now - restaurant.IdleLimit;
 
         var idle = await db.Orders
-            .Where(o => o.ClosedAt == null
-                        && o.FlaggedIdleAt == null
+            .Open()
+            .Where(o => o.FlaggedIdleAt == null
                         && db.Rounds.Where(r => r.OrderId == o.Id).Max(r => r.SentAt) <= due)
             .ToListAsync();
         if (idle.Count == 0)
@@ -37,7 +37,7 @@ public sealed class FlagIdleOrders(
             return;
         }
 
-        idle.ForEach(o => o.FlaggedIdleAt = now);
+        idle.ForEach(o => o.FlagIdle(now));
         await db.SaveChangesAsync();
         await ManagerAlerts.Notify(db);
     }

@@ -1,5 +1,4 @@
 import { useEffect, useState, type FormEvent } from "react";
-import { HubConnectionBuilder, HubConnectionState } from "@microsoft/signalr";
 import {
   addTable,
   deleteTable,
@@ -7,7 +6,6 @@ import {
   getTables,
   getWaiterCalls,
   goToWaiterCall,
-  LIVE_HUB_PATH,
   MAX_TABLE_MESSAGE_LENGTH,
   QR_CARDS_PATH,
   sendTableMessage,
@@ -20,6 +18,7 @@ import {
   type TableMessagePreset,
 } from "@khaidai/api-client";
 import { Field, Problem, useSubmit } from "./forms";
+import { useLive } from "./live";
 import { Loaded, useOutcome, useScreenData } from "./outcomes";
 import { pathOf } from "./routes";
 import { useRinging, useSound } from "./shift";
@@ -50,39 +49,12 @@ const lightsOff = async (): Promise<Outcome<Lights>> => ({ kind: "ok", value: no
 function useLights(answers: boolean, onChanged: () => Promise<void>) {
   const { state, reload } = useOutcome(answers ? loadLights : lightsOff);
 
-  useEffect(() => {
-    if (!answers) {
-      return;
-    }
+  const live = useLive(answers ? { what: "BillRequests" } : null, () => {
+    void reload();
+    void onChanged();
+  });
 
-    let disposed = false;
-    const hub = new HubConnectionBuilder().withUrl(LIVE_HUB_PATH).withAutomaticReconnect().build();
-    const watch = async () => {
-      await hub.invoke("WatchBillRequests");
-      if (!disposed) {
-        void reload();
-        void onChanged();
-      }
-    };
-
-    hub.on("changed", () => {
-      if (!disposed) {
-        void reload();
-        void onChanged();
-      }
-    });
-    hub.onreconnected(() => void watch().catch(() => {}));
-    hub.start().then(watch).catch(() => {});
-
-    return () => {
-      disposed = true;
-      if (hub.state !== HubConnectionState.Disconnected) {
-        void hub.stop();
-      }
-    };
-  }, [answers, reload, onChanged]);
-
-  return { lights: state.kind === "ok" ? state.value : noLights, reload };
+  return { lights: state.kind === "ok" ? state.value : noLights, reload, live };
 }
 
 /**
@@ -97,7 +69,7 @@ export function Tables({ me }: { me: StaffMe }) {
   // Waiters, Cashiers, Managers and Owners open a Table's Order, to send Rounds for its Guests.
   const serves = me.permissions.includes("SubmitRoundsForGuests");
   const answers = me.permissions.includes("WaiterCalls");
-  const { lights, reload: reloadLights } = useLights(answers, reload);
+  const { lights, reload: reloadLights, live } = useLights(answers, reload);
   const sound = useSound();
   const ringing = lights.calls.some((c) => c.goingBy === null);
   useRinging(ringing, sound.ring);
@@ -121,6 +93,11 @@ export function Tables({ me }: { me: StaffMe }) {
     <Loaded state={state} loading="Loading the Tables…">
       {(tables) => (
         <main className="tables">
+          {answers && !live && (
+            <div className="offline" role="alert">
+              Offline · Tables won't light up until the connection is back
+            </div>
+          )}
           <h1>Tables</h1>
           <p className="hint">Tell Guests their Table's code when they sit down. It changes after every visit.</p>
 

@@ -46,21 +46,21 @@ public sealed record TableMessageWords
 /// <summary>A Table Message as every phone at the Table reads it; no Staff name reaches the phones.</summary>
 public sealed record GuestTableMessage(Guid Id, TableMessagePreset? Preset, string? Text, DateTimeOffset SentAt);
 
-/// <summary>A Table Message went to <paramref name="Visit"/>: its phones are told.</summary>
-public sealed record TableMessageSent(TableVisit Visit);
+/// <summary>A Table Message went to the phones of the Table's <paramref name="Visit"/>.</summary>
+public sealed record TableMessageSent(TableVisit Visit) : Happening;
 
 /// <summary>
 /// Table Messages: any Staff member sends a preset or a short text from a Table's card to every phone there, at most
 /// <see cref="TableMessage.MaxPerTable"/> to one Table within <see cref="TableMessage.LimitWindow"/>. The unit of work
 /// is scoped to the Restaurant already.
 /// </summary>
-public sealed class TableMessages(KhaidaiDb db, TableJoining joining, TimeProvider clock)
+public sealed class TableMessages(KhaidaiDb db, IHappenings happenings, TimeProvider clock)
 {
     /// <summary>
     /// Sends the message to every phone on the Table's current visit. A Table no phone has joined is refused: the
     /// message would wait on the visit and greet whoever sits down next.
     /// </summary>
-    public async Task<Outcome<TableMessageSent>> Send(Guid tableId, TableMessageWords words, StaffHand by)
+    public async Task<Outcome<Saved>> Send(Guid tableId, TableMessageWords words, StaffHand by)
     {
         // Messages to one Table are counted one after another, however many Staff send at once.
         await using var transaction = await db.Database.BeginTransactionAsync();
@@ -94,25 +94,18 @@ public sealed class TableMessages(KhaidaiDb db, TableJoining joining, TimeProvid
         });
         await db.SaveChangesAsync();
         await transaction.CommitAsync();
+        await happenings.Tell(new TableMessageSent(new TableVisit(table.VisitId)));
 
-        return new TableMessageSent(new TableVisit(table.VisitId));
+        return Saved.Now;
     }
 
-    /// <summary>Every message of the Table's current visit, oldest first, or why this phone may not read them.</summary>
-    public async Task<Outcome<List<GuestTableMessage>>> AtTable(string tableKey, string deviceToken)
-    {
-        var table = await db.Tables.SingleAsync(t => t.Key == tableKey);
-        if (await joining.PhoneAt(table, deviceToken) is null)
-        {
-            return TableJoining.NotJoined;
-        }
-
-        return await db.TableMessages
-            .Where(m => m.VisitId == table.VisitId)
+    /// <summary>Every message of the seated phone's Table's current visit, oldest first.</summary>
+    public Task<List<GuestTableMessage>> AtTable(SeatedPhone seated) =>
+        db.TableMessages
+            .Where(m => m.VisitId == seated.Table.VisitId)
             .OrderBy(m => m.SentAt)
             .Select(m => new GuestTableMessage(m.Id, m.Preset, m.Text, m.SentAt))
             .ToListAsync();
-    }
 
     /// <summary>Refuses a message over the Table's limit, saying how long until the oldest drops out of the window.</summary>
     private async Task<Refusal?> TooSoon(Table table, DateTimeOffset now)

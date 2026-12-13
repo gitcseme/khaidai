@@ -1,7 +1,4 @@
 using System.Net.Http.Json;
-using System.Threading.Channels;
-using Microsoft.AspNetCore.Http.Connections;
-using Microsoft.AspNetCore.SignalR.Client;
 
 namespace Khaidai.Api.Tests.Harness;
 
@@ -81,49 +78,12 @@ public static class OrderCorrections
 }
 
 /// <summary>A Table's Order open in the Staff app, listening for its Restaurant's hints that Rounds changed.</summary>
-public sealed class TableOrderScreen : IAsyncDisposable
+public sealed class TableOrderScreen : LiveScreen
 {
-    private readonly HubConnection _hub;
-    private readonly Channel<string> _hints = Channel.CreateUnbounded<string>();
-
-    private TableOrderScreen(HubConnection hub) => _hub = hub;
-
-    public static async Task<TableOrderScreen> Open(KhaidaiApp app, StaffDevice device)
+    private TableOrderScreen()
     {
-        var hub = new HubConnectionBuilder()
-            .WithUrl(new Uri(app.Server.BaseAddress, "/hubs/live"), o =>
-            {
-                o.HttpMessageHandlerFactory = _ => device.Handler();
-                o.Transports = HttpTransportType.LongPolling;
-            })
-            .Build();
-
-        var screen = new TableOrderScreen(hub);
-        hub.On<Hint>("changed", h => screen._hints.Writer.TryWrite(h.Topic));
-
-        try
-        {
-            await hub.StartAsync();
-            await hub.InvokeAsync("WatchTableOrders");
-        }
-        catch
-        {
-            await hub.DisposeAsync();
-            throw;
-        }
-
-        return screen;
     }
 
-    /// <summary>Waits for the next "something changed" hint pushed to this screen.</summary>
-    public async Task<string> NextHint()
-    {
-        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
-
-        return await _hints.Reader.ReadAsync(timeout.Token);
-    }
-
-    public async ValueTask DisposeAsync() => await _hub.DisposeAsync();
-
-    private sealed record Hint(string Topic);
+    public static Task<TableOrderScreen> Open(KhaidaiApp app, StaffDevice device) =>
+        Watch(new TableOrderScreen(), app, device, "WatchTableOrders");
 }

@@ -7,6 +7,9 @@
   "scripts": {
     "typecheck": "tsc -p ."
   },
+  "dependencies": {
+    "@microsoft/signalr": "^11.0.0"
+  },
   "devDependencies": {
     "typescript": "^7.0.2"
   }

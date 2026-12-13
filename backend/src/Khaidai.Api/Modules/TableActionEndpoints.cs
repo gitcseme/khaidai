@@ -1,8 +1,6 @@
 using System.Security.Claims;
-using Khaidai.Core;
 using Khaidai.Core.Ordering;
 using Khaidai.Core.Staff;
-using Khaidai.Core.Tenancy;
 
 namespace Khaidai.Api.Modules;
 
@@ -42,84 +40,27 @@ public static class TableActionEndpoints
     /// <param name="ToTableId">A free Table: no open Order, and no Guests joined to it.</param>
     public sealed record MoveRequest(Guid ToTableId);
 
-    /// <summary>
-    /// A move tells what a Round tells, the Kitchen, the Staff screens and the visit's phones, which reload to find
-    /// their Order at its new Table; and the screens that light Tables up, should it have asked for the Bill.
-    /// </summary>
-    private static async Task<IResult> MoveOrder(
-        Guid tableId,
-        MoveRequest request,
-        TableActions actions,
-        LiveHints hints)
-    {
-        var outcome = await actions.Move(tableId, request.ToTableId);
+    private static Task<IResult> MoveOrder(Guid tableId, MoveRequest request, TableActions actions) =>
+        actions.Move(tableId, request.ToTableId).Answer(_ => Results.NoContent());
 
-        if (outcome is Outcome<OrderMoved>.Done { Value: var moved })
-        {
-            await hints.RoundChanged(moved.RestaurantId, moved.Visit);
-            await hints.BillRequestsChanged(moved.RestaurantId);
-        }
-
-        return outcome.Answer(_ => Results.NoContent());
-    }
-
-    /// <summary>A new Table Code tells the Tables screens, which show it to Staff to tell the Guests.</summary>
-    private static async Task<IResult> NewTableCode(
-        Guid tableId,
-        ClaimsPrincipal user,
-        TableActions actions,
-        LiveHints hints,
-        IConfiguration config)
-    {
-        var outcome = await actions.NewCode(tableId);
-
-        if (outcome is Outcome<Table>.Done)
-        {
-            await hints.TableCodesChanged(user.StaffRestaurantId());
-        }
-
-        return outcome.Answer(t => Results.Ok(TableEndpoints.ToDto(t, config)));
-    }
+    private static Task<IResult> NewTableCode(Guid tableId, TableActions actions, IConfiguration config) =>
+        actions.NewCode(tableId).Answer(t => Results.Ok(TableEndpoints.ToDto(t, config)));
 
     /// <summary>A phone joined to a Table's visit, by the display name its Guest picked.</summary>
     public sealed record JoinedPhoneDto(Guid Id, string Name, DateTimeOffset JoinedAt);
 
-    /// <summary>The removed phone, like every other at the Table, reloads, and finds it is no longer linked.</summary>
-    private static async Task<IResult> RemovePhone(
+    private static Task<IResult> RemovePhone(
         Guid tableId,
         Guid phoneId,
         ReasonRequest request,
         ClaimsPrincipal user,
-        TableActions actions,
-        LiveHints hints)
-    {
-        var outcome = await actions.RemovePhone(tableId, phoneId, request.Reason, user.StaffHand());
+        TableActions actions) =>
+        actions.RemovePhone(tableId, phoneId, request.Reason, user.StaffHand()).Answer(_ => Results.NoContent());
 
-        if (outcome is Outcome<TableVisit>.Done { Value: var visit })
-        {
-            await hints.TableChanged(visit);
-        }
-
-        return outcome.Answer(_ => Results.NoContent());
-    }
-
-    /// <summary>
-    /// Clear Table tells what paying a Bill tells: the Kitchen, the Staff screens and the visit's phones.
-    /// </summary>
-    private static async Task<IResult> ClearTable(
+    private static Task<IResult> ClearTable(
         Guid tableId,
         ReasonRequest request,
         ClaimsPrincipal user,
-        TableActions actions,
-        LiveHints hints)
-    {
-        var outcome = await actions.Clear(tableId, request.Reason, user.StaffHand());
-
-        if (outcome is Outcome<TableCleared>.Done { Value: var cleared })
-        {
-            await hints.OrderClosed(cleared.RestaurantId, cleared.ClosedVisit);
-        }
-
-        return outcome.Answer(_ => Results.NoContent());
-    }
+        TableActions actions) =>
+        actions.Clear(tableId, request.Reason, user.StaffHand()).Answer(_ => Results.NoContent());
 }

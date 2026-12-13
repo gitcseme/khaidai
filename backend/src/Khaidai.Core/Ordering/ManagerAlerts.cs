@@ -23,6 +23,12 @@ public sealed record AlertsView(
     IReadOnlyList<LateWaiterCall> LateWaiterCalls);
 
 /// <summary>
+/// A worker's job raised something for the Restaurant's Manager screens: a late Round, a late Waiter Call or an Idle
+/// Order. The API hears of it on <see cref="ManagerAlerts.Channel"/>.
+/// </summary>
+public sealed record AlertsRaised(Guid RestaurantId) : Happening;
+
+/// <summary>
 /// What Manager screens raise so that nothing waits unnoticed. The worker's jobs decide what is raised (see
 /// <see cref="EscalateLateRounds"/>, <see cref="EscalateLateWaiterCalls"/> and <see cref="FlagIdleOrders"/>); the
 /// unit of work here is scoped to the Restaurant already.
@@ -47,10 +53,9 @@ public sealed class ManagerAlerts(KhaidaiDb db, TimeProvider clock)
         // Raised Rounds stay on the list only while they still wait: Accepting one (or Voiding it) takes it off.
         var raised = await (
                 from round in db.Rounds
-                join order in db.Orders on round.OrderId equals order.Id
+                join order in db.Orders.Open() on round.OrderId equals order.Id
                 join table in db.Tables on order.TableId equals table.Id
-                where order.ClosedAt == null
-                      && round.EscalatedAt != null
+                where round.EscalatedAt != null
                       && round.VoidedAt == null
                       && round.SentAt <= lateSince
                 orderby round.SentAt
@@ -59,9 +64,9 @@ public sealed class ManagerAlerts(KhaidaiDb db, TimeProvider clock)
             .ToListAsync();
 
         var idle = await (
-                from order in db.Orders
+                from order in db.Orders.Open()
                 join table in db.Tables on order.TableId equals table.Id
-                where order.ClosedAt == null && order.FlaggedIdleAt != null
+                where order.FlaggedIdleAt != null
                 let lastRoundAt = db.Rounds.Where(r => r.OrderId == order.Id).Max(r => r.SentAt)
                 where lastRoundAt <= idleSince
                 orderby lastRoundAt

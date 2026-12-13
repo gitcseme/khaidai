@@ -29,18 +29,15 @@ public sealed record StaffBill(
 
 /// <summary>
 /// A Payment was recorded. When it settled the Bill (<paramref name="BillNumber"/> set), the Order closed, and the
-/// Table moved on to a new visit with <paramref name="NewTableCode"/>; <paramref name="ClosedVisit"/> is the visit
-/// whose phones are told.
+/// Table moved on to a new visit with <paramref name="NewTableCode"/>.
 /// </summary>
-public sealed record PaymentRecorded(
-    Guid RestaurantId,
-    long OwedPoisha,
-    int? BillNumber,
-    string? NewTableCode,
-    TableVisit ClosedVisit)
+public sealed record PaymentRecorded(long OwedPoisha, int? BillNumber, string? NewTableCode)
 {
     public bool Paid => BillNumber is not null;
 }
+
+/// <summary>A Payment was taken toward a Bill that is still owed on.</summary>
+public sealed record PaymentTaken(Guid RestaurantId) : Happening;
 
 /// <summary>
 /// The Cashier settles a Table's Bill with one or more Payments. The Payment that brings them to the total pays the
@@ -48,15 +45,8 @@ public sealed record PaymentRecorded(
 /// the Table with a new Table Code, so every phone of the visit is unlinked. The unit of work is scoped to the
 /// Restaurant already.
 /// </summary>
-public sealed class BillPayments(KhaidaiDb db, TimeProvider clock)
+public sealed class BillPayments(KhaidaiDb db, IHappenings happenings, TimeProvider clock)
 {
-    /// <summary>Above this total, in poisha (Tk 25,000), a Bill needs the buyer's name and BIN.</summary>
-    public const long BuyerRequiredAbovePoisha = 2_500_000;
-
-    public const int MaxVatChallanLength = 40;
-
-    public const int MaxBuyerNameLength = 100;
-
     private static readonly Refusal UnknownMethod = Refusal.Invalid("A Payment is cash or card.");
 
     private static readonly Refusal NoAmount = Refusal.Invalid("A Payment needs an amount.");
@@ -64,10 +54,10 @@ public sealed class BillPayments(KhaidaiDb db, TimeProvider clock)
     private static readonly Refusal BadBin = Refusal.Invalid("A BIN is 9 or 13 digits.");
 
     private static readonly Refusal LongChallan =
-        Refusal.Invalid($"A VAT challan number has at most {MaxVatChallanLength} characters.");
+        Refusal.Invalid($"A VAT challan number has at most {Order.MaxVatChallanLength} characters.");
 
     private static readonly Refusal LongBuyerName =
-        Refusal.Invalid($"A buyer's name has at most {MaxBuyerNameLength} characters.");
+        Refusal.Invalid($"A buyer's name has at most {Order.MaxBuyerNameLength} characters.");
 
     private static readonly Refusal NoBuyer = Refusal.Invalid("A Bill over Tk 25,000 needs the buyer's name and BIN.");
 
@@ -84,12 +74,9 @@ public sealed class BillPayments(KhaidaiDb db, TimeProvider clock)
             return Refusal.NotFound();
         }
 
-        var restaurant = await db.Restaurants.AsNoTracking().SingleAsync(r => r.Id == db.RestaurantId);
-        var order = await db.Orders.AsNoTracking().SingleOrDefaultAsync(o => o.TableId == table.Id && o.ClosedAt == null);
+        var order = await db.Orders.AsNoTracking().OpenAt(table.Id).SingleOrDefaultAsync();
 
-        return order is null
-            ? new StaffBill(Bill.Of([], BillRules.Of(restaurant)), false, [], 0, 0, false)
-            : await StaffBillOf(order, restaurant);
+        return await StaffBillOf(order);
     }
 
     /// <summary>
@@ -103,24 +90,20 @@ public sealed class BillPayments(KhaidaiDb db, TimeProvider clock)
             return Refusal.NotFound();
         }
 
-        var restaurant = await db.Restaurants.AsNoTracking().SingleAsync(r => r.Id == db.RestaurantId);
-
-        return await StaffBillOf(order, restaurant);
+        return await StaffBillOf(order);
     }
 
-    private async Task<StaffBill> StaffBillOf(Order order, Restaurant restaurant)
+    private async Task<StaffBill> StaffBillOf(Order? order)
     {
-        var bill = await db.BillOf(order, restaurant);
-        var payments = await db.PaymentsOf(order.Id);
-        var paid = payments.Sum(p => p.AmountPoisha);
+        var bill = await db.BillOf(order);
 
         return new StaffBill(
-            bill,
-            order.BillRequestedAt is not null,
-            payments,
-            paid,
-            bill.TotalPoisha - paid,
-            bill.TotalPoisha > BuyerRequiredAbovePoisha);
+            bill.Bill,
+            order?.BillRequestedAt is not null,
+            bill.Payments,
+            bill.PaidPoisha,
+            bill.OwedPoisha,
+            bill.BuyerRequired);
     }
 
     /// <summary>
@@ -144,13 +127,13 @@ public sealed class BillPayments(KhaidaiDb db, TimeProvider clock)
             return Refusal.NotFound();
         }
 
-        if (await db.Orders.SingleOrDefaultAsync(o => o.TableId == table.Id && o.ClosedAt == null) is not { } order)
+        if (await db.Orders.OpenAt(table.Id).SingleOrDefaultAsync() is not { } order)
         {
             return Refusal.Conflict($"Table {table.Label} has no open Order to pay.");
         }
 
         var restaurant = (await db.Restaurants.LockSingleOrDefault(r => r.Id, db.RestaurantId))!;
-        var owed = await Take(order, restaurant, payment, by);
+        var owed = await Take(order, payment, by);
         if (owed.Refusal is { } refusal)
         {
             return refusal;
@@ -160,18 +143,16 @@ public sealed class BillPayments(KhaidaiDb db, TimeProvider clock)
         var settles = owed.LeftPoisha == 0;
         if (settles)
         {
-            PayBill(order, restaurant, clock.GetUtcNow());
+            restaurant.LastBillNumber++;
+            order.Pay(restaurant.LastBillNumber, restaurant, clock.GetUtcNow());
             table.StartNewVisit();
         }
 
         await db.SaveChangesAsync();
         await transaction.CommitAsync();
 
-        return new PaymentRecorded(
-            db.RestaurantId,
-            owed.LeftPoisha,
-            order.BillNumber,
-            settles ? table.Code : null,
+        return await Recorded(
+            new PaymentRecorded(owed.LeftPoisha, order.BillNumber, settles ? table.Code : null),
             closedVisit);
     }
 
@@ -187,7 +168,8 @@ public sealed class BillPayments(KhaidaiDb db, TimeProvider clock)
         }
 
         var tableOfOpenOrder = await db.Orders
-            .Where(o => o.Id == orderId && o.ClosedAt == null)
+            .Open()
+            .Where(o => o.Id == orderId)
             .Select(o => (Guid?)o.TableId)
             .SingleOrDefaultAsync();
         if (tableOfOpenOrder is { } tableId)
@@ -201,28 +183,36 @@ public sealed class BillPayments(KhaidaiDb db, TimeProvider clock)
             return Refusal.NotFound();
         }
 
-        var restaurant = await db.Restaurants.AsNoTracking().SingleAsync(r => r.Id == db.RestaurantId);
-        var owed = await Take(order, restaurant, payment, by);
+        var owed = await Take(order, payment, by);
         if (owed.Refusal is { } refusal)
         {
             return refusal;
         }
 
-        // Settled again, it keeps the date and time it was first paid, as it keeps its number: it closed then.
         if (owed.LeftPoisha == 0)
         {
-            order.PaidAt = order.ClosedAt;
+            order.SettleAgain();
         }
 
         await db.SaveChangesAsync();
         await transaction.CommitAsync();
 
-        return new PaymentRecorded(
-            db.RestaurantId,
-            owed.LeftPoisha,
-            order.BillNumber,
-            NewTableCode: null,
+        return await Recorded(
+            new PaymentRecorded(owed.LeftPoisha, order.BillNumber, NewTableCode: null),
             new TableVisit(order.VisitId));
+    }
+
+    /// <summary>
+    /// Once saved, a Payment that paid the Bill (it has its number) closed the Order of <paramref name="visit"/>;
+    /// any other was taken toward what is still owed.
+    /// </summary>
+    private async Task<Outcome<PaymentRecorded>> Recorded(PaymentRecorded recorded, TableVisit visit)
+    {
+        await happenings.Tell(recorded.Paid
+            ? new OrderClosed(db.RestaurantId, visit)
+            : new PaymentTaken(db.RestaurantId));
+
+        return recorded;
     }
 
     /// <summary>What is left to pay after a Payment, or why it can't be taken.</summary>
@@ -232,10 +222,10 @@ public sealed class BillPayments(KhaidaiDb db, TimeProvider clock)
     /// Adds the Payment toward the Order's Bill, not yet saved, unless it is more than is owed, or it settles a Bill
     /// over Tk 25,000 without the buyer.
     /// </summary>
-    private async Task<Owed> Take(Order order, Restaurant restaurant, PaymentToRecord payment, StaffHand by)
+    private async Task<Owed> Take(Order order, PaymentToRecord payment, StaffHand by)
     {
-        var bill = await db.BillOf(order, restaurant);
-        var owed = bill.TotalPoisha - (await db.PaymentsOf(order.Id)).Sum(p => p.AmountPoisha);
+        var bill = await db.BillOf(order);
+        var owed = bill.OwedPoisha;
         if (owed <= 0)
         {
             return new Owed(owed, NothingOwed);
@@ -246,12 +236,10 @@ public sealed class BillPayments(KhaidaiDb db, TimeProvider clock)
             return new Owed(owed, Refusal.Invalid($"Tk {Taka(owed)} is still owed; a Payment can't be more."));
         }
 
-        order.VatChallanNumber = Clean(payment.VatChallanNumber) ?? order.VatChallanNumber;
-        order.BuyerName = Clean(payment.BuyerName) ?? order.BuyerName;
-        order.BuyerBin = Clean(payment.BuyerBin) ?? order.BuyerBin;
+        order.NoteBillDetails(Clean(payment.VatChallanNumber), Clean(payment.BuyerName), Clean(payment.BuyerBin));
 
         var settles = payment.AmountPoisha == owed;
-        if (settles && bill.TotalPoisha > BuyerRequiredAbovePoisha && (order.BuyerName is null || order.BuyerBin is null))
+        if (settles && bill.BuyerRequired && (order.BuyerName is null || order.BuyerBin is null))
         {
             return new Owed(owed, NoBuyer);
         }
@@ -287,23 +275,10 @@ public sealed class BillPayments(KhaidaiDb db, TimeProvider clock)
         var challan = Clean(payment.VatChallanNumber);
         var buyerBin = Clean(payment.BuyerBin);
 
-        return challan?.Length > MaxVatChallanLength ? LongChallan
-            : Clean(payment.BuyerName)?.Length > MaxBuyerNameLength ? LongBuyerName
+        return challan?.Length > Order.MaxVatChallanLength ? LongChallan
+            : Clean(payment.BuyerName)?.Length > Order.MaxBuyerNameLength ? LongBuyerName
             : buyerBin is not null && !IsWellFormedBin(buyerBin) ? BadBin
             : null;
-    }
-
-    /// <summary>Gives the Bill the Restaurant's next number, keeps its rules as they are now, and closes the Order.</summary>
-    private static void PayBill(Order order, Restaurant restaurant, DateTimeOffset now)
-    {
-        restaurant.LastBillNumber++;
-        order.BillNumber = restaurant.LastBillNumber;
-        order.PaidAt = now;
-        order.ClosedAt = now;
-        order.PaidVatPercent = restaurant.VatPercent;
-        order.PaidPricesIncludeVat = restaurant.PricesIncludeVat;
-        order.PaidServiceChargePercent = restaurant.ServiceChargePercent;
-        order.PaidRestaurantBin = restaurant.Bin;
     }
 
     private Task<Table?> TableInUse(Guid tableId) =>

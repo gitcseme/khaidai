@@ -1,5 +1,4 @@
 using System.Security.Claims;
-using Khaidai.Core;
 using Khaidai.Core.Ordering;
 using Khaidai.Core.Staff;
 
@@ -32,17 +31,20 @@ public static class WaiterCallEndpoints
 
     public static void MapWaiterCalls(this IEndpointRouteBuilder app)
     {
-        var table = app.MapTableGroup();
+        var seated = app.MapSeatedPhoneGroup();
 
-        table.MapGet("/waiter-call", async (string tableKey, HttpContext http, WaiterCalls calls) =>
-            await calls.AtTable(tableKey, http.DeviceToken())
-                .Answer(c => Results.Ok(new WaiterCallDto(c.Status.ToString(), c.By, c.Mine, c.CallAgainAt))));
+        seated.MapGet("/waiter-call", async (HttpContext http, WaiterCalls calls) =>
+        {
+            var c = await calls.AtTable(http.SeatedPhone());
 
-        table.MapPost("/waiter-call", async (string tableKey, HttpContext http, WaiterCalls calls, LiveHints hints) =>
-            await HintAndAnswer(await calls.Call(tableKey, http.DeviceToken()), hints));
+            return Results.Ok(new WaiterCallDto(c.Status.ToString(), c.By, c.Mine, c.CallAgainAt));
+        });
 
-        table.MapDelete("/waiter-call", async (string tableKey, HttpContext http, WaiterCalls calls, LiveHints hints) =>
-            await HintAndAnswer(await calls.Cancel(tableKey, http.DeviceToken()), hints));
+        seated.MapPost("/waiter-call", (HttpContext http, WaiterCalls calls) =>
+            calls.Call(http.SeatedPhone()).Answer(_ => Results.NoContent()));
+
+        seated.MapDelete("/waiter-call", (HttpContext http, WaiterCalls calls) =>
+            calls.Cancel(http.SeatedPhone()).Answer(_ => Results.NoContent()));
 
         // The signed-in Staff member's own Restaurant: the session decides, never the URL.
         var staff = app.MapStaffGroup("/api/staff/waiter-calls").RequirePermission(StaffPermission.WaiterCalls);
@@ -51,20 +53,8 @@ public static class WaiterCallEndpoints
 
         staff.MapPost(
             "/{callId:guid}/going",
-            async (Guid callId, ClaimsPrincipal user, WaiterCalls calls, LiveHints hints) =>
-                await HintAndAnswer(await calls.Going(callId, user.StaffHand()), hints));
-    }
-
-    /// <summary>A change tells every phone at the Table and every Staff screen that lights Tables up.</summary>
-    private static async Task<IResult> HintAndAnswer(Outcome<WaiterCallChanged> outcome, LiveHints hints)
-    {
-        if (outcome is Outcome<WaiterCallChanged>.Done { Value: { Changed: true } changed })
-        {
-            await hints.TableChanged(changed.Visit);
-            await hints.WaiterCallsChanged(changed.RestaurantId);
-        }
-
-        return outcome.Answer(_ => Results.NoContent());
+            (Guid callId, ClaimsPrincipal user, WaiterCalls calls) =>
+                calls.Going(callId, user.StaffHand()).Answer(_ => Results.NoContent()));
     }
 
     private static StaffWaiterCallDto ToDto(StaffWaiterCall c) =>

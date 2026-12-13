@@ -14,14 +14,10 @@ import {
   type TableBillRef,
 } from "@khaidai/api-client";
 import { Field, Problem, useSubmit } from "./forms";
+import { typedPoisha, typedTaka } from "./money";
 import { Loaded, useScreenData } from "./outcomes";
 
 const clockTime = (at: string) => new Date(at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
-
-/** Taka as typed ("420" or "420.50") in poisha; NaN when it isn't an amount. */
-const toPoisha = (taka: string) => (/^\d+(\.\d{1,2})?$/.test(taka.trim()) ? Math.round(Number(taka) * 100) : NaN);
-
-const toTaka = (poisha: number) => (poisha % 100 === 0 ? String(poisha / 100) : (poisha / 100).toFixed(2));
 
 /**
  * Settling the Table's Bill at the counter, for Cashiers, Managers and Owners: what it comes to, the Payments taken
@@ -102,7 +98,7 @@ function PaymentForm({
   onRecorded: () => Promise<void>;
 }) {
   const [method, setMethod] = useState<PaymentMethod>("Cash");
-  const [amount, setAmount] = useState(toTaka(bill.owedPoisha));
+  const [amount, setAmount] = useState(typedTaka(bill.owedPoisha));
   const [challan, setChallan] = useState("");
   const [buyerName, setBuyerName] = useState("");
   const [buyerBin, setBuyerBin] = useState("");
@@ -114,7 +110,7 @@ function PaymentForm({
       () =>
         pay({
           method,
-          amountPoisha: toPoisha(amount),
+          amountPoisha: typedPoisha(amount),
           vatChallanNumber: challan.trim() || null,
           buyerName: buyerName.trim() || null,
           buyerBin: buyerBin.trim() || null,

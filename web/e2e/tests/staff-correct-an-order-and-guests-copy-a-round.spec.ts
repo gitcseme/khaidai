@@ -1,21 +1,8 @@
-import { expect, test, type Browser, type Page } from "@playwright/test";
-import { joinTable, newTable } from "./table-code";
-import { GUEST_APP, STAFF_APP } from "./apps";
+import { expect, test } from "@playwright/test";
+import { newTable } from "./arrange";
+import { guestPhone, KITCHEN, MANAGER, PIN, staffSignedIn } from "./people";
 
 const DISH = "Kacchi Biryani";
-const KITCHEN_PHONE = "01700000007";
-const MANAGER_PHONE = "01700000001";
-const PIN = "1234";
-
-async function staffSignedIn(browser: Browser, path: string, phone: string): Promise<Page> {
-  const page = await (await browser.newContext({ viewport: { width: 1024, height: 768 } })).newPage();
-  await page.goto(`${STAFF_APP}${path}`);
-  await page.getByLabel("Phone number").fill(phone);
-  await page.getByLabel("PIN").fill(PIN);
-  await page.getByRole("button", { name: "Sign in" }).click();
-
-  return page;
-}
 
 test("the Kitchen Voids an item, a Manager sends a Round for the Table, and the Guest copies their Round", async ({
   browser,
@@ -24,9 +11,7 @@ test("the Kitchen Voids an item, a Manager sends a Round for the Table, and the 
   const table = await newTable();
 
   // ---- A Guest sends a Round of two lines: one plain, one with a note ----
-  const guest = await (await browser.newContext({ viewport: { width: 360, height: 740 }, isMobile: true })).newPage();
-  await guest.goto(`${GUEST_APP}/t/${table.key}`);
-  await joinTable(guest, table.key);
+  const guest = await guestPhone(browser, table.key);
   await guest.getByRole("button", { name: `Add ${DISH}`, exact: true }).first().click();
   await guest.getByTestId("menu-item").filter({ hasText: DISH }).first().locator("button.open").click();
   await guest.getByLabel("Note for the kitchen").fill("less oil");
@@ -37,7 +22,7 @@ test("the Kitchen Voids an item, a Manager sends a Round for the Table, and the 
   await guest.getByRole("tab", { name: /Order/ }).click();
 
   // ---- The Kitchen Voids the plain one, with a reason and the PIN again ----
-  const kitchen = await staffSignedIn(browser, "/kitchen", KITCHEN_PHONE);
+  const kitchen = await staffSignedIn(browser, "/kitchen", KITCHEN);
   const round = kitchen.getByTestId("kitchen-round").filter({ hasText: `Table ${table.label}` });
   const plain = round.getByTestId("sent-line").filter({ hasNotText: "less oil" });
   await plain.getByRole("button", { name: `Void ${DISH}` }).click();
@@ -54,13 +39,13 @@ test("the Kitchen Voids an item, a Manager sends a Round for the Table, and the 
   await expect(removed.locator("s")).toHaveText(`1× ${DISH}`);
 
   // ---- A Manager sends a Round for a Guest without a phone; the Table sees it by Staff ----
-  const manager = await staffSignedIn(browser, "/tables", MANAGER_PHONE);
+  const manager = await staffSignedIn(browser, "/tables", MANAGER);
   await manager.getByRole("link", { name: `Order at Table ${table.label}` }).click();
   await expect(manager.getByRole("heading", { name: `Table ${table.label}` })).toBeVisible();
   await manager.getByRole("button", { name: `Add ${DISH}`, exact: true }).first().click();
   await manager.getByRole("button", { name: /Send Round · 1/ }).click();
   await expect(manager.getByTestId("table-round")).toHaveCount(2);
-  await expect(manager.getByTestId("table-round").nth(1)).toContainText("by Demo Manager (Staff)");
+  await expect(manager.getByTestId("table-round").nth(1)).toContainText(`by ${MANAGER.name} (Staff)`);
 
   await expect(guest.getByTestId("order-round")).toHaveCount(2);
   await expect(guest.getByTestId("order-round").nth(1)).toContainText("by Staff");

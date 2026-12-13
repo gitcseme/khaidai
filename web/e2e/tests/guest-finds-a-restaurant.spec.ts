@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { GUEST_APP, STAFF_APP } from "./apps";
-import { adminSignedIn } from "./people";
+import { adminSignedIn, choosePinAndSignIn, counterScreen, newPhone } from "./people";
 
 test("a Guest finds a live Restaurant by its Bangla name in its Area, until its Owner takes it out of the finder", async ({
   browser,
@@ -30,12 +30,8 @@ test("a Guest finds a live Restaurant by its Bangla name in its Area, until its 
   await expect(admin.getByRole("status")).toContainText(`Created ${slug}`);
 
   // ---- The Owner puts it in the Area and goes live ----
-  const owner = await (await browser.newContext({ viewport: { width: 1024, height: 768 } })).newPage();
-  await owner.goto(`${STAFF_APP}/settings`);
-  await owner.getByRole("button", { name: "New here? Choose your PIN" }).click();
-  await owner.getByLabel("Phone number").fill(ownerPhone);
-  await owner.getByLabel("New 4-digit PIN").fill("4821");
-  await owner.getByRole("button", { name: "Save PIN and sign in" }).click();
+  const owner = await counterScreen(browser);
+  await choosePinAndSignIn(owner, "/settings", ownerPhone);
   await expect(owner.getByText("Rahim · Owner")).toBeVisible();
 
   await owner.goto(`${STAFF_APP}/settings`);
@@ -47,7 +43,7 @@ test("a Guest finds a live Restaurant by its Bangla name in its Area, until its 
   await expect(owner.getByRole("checkbox", { name: "Listed in the finder" })).toBeChecked();
 
   // ---- At home, a Guest picks the Area, searches by the Bangla name and opens the Restaurant ----
-  const guest = await (await browser.newContext({ viewport: { width: 360, height: 740 }, isMobile: true })).newPage();
+  const guest = await newPhone(browser);
   await guest.goto(GUEST_APP);
   await expect(guest.getByRole("heading", { name: "Find a Restaurant" })).toBeVisible();
   const chips = guest.getByRole("navigation", { name: "Areas" }).getByRole("link");

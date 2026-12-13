@@ -18,22 +18,15 @@ public sealed record PaidBillView(Order Order, Restaurant Restaurant, Bill Bill,
 /// The Bill of a Table's open Order, which only phones that entered the Table Code see; and, once it is paid, the
 /// paid Bill, which the phones of that visit still see. The unit of work is scoped to the Table's Restaurant already.
 /// </summary>
-public sealed class TableBill(KhaidaiDb db, TableJoining joining)
+public sealed class TableBill(KhaidaiDb db)
 {
-    /// <summary>The Bill so far; with no Order open yet, an empty one.</summary>
-    public async Task<Outcome<TableBillView>> View(string tableKey, string deviceToken)
+    /// <summary>The Bill so far, as the seated phone sees it; with no Order open yet, an empty one.</summary>
+    public async Task<TableBillView> View(SeatedPhone seated)
     {
-        var table = await db.Tables.SingleAsync(t => t.Key == tableKey);
-        if (await joining.PhoneAt(table, deviceToken) is null)
-        {
-            return TableJoining.NotJoined;
-        }
+        var order = await db.Orders.OpenAt(seated.Table.Id).SingleOrDefaultAsync();
+        var bill = await db.BillOf(order);
 
-        var restaurant = await db.Restaurants.SingleAsync(r => r.Id == db.RestaurantId);
-        var order = await db.Orders.SingleOrDefaultAsync(o => o.TableId == table.Id && o.ClosedAt == null);
-        var bill = order is null ? Bill.Of([], BillRules.Of(restaurant)) : await db.BillOf(order, restaurant);
-
-        return new TableBillView(bill, order?.BillRequestedAt is not null);
+        return new TableBillView(bill.Bill, order?.BillRequestedAt is not null);
     }
 
     /// <summary>
@@ -60,9 +53,9 @@ public sealed class TableBill(KhaidaiDb db, TableJoining joining)
         }
 
         var restaurant = await db.Restaurants.SingleAsync(r => r.Id == db.RestaurantId);
-        var payments = await db.PaymentsOf(order.Id);
+        var bill = await db.BillOf(order);
 
-        return new PaidBillView(order, restaurant, await db.BillOf(order, restaurant), payments);
+        return new PaidBillView(order, restaurant, bill.Bill, bill.Payments);
     }
 }
 

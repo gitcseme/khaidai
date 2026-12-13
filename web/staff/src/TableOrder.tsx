@@ -1,22 +1,24 @@
-import { useCallback, useEffect, useState } from "react";
-import { HubConnectionBuilder, HubConnectionState } from "@microsoft/signalr";
+import { useCallback, useState } from "react";
 import {
   canOrder,
+  changeQuantity,
   formatTaka,
   getStaffTableOrder,
   getTableMenu,
   inLanguage,
-  LIVE_HUB_PATH,
+  lineKey,
+  lineRequest,
+  linesTotal,
   mostPicks,
   picked,
   sendRoundForGuests,
-  type LineRequest,
   type MenuItem,
   type StaffMe,
   type StaffTableOrder,
   type TableMenu,
 } from "@khaidai/api-client";
 import { Problem, useSubmit } from "./forms";
+import { useLive } from "./live";
 import { Loaded, useScreenData } from "./outcomes";
 import { pathOf } from "./routes";
 import { SettleBill } from "./Payments";
@@ -38,32 +40,17 @@ export function TableOrderScreen({ tableId, me }: { tableId: string; me: StaffMe
   const takesPayments = me.permissions.includes("PaymentsAndPhones");
 
   // Live updates: the hub only says the Restaurant's Rounds changed; the page reloads, also on every (re)connect.
-  useEffect(() => {
-    let disposed = false;
-    const hub = new HubConnectionBuilder().withUrl(LIVE_HUB_PATH).withAutomaticReconnect().build();
-    const watch = async () => {
-      await hub.invoke("WatchTableOrders");
-      if (!disposed) {
-        void reload();
-      }
-    };
-
-    hub.on("changed", () => !disposed && void reload());
-    hub.onreconnected(() => void watch().catch(() => {}));
-    hub.start().then(watch).catch(() => {});
-
-    return () => {
-      disposed = true;
-      if (hub.state !== HubConnectionState.Disconnected) {
-        void hub.stop();
-      }
-    };
-  }, [reload]);
+  const live = useLive({ what: "TableOrders" }, () => void reload());
 
   return (
     <Loaded state={state} loading="Loading the Order…" notFound="This Table isn't here any more.">
       {(order) => (
         <main className="table-order">
+          {!live && (
+            <div className="offline" role="alert">
+              Offline · new Rounds won't show until the connection is back
+            </div>
+          )}
           <p>
             <a href={pathOf({ name: "tables" })}>← Tables</a>
           </p>
@@ -100,7 +87,7 @@ export function TableOrderScreen({ tableId, me }: { tableId: string; me: StaffMe
 }
 
 /** A line being picked for the Guests: a Menu Item with its Options, and how many. */
-type DraftLine = LineRequest & { key: string };
+type DraftLine = { menuItemId: string; optionIds: string[]; quantity: number };
 
 /** Picking a Round for Guests without a phone, from the Menu as the Table's Guests see it. */
 function RoundForGuests({ order, onSent }: { order: StaffTableOrder; onSent: () => Promise<void> }) {
@@ -115,20 +102,12 @@ function RoundForGuests({ order, onSent }: { order: StaffTableOrder; onSent: () 
 
   const change = (menuItemId: string, optionIds: string[], delta: number) => {
     setSent(false);
-    const key = JSON.stringify([menuItemId, [...optionIds].sort()]);
-    setLines((current) => {
-      const line = current.find((l) => l.key === key);
-      const next = line
-        ? current.map((l) => (l.key === key ? { ...l, quantity: l.quantity + delta } : l))
-        : [...current, { key, menuItemId, optionIds, note: null, quantity: delta }];
-
-      return next.filter((l) => l.quantity > 0);
-    });
+    setLines((current) => changeQuantity(current, { menuItemId, optionIds }, delta));
   };
 
   const send = () =>
     void run(
-      () => sendRoundForGuests(order.tableId, roundId, lines.map(({ menuItemId, quantity, optionIds, note }) => ({ menuItemId, quantity, optionIds, note }))),
+      () => sendRoundForGuests(order.tableId, roundId, lines.map(lineRequest)),
       async () => {
         setLines([]);
         setRoundId(crypto.randomUUID());
@@ -144,12 +123,7 @@ function RoundForGuests({ order, onSent }: { order: StaffTableOrder; onSent: () 
       <Loaded state={state} loading="Loading the Menu…">
         {(menu: TableMenu) => {
           const items = new Map(menu.categories.flatMap((c) => c.items).map((i) => [i.id, i]));
-          const count = lines.reduce((sum, l) => sum + l.quantity, 0);
-          const total = lines.reduce((sum, l) => {
-            const item = items.get(l.menuItemId);
-
-            return sum + (item ? picked(item, l.optionIds).unitPricePoisha * l.quantity : 0);
-          }, 0);
+          const { count, poisha: total } = linesTotal(lines, items);
 
           return (
             <>
@@ -203,7 +177,7 @@ function RoundForGuests({ order, onSent }: { order: StaffTableOrder; onSent: () 
                     const which = [name, ...options].join(", ");
 
                     return (
-                      <div key={line.key} className="line" data-testid="draft-line">
+                      <div key={lineKey(line)} className="line" data-testid="draft-line">
                         <span>
                           {line.quantity}× {name}
                           {options.length > 0 && <small> · {options.join(" · ")}</small>}

@@ -1,11 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { joinTable } from "./table-code";
-import { GUEST_APP, STAFF_APP } from "./apps";
-
-// The demo Manager the API seeds in Development, and the demo Restaurant's Table.
-const MANAGER_PHONE = "01700000001";
-const PIN = "1234";
-const TABLE_URL = `${GUEST_APP}/t/demo-7`;
+import { guestPhone, MANAGER, staffSignedIn } from "./people";
 
 // No Round in this spec reaches the Kitchen: another spec counts the Kitchen's Rounds.
 test("a Guest whose Cart has a Menu Item hidden meanwhile is told the kitchen can't take it, not to check the connection", async ({
@@ -16,11 +10,7 @@ test("a Guest whose Cart has a Menu Item hidden meanwhile is told the kitchen ca
   const category = `Chotpoti ${run}`;
   const dish = `Doi Chotpoti ${run}`;
 
-  const manager = await (await browser.newContext({ viewport: { width: 1024, height: 768 } })).newPage();
-  await manager.goto(`${STAFF_APP}/menu`);
-  await manager.getByLabel("Phone number").fill(MANAGER_PHONE);
-  await manager.getByLabel("PIN").fill(PIN);
-  await manager.getByRole("button", { name: "Sign in" }).click();
+  const manager = await staffSignedIn(browser, "/menu", MANAGER);
   await expect(manager.getByRole("heading", { name: "Menu", exact: true })).toBeVisible();
 
   await manager.getByLabel("Category name in English").fill(category);
@@ -33,9 +23,7 @@ test("a Guest whose Cart has a Menu Item hidden meanwhile is told the kitchen ca
   await panel.getByRole("button", { name: "Add Menu Item" }).click();
   await expect(panel.getByTestId("editor-item")).toHaveCount(1);
 
-  const guest = await (await browser.newContext({ viewport: { width: 360, height: 740 }, isMobile: true })).newPage();
-  await guest.goto(TABLE_URL);
-  await joinTable(guest, "demo-7");
+  const guest = await guestPhone(browser, "demo-7"); // the demo Restaurant's Table
   await guest.getByRole("button", { name: `Add ${dish}` }).click();
 
   // While the dish is in the Guest's Cart, the Manager hides it.

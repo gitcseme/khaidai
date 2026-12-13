@@ -3,12 +3,10 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import {
   changePlanPicks,
-  deviceTokenHeaders,
   getPlan,
   openPlan,
   inLanguage,
   joinPlan,
-  LIVE_HUB_PATH,
   MAX_NAME_LENGTH,
   MAX_PLAN_PEOPLE,
   MAX_QUANTITY_PER_LINE,
@@ -21,8 +19,9 @@ import {
   type PlanPick,
   type PublicRestaurant,
 } from "@khaidai/api-client";
-import { billSums, ItemDetail, MenuSections, money, Quantity, type Filters } from "../../menu/MenuParts";
+import { billSums, ItemDetail, MenuSections, money, Quantity, signedMoney, type Filters } from "../../menu/MenuParts";
 import { digits, fill, LANGUAGE_KEY, WORDS, type Words } from "../../menu/words";
+import { useLive } from "../../live";
 import {
   lastName,
   picksOf,
@@ -100,49 +99,8 @@ export function PlanScreen({ initialPlan, restaurant }: { initialPlan: Plan; res
     void mirrorDeviceToken().then(() => reload(true));
   }, [reload]);
 
-  // Live updates: the hub only says the Plan changed; the phone reloads it, also on every (re)connect. The live
-  // client loads after the first screen, so it never weighs on it.
-  useEffect(() => {
-    if (!loaded) {
-      return;
-    }
-
-    let disposed = false;
-    let stop = () => {};
-
-    void import("@microsoft/signalr").then(({ HubConnectionBuilder, HubConnectionState }) => {
-      if (disposed) {
-        return;
-      }
-
-      const hub = new HubConnectionBuilder()
-        .withUrl(LIVE_HUB_PATH, { headers: deviceTokenHeaders() })
-        .withAutomaticReconnect()
-        .build();
-
-      const watch = async () => {
-        await hub.invoke("WatchPlan", key);
-        if (!disposed) {
-          void reload();
-        }
-      };
-
-      hub.on("changed", () => !disposed && void reload());
-      hub.onreconnected(() => void watch().catch(() => {}));
-      hub.start().then(watch).catch(() => {});
-
-      stop = () => {
-        if (hub.state !== HubConnectionState.Disconnected) {
-          void hub.stop();
-        }
-      };
-    });
-
-    return () => {
-      disposed = true;
-      stop();
-    };
-  }, [loaded, key, reload]);
+  // Live updates: the hub only says the Plan changed; the phone reloads it, also on every (re)connect.
+  useLive(loaded ? { what: "Plan", planKey: key } : null, () => void reload());
 
   // A Menu Item's detail page is a step in the phone's history, so Back returns to the Menu.
   useEffect(() => {
@@ -463,7 +421,7 @@ function PlanTab({
           {sums.map((sum) => (
             <div key={sum.label} className={sum.className ? `row ${sum.className}` : "row"} data-testid="bill-sum">
               <span>{sum.label}</span>
-              <span>{sum.poisha < 0 ? `−${money(-sum.poisha, language)}` : money(sum.poisha, language)}</span>
+              <span>{signedMoney(sum.poisha, language)}</span>
             </div>
           ))}
         </div>

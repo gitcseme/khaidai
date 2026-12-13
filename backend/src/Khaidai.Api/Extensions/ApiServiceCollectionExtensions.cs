@@ -1,4 +1,5 @@
 using Khaidai.Api.Modules;
+using Khaidai.Core;
 using Khaidai.Core.Staff;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authorization;
@@ -51,7 +52,7 @@ public static class ApiServiceCollectionExtensions
     private static IServiceCollection AddLiveUpdates(this IServiceCollection services)
     {
         services.AddSignalR();
-        services.AddSingleton<LiveHints>();
+        services.AddSingleton<IHappenings, LiveHints>();
         services.AddHostedService<AlertRelay>();
 
         return services;

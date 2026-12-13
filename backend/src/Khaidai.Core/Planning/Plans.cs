@@ -1,6 +1,7 @@
 using Khaidai.Core.Billing;
 using Khaidai.Core.Data;
 using Khaidai.Core.Menu;
+using Khaidai.Core.Ordering;
 using Khaidai.Core.Tenancy;
 using Microsoft.EntityFrameworkCore;
 
@@ -34,21 +35,18 @@ public sealed record PlanLineView(
     public long TotalPoisha => UnitPricePoisha * Pick.Quantity;
 }
 
+/// <summary>Someone joined the Plan or changed their picks.</summary>
+public sealed record PlanChanged(Guid PlanId) : Happening;
+
 /// <summary>
 /// Plans made from a distance: started from a Restaurant's public page, shared by link, picked by everyone with it.
 /// Changes save themselves and the last one wins; each one gives the Plan another <see cref="Plan.Lifetime"/>. The
 /// unit of work is scoped to the Plan's Restaurant already.
 /// </summary>
-public sealed class Plans(KhaidaiDb db, OrderableMenu menu, TimeProvider clock)
+public sealed class Plans(KhaidaiDb db, LinesOnMenu menu, IHappenings happenings, TimeProvider clock)
 {
     /// <summary>The most people picking in one Plan, so a leaked link can't be flooded.</summary>
     public const int MaxPeople = 20;
-
-    /// <summary>The highest quantity of one line, as at the Table.</summary>
-    public const int MaxQuantityPerLine = 20;
-
-    /// <summary>The most lines one person picks.</summary>
-    public const int MaxLines = 30;
 
     /// <summary>The limit's name in a refusal, so the Guest app says it in the Guest's own words.</summary>
     public const string PeoplePerPlanLimit = "PeoplePerPlan";
@@ -94,13 +92,14 @@ public sealed class Plans(KhaidaiDb db, OrderableMenu menu, TimeProvider clock)
             return badName;
         }
 
-        if (await WhyNotPicks(picks) is { } badPicks)
+        var (onMenu, badPicks) = await Checked(picks);
+        if (badPicks is not null)
         {
             return badPicks;
         }
 
         var now = clock.GetUtcNow();
-        var firstPicks = await Copies(picks, []);
+        var firstPicks = Copies(onMenu, []);
         for (var attempt = 1; ; attempt++)
         {
             var plan = new Plan
@@ -149,11 +148,15 @@ public sealed class Plans(KhaidaiDb db, OrderableMenu menu, TimeProvider clock)
         }
 
         var restaurant = await db.Restaurants.SingleAsync(r => r.Id == db.RestaurantId);
-        var people = await db.PlanPeople.Where(p => p.PlanId == plan.Id).OrderBy(p => p.JoinedAt).ToListAsync();
+        var people = await db.PlanPeople.Where(p => p.PlanId == plan.Id).OrderBy(p => p.JoinedAt).ThenBy(p => p.Id).ToListAsync();
         var me = people.SingleOrDefault(p => p.DeviceToken == deviceToken);
 
+        var onMenu = (await menu.Check(
+                people.SelectMany(p => p.Picks.Select(pick => (Person: p, Pick: pick))).ToList(),
+                l => l.Pick.MenuItemId,
+                l => l.Pick.OptionIds))
+            .ToLookup(l => l.Line.Person);
         var ids = people.SelectMany(p => p.Picks).Select(l => l.MenuItemId).Distinct().ToList();
-        var shown = await menu.AsGuestsSeeNow(ids);
         var names = await db.MenuItems.Where(m => ids.Contains(m.Id)).ToDictionaryAsync(m => m.Id, m => m.Name);
 
         var rules = BillRules.Of(restaurant);
@@ -161,7 +164,9 @@ public sealed class Plans(KhaidaiDb db, OrderableMenu menu, TimeProvider clock)
         var views = new List<PlanPersonView>();
         foreach (var person in people.OrderBy(p => p == me ? 0 : 1))
         {
-            var lines = person.Picks.Select(pick => Priced(pick, shown, names)).ToList();
+            var lines = onMenu[person]
+                .Select(l => Priced(l.Line.Pick, (l as CheckedLine<(PlanPerson Person, PlanPick Pick)>.Priced)?.Picked, names))
+                .ToList();
             billLines.AddRange(lines
                 .Where(l => l.OnMenu)
                 .Select(l => BillLine.Of(l.Name, l.Options, l.Pick.Quantity, l.UnitPricePoisha, rules)));
@@ -216,7 +221,7 @@ public sealed class Plans(KhaidaiDb db, OrderableMenu menu, TimeProvider clock)
         await Remember(plan, deviceToken);
         await transaction.CommitAsync();
 
-        return await View(key, deviceToken);
+        return await Changed(await View(key, deviceToken));
     }
 
     /// <summary>
@@ -225,7 +230,8 @@ public sealed class Plans(KhaidaiDb db, OrderableMenu menu, TimeProvider clock)
     /// </summary>
     public async Task<Outcome<PlanView>> ChangePicks(string key, string deviceToken, IReadOnlyList<PlanPick> picks)
     {
-        if (await WhyNotPicks(picks) is { } badPicks)
+        var (onMenu, badPicks) = await Checked(picks);
+        if (badPicks is not null)
         {
             return badPicks;
         }
@@ -242,12 +248,23 @@ public sealed class Plans(KhaidaiDb db, OrderableMenu menu, TimeProvider clock)
             return NotJoined;
         }
 
-        person.Picks = await Copies(picks, person.Picks);
+        person.Picks = Copies(onMenu, person.Picks);
         plan.ChangedAt = clock.GetUtcNow();
         await db.SaveChangesAsync();
         await transaction.CommitAsync();
 
-        return await View(key, deviceToken);
+        return await Changed(await View(key, deviceToken));
+    }
+
+    /// <summary>Once saved and read back, everyone on the Plan's screen hears it changed.</summary>
+    private async Task<Outcome<PlanView>> Changed(Outcome<PlanView> view)
+    {
+        if (view is Outcome<PlanView>.Done { Value: var changed })
+        {
+            await happenings.Tell(new PlanChanged(changed.Plan.Id));
+        }
+
+        return view;
     }
 
     /// <summary>The Plan with this key, until <see cref="DeleteExpiredPlans"/> deletes it.</summary>
@@ -302,73 +319,42 @@ public sealed class Plans(KhaidaiDb db, OrderableMenu menu, TimeProvider clock)
     }
 
     /// <summary>
-    /// Why a person can't pick these; null when they can. Any Menu Item Guests see can be picked with Options that fit
-    /// it, also one Sold Out today or outside its Serving Hours.
+    /// The picks checked against the Menu now, with why a person can't pick them; null when they can. Any Menu Item
+    /// Guests see can be picked with Options that fit it, also one Sold Out today or outside its Serving Hours.
     /// </summary>
-    private async Task<Refusal?> WhyNotPicks(IReadOnlyList<PlanPick> picks)
+    private async Task<(IReadOnlyList<CheckedLine<PlanPick>> OnMenu, Refusal? WhyNot)> Checked(IReadOnlyList<PlanPick> picks)
     {
-        if (picks.Any(p => p.Quantity < 1))
+        if (LinesOnMenu.WhyNotPlanPicks(picks.Count, picks.Select(p => p.Quantity).ToList()) is { } overLimit)
         {
-            return Refusal.Invalid("Every line needs a quantity of at least 1.");
+            return ([], overLimit);
         }
 
-        if (picks.Any(p => p.Quantity > MaxQuantityPerLine))
-        {
-            return Refusal.Invalid($"A line has a quantity of at most {MaxQuantityPerLine}.");
-        }
+        var onMenu = await menu.Check(picks, p => p.MenuItemId, p => p.OptionIds);
 
-        if (picks.Count > MaxLines)
-        {
-            return Refusal.Invalid($"Pick at most {MaxLines} lines.");
-        }
-
-        var shown = await menu.AsGuestsSeeNow(picks.Select(p => p.MenuItemId).Distinct().ToList());
-        foreach (var pick in picks)
-        {
-            if (!shown.TryGetValue(pick.MenuItemId, out var item))
-            {
-                return Refusal.Invalid("A line is not on this Restaurant's Menu.");
-            }
-
-            if (item.Item.Pick(pick.OptionIds) is Outcome<PickedItem>.Refused refused)
-            {
-                return refused.Refusal;
-            }
-        }
-
-        return null;
+        return (onMenu, onMenu.Select(l => l.WhyNotPicked).FirstOrDefault(why => why is not null));
     }
 
     /// <summary>
-    /// The picks as the person's own, so nothing else holds on to them, each with the price it was picked at: a dish
-    /// they had picked before keeps its price from then, a new one gets today's.
+    /// The checked picks as the person's own, so nothing else holds on to them, each with the price it was picked at:
+    /// a dish they had picked before keeps its price from then, a new one gets today's.
     /// </summary>
-    private async Task<List<PlanPick>> Copies(IReadOnlyList<PlanPick> picks, IReadOnlyList<PlanPick> before)
-    {
-        var shown = await menu.AsGuestsSeeNow(picks.Select(p => p.MenuItemId).Distinct().ToList());
-
-        return picks
-            .Select(p => p with
+    private static List<PlanPick> Copies(IReadOnlyList<CheckedLine<PlanPick>> picks, IReadOnlyList<PlanPick> before) =>
+        picks
+            .Select(p => p.Line with
             {
-                OptionIds = p.OptionIds.ToList(),
-                PickedPricePoisha = before.FirstOrDefault(b => b.SameDishAs(p))?.PickedPricePoisha
-                    ?? (shown[p.MenuItemId].Item.Pick(p.OptionIds) as Outcome<PickedItem>.Done)?.Value.UnitPricePoisha,
+                OptionIds = p.Line.OptionIds.ToList(),
+                PickedPricePoisha = before.FirstOrDefault(b => b.SameDishAs(p.Line))?.PickedPricePoisha
+                    ?? (p as CheckedLine<PlanPick>.Priced)?.Picked.UnitPricePoisha,
             })
             .ToList();
-    }
 
-    private static PlanLineView Priced(
-        PlanPick pick,
-        IReadOnlyDictionary<Guid, GuestItem> shown,
-        IReadOnlyDictionary<Guid, Bilingual> names)
+    /// <summary>The pick at today's price; with none, picked no more: it is gone from the Menu or its Options changed.</summary>
+    private static PlanLineView Priced(PlanPick pick, PickedItem? picked, IReadOnlyDictionary<Guid, Bilingual> names)
     {
         var name = names.GetValueOrDefault(pick.MenuItemId) ?? Bilingual.None;
-        if (shown.TryGetValue(pick.MenuItemId, out var item)
-            && item.Item.Pick(pick.OptionIds) is Outcome<PickedItem>.Done { Value: var picked })
-        {
-            return new PlanLineView(pick, name, picked.Options.Select(o => o.Name).ToList(), picked.UnitPricePoisha, OnMenu: true);
-        }
 
-        return new PlanLineView(pick, name, [], 0, OnMenu: false);
+        return picked is not null
+            ? new PlanLineView(pick, name, picked.Options.Select(o => o.Name).ToList(), picked.UnitPricePoisha, OnMenu: true)
+            : new PlanLineView(pick, name, [], 0, OnMenu: false);
     }
 }

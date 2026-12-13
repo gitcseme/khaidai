@@ -1,20 +1,62 @@
-import type { Browser, Page } from "@playwright/test";
+import { expect, type Browser, type Page } from "@playwright/test";
 import { freshCode } from "./authenticator";
-import { joinTable } from "./table-code";
+import { tableCode } from "./arrange";
 import { GUEST_APP, STAFF_APP } from "./apps";
 
-const PIN = "1234"; // every demo Staff member's PIN
+// ---- The demo Staff the API seeds at the demo Restaurant in Development (Api/Modules/DevSeed.cs) ----
 
-/** A Staff device, on a counter screen's width, signed in as the demo Staff member with this phone number. */
-export async function staffSignedIn(browser: Browser, path: string, phone: string): Promise<Page> {
-  const page = await (await browser.newContext({ viewport: { width: 1024, height: 768 } })).newPage();
-  await page.goto(`${STAFF_APP}${path}`);
-  await page.getByLabel("Phone number").fill(phone);
-  await page.getByLabel("PIN").fill(PIN);
-  await page.getByRole("button", { name: "Sign in" }).click();
+export type DemoStaff = { name: string; phone: string };
+
+export const MANAGER: DemoStaff = { name: "Demo Manager", phone: "01700000001" };
+export const KITCHEN: DemoStaff = { name: "Demo Kitchen", phone: "01700000007" };
+export const OWNER: DemoStaff = { name: "Demo Owner", phone: "01700000009" };
+
+/** Every demo Staff member's PIN. */
+export const PIN = "1234";
+
+// ---- Devices ----
+
+/**
+ * A Guest's phone of its own: a budget Android at 360 px. The budget-android project already gives every new context
+ * this viewport; it is spelled out here, once, so a Guest's phone stays one whatever the project.
+ */
+export async function newPhone(browser: Browser): Promise<Page> {
+  return (await browser.newContext({ viewport: { width: 360, height: 740 }, isMobile: true })).newPage();
+}
+
+/** A Staff device on a counter screen's width: a tablet or a laptop at the counter, or the Kitchen's wall tablet. */
+export async function counterScreen(browser: Browser): Promise<Page> {
+  return (await browser.newContext({ viewport: { width: 1024, height: 768 } })).newPage();
+}
+
+// ---- Staff ----
+
+/** A demo Staff member signs in with their phone number and PIN on this device, opening the Staff app at this path. */
+export async function signIn(device: Page, path: string, staff: DemoStaff) {
+  await device.goto(`${STAFF_APP}${path}`);
+  await device.getByLabel("Phone number").fill(staff.phone);
+  await device.getByLabel("PIN").fill(PIN);
+  await device.getByRole("button", { name: "Sign in" }).click();
+}
+
+/** A counter screen of its own, open at this path with this demo Staff member signed in. */
+export async function staffSignedIn(browser: Browser, path: string, staff: DemoStaff): Promise<Page> {
+  const page = await counterScreen(browser);
+  await signIn(page, path, staff);
 
   return page;
 }
+
+/** A new Staff member claims their account on this device: they choose a PIN and are signed in. */
+export async function choosePinAndSignIn(device: Page, path: string, phone: string, pin = "4821") {
+  await device.goto(`${STAFF_APP}${path}`);
+  await device.getByRole("button", { name: "New here? Choose your PIN" }).click();
+  await device.getByLabel("Phone number").fill(phone);
+  await device.getByLabel("New 4-digit PIN").fill(pin);
+  await device.getByRole("button", { name: "Save PIN and sign in" }).click();
+}
+
+// ---- Khaidai Admin ----
 
 // The first Khaidai Admin the API sets up in Development (appsettings.Development.json).
 export const ADMIN_EMAIL = "admin@khaidai.local";
@@ -27,7 +69,7 @@ const ADMIN_TOTP_SECRET = "JBSWY3DPEHPK3PXP";
  * spec running alongside used the same code first, this one waits for the next.
  */
 export async function adminSignedIn(browser: Browser, path: string): Promise<Page> {
-  const page = await (await browser.newContext({ viewport: { width: 1024, height: 768 } })).newPage();
+  const page = await counterScreen(browser);
   await page.goto(`${STAFF_APP}${path}`);
   await page.getByLabel("Email").fill(ADMIN_EMAIL);
   await page.getByLabel("Password").fill(ADMIN_PASSWORD);
@@ -45,9 +87,21 @@ export async function adminSignedIn(browser: Browser, path: string): Promise<Pag
   }
 }
 
-/** A Guest's phone of its own that has joined the Table under this display name. */
-export async function guestPhone(browser: Browser, tableKey: string, name: string): Promise<Page> {
-  const guest = await (await browser.newContext({ viewport: { width: 360, height: 740 }, isMobile: true })).newPage();
+// ---- Guests ----
+
+/**
+ * A Guest on the Table's page enters their name and the Table Code Staff told them, and the phone joins the Table.
+ */
+export async function joinTable(guest: Page, tableKey: string, name = "Asha") {
+  await guest.getByLabel("Your name").fill(name);
+  await guest.getByLabel("Table Code").fill(await tableCode(tableKey));
+  await guest.getByRole("button", { name: "Join Table" }).click();
+  await expect(guest.getByRole("button", { name: "Join Table" })).toHaveCount(0);
+}
+
+/** A Guest's phone of its own that has opened the Table's page and joined the Table under this display name. */
+export async function guestPhone(browser: Browser, tableKey: string, name = "Asha"): Promise<Page> {
+  const guest = await newPhone(browser);
   await guest.goto(`${GUEST_APP}/t/${tableKey}`);
   await joinTable(guest, tableKey, name);
 

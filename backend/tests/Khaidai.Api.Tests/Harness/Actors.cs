@@ -1,13 +1,10 @@
 using System.Net;
 using System.Net.Http.Json;
-using System.Threading.Channels;
 using Khaidai.Core.Data;
 using Khaidai.Core.Menu;
 using Khaidai.Core.Staff;
 using Khaidai.Core.Tenancy;
-using Microsoft.AspNetCore.Http.Connections;
 using Microsoft.AspNetCore.Mvc.Testing.Handlers;
-using Microsoft.AspNetCore.SignalR.Client;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using StoredText = Khaidai.Core.Menu.Bilingual;
@@ -225,75 +222,18 @@ public sealed class StaffDevice(KhaidaiApp app) : Device(app)
     }
 }
 
-public sealed class KitchenScreen : IAsyncDisposable
+public sealed class KitchenScreen : LiveScreen
 {
     private readonly StaffDevice _device;
-    private readonly HubConnection _hub;
-    private readonly Channel<string> _hints = Channel.CreateUnbounded<string>();
 
-    private KitchenScreen(StaffDevice device, HubConnection hub)
-    {
-        _device = device;
-        _hub = hub;
-    }
+    private KitchenScreen(StaffDevice device) => _device = device;
 
     /// <summary>Opens the Kitchen screen on a device; the Restaurant is that of whoever is signed in on it.</summary>
-    public static async Task<KitchenScreen> Open(KhaidaiApp app, StaffDevice device)
-    {
-        var hub = new HubConnectionBuilder()
-            .WithUrl(new Uri(app.Server.BaseAddress, "/hubs/live"), o =>
-            {
-                o.HttpMessageHandlerFactory = _ => device.Handler();
-                o.Transports = HttpTransportType.LongPolling;
-            })
-            .Build();
-
-        var screen = new KitchenScreen(device, hub);
-        hub.On<Hint>("changed", h => screen._hints.Writer.TryWrite(h.Topic));
-
-        try
-        {
-            await hub.StartAsync();
-            await hub.InvokeAsync("WatchKitchen");
-        }
-        catch
-        {
-            await hub.DisposeAsync();
-            throw;
-        }
-
-        return screen;
-    }
+    public static Task<KitchenScreen> Open(KhaidaiApp app, StaffDevice device) =>
+        Watch(new KitchenScreen(device), app, device, "WatchKitchen");
 
     public async Task<IReadOnlyList<KitchenRoundDto>> Rounds() =>
         (await _device.Http.GetFromJsonAsync<List<KitchenRoundDto>>(StaffDevice.KitchenRoundsPath))!;
-
-    /// <summary>Waits for the next "something changed" hint pushed to this screen.</summary>
-    public async Task<string> NextHint()
-    {
-        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
-
-        return await _hints.Reader.ReadAsync(timeout.Token);
-    }
-
-    public async Task<bool> HeardAHintWithin(TimeSpan wait)
-    {
-        using var timeout = new CancellationTokenSource(wait);
-
-        try
-        {
-            await _hints.Reader.ReadAsync(timeout.Token);
-            return true;
-        }
-        catch (OperationCanceledException)
-        {
-            return false;
-        }
-    }
-
-    public async ValueTask DisposeAsync() => await _hub.DisposeAsync();
-
-    private sealed record Hint(string Topic);
 }
 
 /// <summary>

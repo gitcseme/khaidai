@@ -7,12 +7,6 @@ namespace Khaidai.Core.Billing;
 /// <summary>A Discount on a whole Bill: a percentage of its subtotal, or a fixed amount; never both.</summary>
 public sealed record BillDiscount(int? Percent, long? AmountPoisha, string Reason)
 {
-    /// <summary>The Order's Discount; null when it has none.</summary>
-    public static BillDiscount? Of(Order order) =>
-        order.DiscountReason is { } reason
-            ? new BillDiscount(order.DiscountPercent, order.DiscountAmountPoisha, reason)
-            : null;
-
     /// <summary>
     /// What it takes off <paramref name="subtotalPoisha"/>: never more than the subtotal, should items be Voided since.
     /// </summary>
@@ -23,19 +17,17 @@ public sealed record BillDiscount(int? Percent, long? AmountPoisha, string Reaso
 }
 
 /// <summary>
-/// A Bill changed at the counter; <paramref name="OpenVisit"/> is the visit whose phones see it, while its Order is
-/// still open at a Table.
+/// A Manager corrected a Bill at the counter; <paramref name="OpenVisit"/> is the visit whose phones see it, while
+/// its Order is still open at a Table.
 /// </summary>
-public sealed record BillChanged(TableVisit? OpenVisit);
+public sealed record BillCorrected(Guid RestaurantId, TableVisit? OpenVisit) : Happening;
 
 /// <summary>
 /// A Manager makes things right on a Bill: a Discount on the whole of it, or reopening it once paid to correct a
 /// mistake. Each is recorded against them, with its reason. The unit of work is scoped to the Restaurant already.
 /// </summary>
-public sealed class BillCorrections(KhaidaiDb db, TimeProvider clock)
+public sealed class BillCorrections(KhaidaiDb db, IHappenings happenings, TimeProvider clock)
 {
-    public const int MaxReasonLength = 200;
-
     private static readonly Refusal OneKind =
         Refusal.Invalid("A Discount is a percentage or a fixed amount: give one of them.");
 
@@ -49,17 +41,13 @@ public sealed class BillCorrections(KhaidaiDb db, TimeProvider clock)
     private static readonly Refusal NothingLeftToPay =
         Refusal.Conflict("With this Discount nothing would be left to pay. For a free meal, Clear the Table.");
 
-    private static readonly Refusal NoReason = Refusal.Invalid("Give a reason.");
-
-    private static readonly Refusal LongReason = Refusal.Invalid($"A reason has at most {MaxReasonLength} characters.");
-
     /// <summary>
     /// Applies a Discount to the Order's whole Bill, replacing any it had, while the Bill can still change; never
     /// one that leaves nothing to pay, which only Clear Table settles.
     /// </summary>
-    public async Task<Outcome<BillChanged>> Discount(Guid orderId, BillDiscount discount, StaffHand by)
+    public async Task<Outcome<Saved>> Discount(Guid orderId, BillDiscount discount, StaffHand by)
     {
-        if (WhyNot(discount.Reason) is { } badReason)
+        if (Order.WhyNotReason(discount.Reason) is { } badReason)
         {
             return badReason;
         }
@@ -85,38 +73,32 @@ public sealed class BillCorrections(KhaidaiDb db, TimeProvider clock)
             return Refusal.NotFound();
         }
 
-        var restaurant = await db.Restaurants.AsNoTracking().SingleAsync(r => r.Id == db.RestaurantId);
-        var rounds = await db.BilledRounds(order.Id);
         var clean = discount with { Reason = discount.Reason.Trim() };
-        var bill = Bill.Of(rounds, BillQueries.RulesOf(order, restaurant), clean);
-        if (clean.AmountPoisha > bill.SubtotalPoisha)
+        var discounted = (await db.BillOf(order)).With(clean);
+        if (clean.AmountPoisha > discounted.Bill.SubtotalPoisha)
         {
             return OverSubtotal;
         }
 
-        if (bill.TotalPoisha <= (await db.PaymentsOf(order.Id)).Sum(p => p.AmountPoisha))
+        if (discounted.OwedPoisha <= 0)
         {
             return NothingLeftToPay;
         }
 
-        order.DiscountPercent = clean.Percent;
-        order.DiscountAmountPoisha = clean.AmountPoisha;
-        order.DiscountReason = clean.Reason;
-        order.DiscountedByStaffId = by.StaffMemberId;
-        order.DiscountedByName = by.Name;
+        order.Discount(clean.Percent, clean.AmountPoisha, clean.Reason, by);
         await db.SaveChangesAsync();
         await transaction.CommitAsync();
 
-        return new BillChanged(OpenVisitOf(order));
+        return await Corrected(OpenVisitOf(order));
     }
 
     /// <summary>
     /// Reopens a paid Bill, for a reason, to correct a mistake: it keeps its number and the rules it was paid with,
     /// its Payments are set aside, and it is settled again at the counter. The Table it was paid at stays free.
     /// </summary>
-    public async Task<Outcome<BillChanged>> Reopen(Guid orderId, string? reason, StaffHand by)
+    public async Task<Outcome<Saved>> Reopen(Guid orderId, string? reason, StaffHand by)
     {
-        if (WhyNot(reason) is { } badReason)
+        if (Order.WhyNotReason(reason) is { } badReason)
         {
             return badReason;
         }
@@ -127,35 +109,30 @@ public sealed class BillCorrections(KhaidaiDb db, TimeProvider clock)
             return Refusal.NotFound();
         }
 
-        if (order.PaidAt is null)
+        var now = clock.GetUtcNow();
+        if (order.Reopen(reason!, by, now) is { } refusal)
         {
-            return Refusal.Conflict(order.IsReopened
-                ? $"Bill No. {order.BillNumber} is reopened already."
-                : "Only a paid Bill can be reopened.");
+            return refusal;
         }
 
-        var now = clock.GetUtcNow();
-        order.PaidAt = null;
-        order.ReopenedAt = now;
-        order.ReopenReason = reason!.Trim();
-        order.ReopenedByStaffId = by.StaffMemberId;
-        order.ReopenedByName = by.Name;
         await db.Payments
-            .Where(p => p.OrderId == order.Id && p.SetAsideAt == null)
+            .Where(p => p.OrderId == order.Id)
+            .ThatCount()
             .ExecuteUpdateAsync(s => s.SetProperty(p => p.SetAsideAt, now));
 
         await db.SaveChangesAsync();
         await transaction.CommitAsync();
 
-        return new BillChanged(OpenVisit: null);
+        return await Corrected(openVisit: null);
     }
 
-    /// <summary>Why a reason won't do; null when it will.</summary>
-    internal static Refusal? WhyNot(string? reason) =>
-        string.IsNullOrWhiteSpace(reason) ? NoReason
-        : reason.Trim().Length > MaxReasonLength ? LongReason
-        : null;
+    private async Task<Outcome<Saved>> Corrected(TableVisit? openVisit)
+    {
+        await happenings.Tell(new BillCorrected(db.RestaurantId, openVisit));
+
+        return Saved.Now;
+    }
 
     private static TableVisit? OpenVisitOf(Order order) =>
-        order.ClosedAt is null ? new TableVisit(order.VisitId) : null;
+        order.Status == OrderStatus.Open ? new TableVisit(order.VisitId) : null;
 }

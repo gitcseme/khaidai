@@ -1,4 +1,3 @@
-using Khaidai.Core;
 using Khaidai.Core.Menu;
 using Khaidai.Core.Planning;
 
@@ -110,16 +109,16 @@ public static class PlanEndpoints
 
     public static void MapPlans(this IEndpointRouteBuilder app)
     {
-        var table = app.MapTableGroup();
+        var seated = app.MapSeatedPhoneGroup();
 
-        table.MapGet("/plans", async (string tableKey, HttpContext http, PlanChoosing choosing) =>
-            await choosing.Opened(tableKey, http.DeviceToken()).Answer(opened => Results.Ok(opened
+        seated.MapGet("/plans", async (HttpContext http, PlanChoosing choosing) =>
+            Results.Ok((await choosing.Opened(http.SeatedPhone()))
                 .Select(o => new OpenedPlanDto(o.Plan.Key, o.Plan.Name, o.Items, o.People))
-                .ToList())));
+                .ToList()));
 
         // Choosing reads the Plan only: the Cart it fills lives on the phone, and the Plan is not used up.
-        table.MapPost("/plan-choices", async (string tableKey, ChoosePlanRequest request, HttpContext http, PlanChoosing choosing) =>
-            await choosing.Choose(tableKey, http.DeviceToken(), request.Plan).Answer(chosen => Results.Ok(ToDto(chosen))));
+        seated.MapPost("/plan-choices", async (ChoosePlanRequest request, HttpContext http, PlanChoosing choosing) =>
+            await choosing.Choose(http.SeatedPhone(), request.Plan).Answer(chosen => Results.Ok(ToDto(chosen))));
 
         app.MapPublicRestaurantGroup().MapPost("/plans", async (StartPlanRequest request, HttpContext http, Plans plans) =>
             await plans.Start(http.DeviceToken(), request.Name, request.Me, ToPicks(request.Lines))
@@ -135,27 +134,12 @@ public static class PlanEndpoints
         plan.MapPost("/openings", async (string planKey, HttpContext http, Plans plans) =>
             await plans.Open(planKey, http.DeviceToken()).Answer(view => Results.Ok(ToDto(view))));
 
-        plan.MapPost("/people", async (string planKey, JoinPlanRequest request, HttpContext http, Plans plans, LiveHints hints) =>
-            await AnswerAndHint(await plans.Join(planKey, http.DeviceToken(), request.Name), hints));
+        plan.MapPost("/people", async (string planKey, JoinPlanRequest request, HttpContext http, Plans plans) =>
+            await plans.Join(planKey, http.DeviceToken(), request.Name).Answer(view => Results.Ok(ToDto(view))));
 
-        plan.MapPut("/picks", async (string planKey, PicksRequest request, HttpContext http, Plans plans, LiveHints hints) =>
-            await AnswerAndHint(
-                await plans.ChangePicks(
-                    planKey,
-                    http.DeviceToken(),
-                    ToPicks(request.Lines)),
-                hints));
-    }
-
-    /// <summary>Everyone on the Plan's screen reloads it; the phone that changed it has it already.</summary>
-    private static async Task<IResult> AnswerAndHint(Outcome<PlanView> outcome, LiveHints hints)
-    {
-        if (outcome is Outcome<PlanView>.Done { Value: var view })
-        {
-            await hints.PlanChanged(view.Plan.Id);
-        }
-
-        return outcome.Answer(view => Results.Ok(ToDto(view)));
+        plan.MapPut("/picks", async (string planKey, PicksRequest request, HttpContext http, Plans plans) =>
+            await plans.ChangePicks(planKey, http.DeviceToken(), ToPicks(request.Lines))
+                .Answer(view => Results.Ok(ToDto(view))));
     }
 
     private static List<PlanPick> ToPicks(IReadOnlyList<PickRequest>? lines) =>

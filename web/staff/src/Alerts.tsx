@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
-import { HubConnectionBuilder, HubConnectionState } from "@microsoft/signalr";
-import { getAlerts, LIVE_HUB_PATH, type IdleOrder, type LateRound, type LateWaiterCall } from "@khaidai/api-client";
+import { getAlerts, type IdleOrder, type LateRound, type LateWaiterCall } from "@khaidai/api-client";
+import { useLive } from "./live";
 import { Loaded, useScreenData } from "./outcomes";
 
 /** Minutes since `since`, by this device's clock, moving on every 15 seconds. */
@@ -25,43 +25,11 @@ const clockTime = (at: string) => new Date(at).toLocaleTimeString([], { hour: "2
  */
 export function Alerts() {
   const { state, reload } = useScreenData(getAlerts);
-  const [connected, setConnected] = useState(false);
-
-  useEffect(() => {
-    let disposed = false; // events from a connection this screen already closed are ignored
-
-    const hub = new HubConnectionBuilder().withUrl(LIVE_HUB_PATH).withAutomaticReconnect().build();
-
-    const offline = () => !disposed && setConnected(false);
-
-    const watch = async () => {
-      await hub.invoke("WatchAlerts");
-      if (disposed) {
-        return;
-      }
-
-      setConnected(true);
-      void reload();
-    };
-
-    hub.on("changed", () => !disposed && void reload());
-    hub.onreconnecting(offline);
-    hub.onreconnected(() => void watch().catch(offline));
-    hub.onclose(offline);
-
-    hub.start().then(watch).catch(offline);
-
-    return () => {
-      disposed = true;
-      if (hub.state !== HubConnectionState.Disconnected) {
-        void hub.stop();
-      }
-    };
-  }, [reload]);
+  const live = useLive({ what: "Alerts" }, () => void reload());
 
   return (
     <main className="alerts">
-      {!connected && state.kind !== "forbidden" && (
+      {!live && state.kind !== "forbidden" && (
         <div className="offline" role="alert">
           Offline · alerts won't arrive until the connection is back
         </div>

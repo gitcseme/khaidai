@@ -1,22 +1,5 @@
-import { expect, test, type Browser } from "@playwright/test";
-import { joinTable } from "./table-code";
-import { GUEST_APP, STAFF_APP } from "./apps";
-
-// The demo Staff the API seeds in Development, and the demo Restaurant's Table.
-const MANAGER_PHONE = "01700000001";
-const KITCHEN_PHONE = "01700000007";
-const PIN = "1234";
-const TABLE_URL = `${GUEST_APP}/t/demo-7`;
-
-async function signedIn(browser: Browser, url: string, phone: string) {
-  const page = await (await browser.newContext({ viewport: { width: 1024, height: 768 } })).newPage();
-  await page.goto(url);
-  await page.getByLabel("Phone number").fill(phone);
-  await page.getByLabel("PIN").fill(PIN);
-  await page.getByRole("button", { name: "Sign in" }).click();
-
-  return page;
-}
+import { expect, test } from "@playwright/test";
+import { guestPhone, KITCHEN, MANAGER, staffSignedIn } from "./people";
 
 test("a Manager gives a Menu Item Option Groups; a Guest picks Options and a note; the Kitchen sees them", async ({
   browser,
@@ -27,7 +10,7 @@ test("a Manager gives a Menu Item Option Groups; a Guest picks Options and a not
   const dish = `Chicken Tikka ${run}`;
 
   // ---- The Manager adds the dish with a required Portion and up to 2 Extras ----
-  const manager = await signedIn(browser, `${STAFF_APP}/menu`, MANAGER_PHONE);
+  const manager = await staffSignedIn(browser, "/menu", MANAGER);
   await expect(manager.getByRole("heading", { name: "Menu", exact: true })).toBeVisible();
 
   await manager.getByLabel("Category name in English").fill(category);
@@ -69,9 +52,7 @@ test("a Manager gives a Menu Item Option Groups; a Guest picks Options and a not
   await expect(panel.getByTestId("editor-item")).toHaveCount(1);
 
   // ---- A Guest picks, sees the price and serves-N follow, adds a note and sends ----
-  const guest = await (await browser.newContext({ viewport: { width: 360, height: 740 }, isMobile: true })).newPage();
-  await guest.goto(TABLE_URL);
-  await joinTable(guest, "demo-7");
+  const guest = await guestPhone(browser, "demo-7"); // the demo Restaurant's Table
   await guest.getByRole("button", { name: `Add ${dish}` }).click();
   await expect(guest.getByRole("heading", { name: dish })).toBeVisible();
 
@@ -97,7 +78,7 @@ test("a Manager gives a Menu Item Option Groups; a Guest picks Options and a not
   await expect(guest.getByText("Round sent · Waiting for kitchen")).toBeVisible();
 
   // ---- The Kitchen sees the line with its Options and note ----
-  const kitchen = await signedIn(browser, `${STAFF_APP}/kitchen`, KITCHEN_PHONE);
+  const kitchen = await staffSignedIn(browser, "/kitchen", KITCHEN);
   const round = kitchen.getByTestId("kitchen-round").filter({ hasText: dish });
   await expect(round).toContainText(`1× ${dish}`);
   await expect(round).toContainText("Full · Naan · Salad");

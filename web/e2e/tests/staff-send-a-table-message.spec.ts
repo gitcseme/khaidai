@@ -1,11 +1,10 @@
 import { expect, test } from "@playwright/test";
-import { newTable } from "./table-code";
-import { guestPhone, staffSignedIn } from "./people";
-
-const KITCHEN_PHONE = "01700000007"; // "Demo Kitchen": every Role sends Table Messages, the Kitchen too
+import { newTable } from "./arrange";
+import { guestPhone, KITCHEN, staffSignedIn } from "./people";
 
 test("Staff send a Table Message, and every phone at the Table shows it from the Restaurant", async ({ browser }) => {
-  const kitchen = await staffSignedIn(browser, "/tables", KITCHEN_PHONE);
+  // Every Role sends Table Messages, the Kitchen too.
+  const kitchen = await staffSignedIn(browser, "/tables", KITCHEN);
   await expect(kitchen.getByRole("heading", { name: "Tables" })).toBeVisible();
 
   const table = await newTable();

@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { GUEST_APP, STAFF_APP } from "./apps";
-import { adminSignedIn } from "./people";
+import { adminSignedIn, choosePinAndSignIn, counterScreen, newPhone } from "./people";
 
 test("an Owner sets up the profile and goes live, and Guests find the public page with its Menu", async ({ browser }) => {
   test.setTimeout(180_000); // waiting for a fresh authenticator code can take half a minute, or a minute if another spec took it
@@ -28,17 +28,13 @@ test("an Owner sets up the profile and goes live, and Guests find the public pag
   await expect(admin.getByRole("status")).toContainText(`Created ${slug}`);
 
   // ---- Before Go live, the public link says "Opening soon" ----
-  const guest = await (await browser.newContext({ viewport: { width: 360, height: 740 }, isMobile: true })).newPage();
+  const guest = await newPhone(browser);
   await guest.goto(`${GUEST_APP}/r/${slug}`);
   await expect(guest.getByRole("heading", { name: "Opening soon" })).toBeVisible();
 
   // ---- The Owner claims the account, adds a dish and fills in the profile ----
-  const owner = await (await browser.newContext({ viewport: { width: 1024, height: 768 } })).newPage();
-  await owner.goto(`${STAFF_APP}/kitchen`);
-  await owner.getByRole("button", { name: "New here? Choose your PIN" }).click();
-  await owner.getByLabel("Phone number").fill(ownerPhone);
-  await owner.getByLabel("New 4-digit PIN").fill("4821");
-  await owner.getByRole("button", { name: "Save PIN and sign in" }).click();
+  const owner = await counterScreen(browser);
+  await choosePinAndSignIn(owner, "/kitchen", ownerPhone);
   await expect(owner.getByText("Karim · Owner")).toBeVisible();
 
   await owner.goto(`${STAFF_APP}/menu`);

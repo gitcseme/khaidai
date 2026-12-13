@@ -1,6 +1,4 @@
 using System.Security.Claims;
-using Khaidai.Core;
-using Khaidai.Core.Data;
 using Khaidai.Core.Menu;
 using Khaidai.Core.Staff;
 
@@ -32,16 +30,7 @@ public static class SoldOutEndpoints
 
         kitchen.MapPut(
             "/{id:guid}/sold-out",
-            async (Guid id, SoldOutRequest request, ClaimsPrincipal user, SoldOutBoard board, KhaidaiDb db, LiveHints hints) =>
-            {
-                var outcome = await board.Mark(MenuEditorEndpoints.StaffEditor(user), id, request.SoldOut);
-                if (outcome is Outcome<Saved>.Done)
-                {
-                    // Every Kitchen screen of the Restaurant reloads its Sold Out list.
-                    await hints.KitchenSoldOutChanged(db.RestaurantId);
-                }
-
-                return outcome.Answer(_ => Results.NoContent());
-            });
+            (Guid id, SoldOutRequest request, ClaimsPrincipal user, SoldOutBoard board) =>
+                board.Mark(MenuEditorEndpoints.StaffEditor(user), id, request.SoldOut).Answer(_ => Results.NoContent()));
     }
 }

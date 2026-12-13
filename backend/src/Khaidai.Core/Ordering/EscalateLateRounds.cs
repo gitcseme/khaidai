@@ -30,9 +30,8 @@ public sealed class EscalateLateRounds(
 
         var candidates = await (
                 from round in db.Rounds
-                join order in db.Orders on round.OrderId equals order.Id
-                where order.ClosedAt == null
-                      && round.EscalatedAt == null
+                join order in db.Orders.Open() on round.OrderId equals order.Id
+                where round.EscalatedAt == null
                       && round.VoidedAt == null
                       && round.SentAt <= due
                 select round)

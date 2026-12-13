@@ -62,7 +62,7 @@ public sealed record ChosenPlan(Plan Plan, IReadOnlyList<ChosenLine> Lines, Plan
 /// Choosing only reads the Plan, so it is never used up. The Cart lives on the phone, so choosing only says what to
 /// put in it, by the Menu as it is now. The unit of work is scoped to the Table's Restaurant already.
 /// </summary>
-public sealed class PlanChoosing(KhaidaiDb db, TableJoining joining, OrderableMenu menu, Plans plans, TimeProvider clock)
+public sealed class PlanChoosing(KhaidaiDb db, LinesOnMenu menu, Plans plans, TimeProvider clock)
 {
     private static readonly Refusal NotAPlan = Refusal.Invalid("Type the Plan Code or paste the Plan link.");
 
@@ -70,14 +70,10 @@ public sealed class PlanChoosing(KhaidaiDb db, TableJoining joining, OrderableMe
 
     private const string NoPlanWithCode = "No Plan here has that Plan Code.";
 
-    /// <summary>The Plans this phone opened for the Restaurant, the one it opened last first.</summary>
-    public async Task<Outcome<IReadOnlyList<OpenedPlan>>> Opened(string tableKey, string deviceToken)
+    /// <summary>The Plans the seated phone opened for the Restaurant, the one it opened last first.</summary>
+    public async Task<IReadOnlyList<OpenedPlan>> Opened(SeatedPhone seated)
     {
-        if (await joining.PhoneAt(tableKey, deviceToken) is null)
-        {
-            return TableJoining.NotJoined;
-        }
-
+        var deviceToken = seated.DeviceToken;
         var opened = await (
                 from opening in db.PlanOpenings
                 join plan in db.Plans on opening.PlanId equals plan.Id
@@ -99,15 +95,12 @@ public sealed class PlanChoosing(KhaidaiDb db, TableJoining joining, OrderableMe
 
     /// <summary>
     /// Chooses the Plan that <paramref name="planText"/> names, a Plan Code or a Plan link from the one box: every
-    /// person's picks, in the order they joined, become lines for this phone's Cart. The phone remembers the Plan.
+    /// person's picks, in the order they joined, become lines for the seated phone's Cart. The phone remembers the
+    /// Plan.
     /// </summary>
-    public async Task<Outcome<ChosenPlan>> Choose(string tableKey, string deviceToken, string? planText)
+    public async Task<Outcome<ChosenPlan>> Choose(SeatedPhone seated, string? planText)
     {
-        if (await joining.PhoneAt(tableKey, deviceToken) is null)
-        {
-            return TableJoining.NotJoined;
-        }
-
+        var deviceToken = seated.DeviceToken;
         var found = PlanText.Read(planText) switch
         {
             PlanText.Key key => await ByKey(key.Value),
@@ -202,48 +195,51 @@ public sealed class PlanChoosing(KhaidaiDb db, TableJoining joining, OrderableMe
 
     private async Task<ChosenPlan> Chosen(Plan plan)
     {
-        var people = await db.PlanPeople.Where(p => p.PlanId == plan.Id).OrderBy(p => p.JoinedAt).ToListAsync();
+        var people = await db.PlanPeople.Where(p => p.PlanId == plan.Id).OrderBy(p => p.JoinedAt).ThenBy(p => p.Id).ToListAsync();
         var ids = people.SelectMany(p => p.Picks).Select(p => p.MenuItemId).Distinct().ToList();
-        var shown = await menu.AsGuestsSeeNow(ids);
         var names = await db.MenuItems.Where(m => ids.Contains(m.Id)).ToDictionaryAsync(m => m.Id, m => m.Name);
+        var onMenu = await menu.Check(
+            people.SelectMany(p => p.Picks.Select(pick => (PickedBy: p.Name, Pick: pick))).ToList(),
+            l => l.Pick.MenuItemId,
+            l => l.Pick.OptionIds);
 
         var lines = new List<ChosenLine>();
         var prices = new List<PriceChange>();
         var removed = new List<RemovedPick>();
-        foreach (var person in people)
+        foreach (var checkedPick in onMenu)
         {
-            foreach (var pick in person.Picks)
+            var (pickedBy, pick) = checkedPick.Line;
+            switch (checkedPick)
             {
-                if (!shown.TryGetValue(pick.MenuItemId, out var item))
-                {
+                case CheckedLine<(string, PlanPick)>.NotOnMenu:
                     var name = names.GetValueOrDefault(pick.MenuItemId) ?? Bilingual.None;
-                    removed.Add(new RemovedPick(name, person.Name, RemovedBecause.NotOnMenu));
-                    continue;
-                }
+                    removed.Add(new RemovedPick(name, pickedBy, RemovedBecause.NotOnMenu));
+                    break;
 
-                if (item.Item.Pick(pick.OptionIds) is not Outcome<PickedItem>.Done { Value: var picked })
-                {
-                    removed.Add(new RemovedPick(item.Item.Name, person.Name, RemovedBecause.OptionsChanged));
-                    continue;
-                }
+                case CheckedLine<(string, PlanPick)>.OptionsChanged { Item: var item }:
+                    removed.Add(new RemovedPick(item.Item.Name, pickedBy, RemovedBecause.OptionsChanged));
+                    break;
 
-                var line = new ChosenLine(
-                    pick,
-                    person.Name,
-                    item.Item.Name,
-                    picked.UnitPricePoisha,
-                    item.SoldOut ? NotOrderableNow.SoldOut
-                        : item.AvailableFrom is not null ? NotOrderableNow.OutsideServingHours
-                        : null,
-                    item.AvailableFrom);
-                lines.Add(line);
+                case CheckedLine<(string, PlanPick)>.Priced { Item: var item, Picked: var picked }:
+                    var line = new ChosenLine(
+                        pick,
+                        pickedBy,
+                        item.Item.Name,
+                        picked.UnitPricePoisha,
+                        item.SoldOut ? NotOrderableNow.SoldOut
+                            : item.AvailableFrom is not null ? NotOrderableNow.OutsideServingHours
+                            : null,
+                        item.AvailableFrom);
+                    lines.Add(line);
 
-                // One dish picked by several people at the same price changed once.
-                var change = new PriceChange(item.Item.Name, pick.PickedPricePoisha ?? picked.UnitPricePoisha, picked.UnitPricePoisha);
-                if (change.WasPoisha != change.NowPoisha && !prices.Contains(change))
-                {
-                    prices.Add(change);
-                }
+                    // One dish picked by several people at the same price changed once.
+                    var change = new PriceChange(item.Item.Name, pick.PickedPricePoisha ?? picked.UnitPricePoisha, picked.UnitPricePoisha);
+                    if (change.WasPoisha != change.NowPoisha && !prices.Contains(change))
+                    {
+                        prices.Add(change);
+                    }
+
+                    break;
             }
         }
 

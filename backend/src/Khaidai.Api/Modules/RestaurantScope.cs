@@ -1,4 +1,7 @@
+using System.Diagnostics;
+using Khaidai.Core;
 using Khaidai.Core.Data;
+using Khaidai.Core.Ordering;
 using Khaidai.Core.Tenancy;
 
 namespace Khaidai.Api.Modules;
@@ -31,6 +34,35 @@ public static class RestaurantScope
 
             return refusal is null ? await next(context) : Answers.Problem(refusal);
         });
+
+    /// <summary>
+    /// "/api/tables/{tableKey}" for a phone seated at the Table only: the Table group, then the request's phone must
+    /// have entered the Table Code of the Table's current visit (403 otherwise). Its endpoints read the seat with
+    /// <see cref="SeatedPhone(HttpContext)"/> and hand it to the guest-facing services, which take nothing else.
+    /// </summary>
+    public static RouteGroupBuilder MapSeatedPhoneGroup(this IEndpointRouteBuilder app) =>
+        app.MapTableGroup().MapGroup("").AddEndpointFilter(async (context, next) =>
+        {
+            var http = context.HttpContext;
+            var seat = await http.RequestServices.GetRequiredService<TableJoining>()
+                .Seat((string)http.GetRouteValue("tableKey")!, http.DeviceToken());
+
+            switch (seat)
+            {
+                case Outcome<SeatedPhone>.Done { Value: var seated }:
+                    http.Items[SeatedPhoneKey] = seated;
+                    return await next(context);
+                case Outcome<SeatedPhone>.Refused refused:
+                    return Answers.Problem(refused.Refusal);
+                default:
+                    throw new UnreachableException();
+            }
+        });
+
+    /// <summary>The phone seated at the Table, as an endpoint of <see cref="MapSeatedPhoneGroup"/> was handed it.</summary>
+    public static SeatedPhone SeatedPhone(this HttpContext http) => (SeatedPhone)http.Items[SeatedPhoneKey]!;
+
+    private const string SeatedPhoneKey = "khaidai.seated-phone";
 
     /// <summary>
     /// "/api/restaurants/{slug}", for anyone: the Restaurant whose public link has this slug; 404 if there is none,

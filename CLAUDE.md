@@ -42,6 +42,8 @@ dotnet ef migrations add <Name> --project backend/src/Khaidai.Core # migrations 
   - There is one authorization policy per `StaffPermission`, mapped to Roles in `StaffPermissions`, plus a step-up policy for sensitive actions.
   - Khaidai Admin signs in with password + TOTP.
 - **Live updates** follow "push a hint, reload the state". The SignalR `LiveHub` only tells screens that something changed; they reload over HTTP, and also reload on every reconnect.
+  - A Core service reports what happened by calling `IHappenings.Tell(...)` (`Core/Happenings.cs`) after it commits, never on a refusal; the happening records live in their module. `Api/Modules/LiveHints.cs` is the one place that maps a happening to hub groups. Endpoints don't send hints.
+  - On the client, screens use `useLive(watched, reload)` over api-client's `watchLive` (`web/api-client/src/live.ts`), which owns the hub method names, reconnect-then-reload and the offline signal.
 - **Frontends (`web/`, npm workspaces; ADR 0003)**:
   - `guest` is Next.js, server-rendered for SEO and for budget phones. It's a new Next.js version: read `web/guest/AGENTS.md` before touching it.
   - `staff` is a Vite React SPA covering Kitchen, Menu editor, Team and the Khaidai Admin back office.

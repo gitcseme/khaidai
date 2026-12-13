@@ -33,10 +33,10 @@ public sealed record StaffWaiterCall(
     DateTimeOffset? GoingAt);
 
 /// <summary>
-/// A Waiter Call changed at <paramref name="Visit"/>; <paramref name="Changed"/> is false when a tap only found the
-/// Table's call open already.
+/// A Waiter Call at the Table's <paramref name="Visit"/> rang, was answered or was cancelled; never when a tap only
+/// found the Table's call open already.
 /// </summary>
-public sealed record WaiterCallChanged(Guid RestaurantId, TableVisit Visit, bool Changed = true);
+public sealed record WaiterCallChanged(Guid RestaurantId, TableVisit Visit) : Happening;
 
 /// <summary>A Waiter Call at the Table whose current visit it belongs to.</summary>
 internal sealed class CallAtTable
@@ -51,7 +51,7 @@ internal sealed class CallAtTable
 /// until someone taps "Going". A Table has at most one open call; a phone there may call again a minute after the
 /// last one was answered. The unit of work is scoped to the Restaurant already.
 /// </summary>
-public sealed class WaiterCalls(KhaidaiDb db, TableJoining joining, TimeProvider clock)
+public sealed class WaiterCalls(KhaidaiDb db, IHappenings happenings, TimeProvider clock)
 {
     private static readonly Refusal JustAnswered =
         Refusal.Conflict("A waiter is coming. You can call again a minute after Staff answered.");
@@ -70,20 +70,17 @@ public sealed class WaiterCalls(KhaidaiDb db, TableJoining joining, TimeProvider
         where table.DeletedAt == null
         select new CallAtTable { Call = call, Table = table };
 
-    /// <summary>Calls a waiter to the Table; a tap while a call is open only finds it, and changes nothing.</summary>
-    public async Task<Outcome<WaiterCallChanged>> Call(string tableKey, string deviceToken)
+    /// <summary>
+    /// The seated phone calls a waiter to its Table; a tap while a call is open only finds it, and changes nothing.
+    /// </summary>
+    public async Task<Outcome<Saved>> Call(SeatedPhone seated)
     {
-        var table = await db.Tables.SingleAsync(t => t.Key == tableKey);
-        if (await joining.PhoneAt(table, deviceToken) is not { } phone)
-        {
-            return TableJoining.NotJoined;
-        }
-
-        var visit = new TableVisit(table.VisitId);
+        var (table, phone) = (seated.Table, seated.Phone);
+        var visit = seated.Visit;
         var latest = await Latest(table.VisitId);
         if (latest is { IsOpen: true })
         {
-            return new WaiterCallChanged(db.RestaurantId, visit, Changed: false);
+            return Saved.Now;
         }
 
         var now = clock.GetUtcNow();
@@ -109,27 +106,21 @@ public sealed class WaiterCalls(KhaidaiDb db, TableJoining joining, TimeProvider
         catch (DbUpdateException e) when (e.UniqueViolation() is not null)
         {
             // Another phone at the Table called at the same moment: its call is the Table's one.
-            return new WaiterCallChanged(db.RestaurantId, visit, Changed: false);
+            return Saved.Now;
         }
 
-        return new WaiterCallChanged(db.RestaurantId, visit);
+        return await Changed(visit);
     }
 
     /// <summary>The caller takes back their open call, such as after a mistaken tap.</summary>
-    public async Task<Outcome<WaiterCallChanged>> Cancel(string tableKey, string deviceToken)
+    public async Task<Outcome<Saved>> Cancel(SeatedPhone seated)
     {
-        var table = await db.Tables.SingleAsync(t => t.Key == tableKey);
-        if (await joining.PhoneAt(table, deviceToken) is not { } phone)
-        {
-            return TableJoining.NotJoined;
-        }
-
-        if (await Latest(table.VisitId) is not { IsOpen: true } call)
+        if (await Latest(seated.Table.VisitId) is not { IsOpen: true } call)
         {
             return NothingToCancel;
         }
 
-        if (call.JoinedPhoneId != phone.Id)
+        if (call.JoinedPhoneId != seated.Phone.Id)
         {
             return NotYours;
         }
@@ -137,26 +128,20 @@ public sealed class WaiterCalls(KhaidaiDb db, TableJoining joining, TimeProvider
         call.CancelledAt = clock.GetUtcNow();
         await db.SaveChangesAsync();
 
-        return new WaiterCallChanged(db.RestaurantId, new TableVisit(table.VisitId));
+        return await Changed(seated.Visit);
     }
 
-    /// <summary>The Table's Waiter Call as this phone sees it, or why it may not.</summary>
-    public async Task<Outcome<TableWaiterCall>> AtTable(string tableKey, string deviceToken)
+    /// <summary>The Table's Waiter Call as the seated phone sees it.</summary>
+    public async Task<TableWaiterCall> AtTable(SeatedPhone seated)
     {
-        var table = await db.Tables.SingleAsync(t => t.Key == tableKey);
-        if (await joining.PhoneAt(table, deviceToken) is not { } phone)
-        {
-            return TableJoining.NotJoined;
-        }
-
         var now = clock.GetUtcNow();
 
-        return await Latest(table.VisitId) switch
+        return await Latest(seated.Table.VisitId) switch
         {
             { IsOpen: true } open => new TableWaiterCall(
                 WaiterCallStatus.Called,
                 open.GuestName,
-                open.JoinedPhoneId == phone.Id,
+                open.JoinedPhoneId == seated.Phone.Id,
                 CallAgainAt: null),
             { GoingAt: { } goingAt } when now < goingAt + WaiterCall.CallAgainAfter =>
                 new TableWaiterCall(WaiterCallStatus.Coming, null, false, goingAt + WaiterCall.CallAgainAfter),
@@ -191,7 +176,7 @@ public sealed class WaiterCalls(KhaidaiDb db, TableJoining joining, TimeProvider
     /// "Going": the Staff member answers the call, which stops it ringing, and it is recorded against them. The
     /// phones at the Table see that a waiter is coming.
     /// </summary>
-    public async Task<Outcome<WaiterCallChanged>> Going(Guid callId, StaffHand by)
+    public async Task<Outcome<Saved>> Going(Guid callId, StaffHand by)
     {
         var found = await AtCurrentVisits(db)
             .Where(c => c.Call.Id == callId)
@@ -214,7 +199,15 @@ public sealed class WaiterCalls(KhaidaiDb db, TableJoining joining, TimeProvider
         found.GoingByName = by.Name;
         await db.SaveChangesAsync();
 
-        return new WaiterCallChanged(db.RestaurantId, new TableVisit(found.VisitId));
+        return await Changed(new TableVisit(found.VisitId));
+    }
+
+    /// <summary>Once saved, the call changed: the Table's phones and the screens that light Tables up hear of it.</summary>
+    private async Task<Outcome<Saved>> Changed(TableVisit visit)
+    {
+        await happenings.Tell(new WaiterCallChanged(db.RestaurantId, visit));
+
+        return Saved.Now;
     }
 
     /// <summary>The visit's latest call that its caller didn't cancel, if any.</summary>

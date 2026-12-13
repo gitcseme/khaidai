@@ -1,12 +1,8 @@
-import { expect, test, type Browser } from "@playwright/test";
-import { joinTable, newTable } from "./table-code";
-import { GUEST_APP } from "./apps";
+import { expect, test } from "@playwright/test";
+import { newTable } from "./arrange";
+import { guestPhone } from "./people";
 
 const DISH = "Kacchi Biryani";
-
-async function phone(browser: Browser) {
-  return (await browser.newContext({ viewport: { width: 360, height: 740 }, isMobile: true })).newPage();
-}
 
 test("two phones at a Table see each other's picks live, copy one with Me too, and follow every Round", async ({
   browser,
@@ -14,13 +10,8 @@ test("two phones at a Table see each other's picks live, copy one with Me too, a
   // A fresh Table, so no earlier run's Rounds or Carts are on it.
   const table = await newTable();
 
-  const asha = await phone(browser);
-  await asha.goto(`${GUEST_APP}/t/${table.key}`);
-  await joinTable(asha, table.key, "Asha");
-
-  const rafi = await phone(browser);
-  await rafi.goto(`${GUEST_APP}/t/${table.key}`);
-  await joinTable(rafi, table.key, "Rafi");
+  const asha = await guestPhone(browser, table.key, "Asha");
+  const rafi = await guestPhone(browser, table.key, "Rafi");
 
   // The bottom tabs are there on every phone.
   for (const tab of ["Menu", "Order", "Bill"]) {

@@ -42,13 +42,16 @@ public sealed class TableJoining(KhaidaiDb db, TimeProvider clock)
         $"{MaxPhonesPerOrder} phones have joined this Table already. Share a phone with someone at the Table.",
         PhonesPerOrderLimit);
 
-    /// <summary>The phone as joined to the Table with this key for its current visit; null when it hasn't joined.</summary>
-    public async Task<JoinedPhone?> PhoneAt(string tableKey, string deviceToken)
-    {
-        var table = await db.Tables.SingleAsync(t => t.Key == tableKey);
+    /// <summary>
+    /// The phone seated at the Table with this key, for its current visit; not joined when it hasn't entered the
+    /// Table Code, or Staff removed it. Every guest-facing service on a Table's Order starts from it.
+    /// </summary>
+    public async Task<Outcome<SeatedPhone>> Seat(string tableKey, string deviceToken) =>
+        await Seat(await db.Tables.SingleAsync(t => t.Key == tableKey), deviceToken);
 
-        return await PhoneAt(table, deviceToken);
-    }
+    /// <summary>The phone seated at the Table, for its current visit; or not joined.</summary>
+    public async Task<Outcome<SeatedPhone>> Seat(Table table, string deviceToken) =>
+        await PhoneAt(table, deviceToken) is { } phone ? new SeatedPhone(table, phone) : NotJoined;
 
     /// <summary>
     /// The phone as joined to the Table for its current visit; null when it hasn't entered the Table Code, or Staff
@@ -81,13 +84,12 @@ public sealed class TableJoining(KhaidaiDb db, TimeProvider clock)
         (
             from phone in db.JoinedPhones
             join seated in db.Tables on phone.TableId equals seated.Id
-            join order in db.Orders on seated.Id equals order.TableId
+            join order in db.Orders.Open() on seated.Id equals order.TableId
             where phone.DeviceToken == deviceToken
                 && phone.RemovedAt == null
                 && phone.TableId != table.Id
                 && seated.VisitId == phone.VisitId
                 && seated.DeletedAt == null
-                && order.ClosedAt == null
                 && order.MovedAt != null
                 && order.VisitId == phone.VisitId
             orderby phone.JoinedAt descending

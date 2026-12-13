@@ -1,33 +1,13 @@
-import { expect, test, type Browser, type Page } from "@playwright/test";
-import { joinTable, newTable, tableCode } from "./table-code";
-import { GUEST_APP, STAFF_APP } from "./apps";
+import { expect, test } from "@playwright/test";
+import { newTable, tableCode } from "./arrange";
+import { guestPhone, joinTable, MANAGER, staffSignedIn } from "./people";
 
 const DISH = "Kacchi Biryani"; // ৳420 at the demo Restaurant
-// The demo Manager records Payments as a Cashier would.
-const MANAGER_PHONE = "01700000001";
-const PIN = "1234";
-
-async function staffSignedIn(browser: Browser, path: string, phone: string): Promise<Page> {
-  const page = await (await browser.newContext({ viewport: { width: 1024, height: 768 } })).newPage();
-  await page.goto(`${STAFF_APP}${path}`);
-  await page.getByLabel("Phone number").fill(phone);
-  await page.getByLabel("PIN").fill(PIN);
-  await page.getByRole("button", { name: "Sign in" }).click();
-
-  return page;
-}
-
-async function guestPhone(browser: Browser, tableKey: string, name: string): Promise<Page> {
-  const guest = await (await browser.newContext({ viewport: { width: 360, height: 740 }, isMobile: true })).newPage();
-  await guest.goto(`${GUEST_APP}/t/${tableKey}`);
-  await joinTable(guest, tableKey, name);
-
-  return guest;
-}
 
 test("the Cashier takes cash and card, every phone keeps the paid Bill, and the Table starts fresh", async ({ browser }) => {
   // ---- VAT 15% on top of the prices and a 10% service charge, with the Restaurant's BIN ----
-  const cashier = await staffSignedIn(browser, "/settings", MANAGER_PHONE);
+  // The demo Manager records Payments as a Cashier would.
+  const cashier = await staffSignedIn(browser, "/settings", MANAGER);
   await cashier.getByLabel("VAT rate").selectOption({ label: "15%" });
   await cashier.getByLabel(/Menu prices include VAT/).setChecked(false);
   await cashier.getByLabel(/Service charge/).fill("10");
