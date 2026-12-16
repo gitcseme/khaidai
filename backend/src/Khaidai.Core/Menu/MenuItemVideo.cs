@@ -39,8 +39,12 @@ public sealed class MenuItemVideo : Entity, IRestaurantOwned
 
     public Guid MenuItemId { get; set; }
 
-    /// <summary>The media key of the video as uploaded, kept to make sizes and posters from.</summary>
-    public required string OriginalKey { get; set; }
+    /// <summary>
+    /// The media key of the video as uploaded, kept only until its sizes and first poster are made from it; null once
+    /// it is deleted (<see cref="DeleteMenuVideoOriginals"/>). Later posters come from the 480p size, and a size added
+    /// later can't be made of a video whose original is gone.
+    /// </summary>
+    public required string? OriginalKey { get; set; }
 
     /// <summary>How long it lasts, as ffprobe read it on upload.</summary>
     public double Seconds { get; set; }
@@ -79,13 +83,21 @@ public sealed class MenuItemVideo : Entity, IRestaurantOwned
     /// </summary>
     public string PosterKeyAt(int atMs) => $"{Folder(RestaurantId, Id)}/poster-{atMs}.webp";
 
-    /// <summary>Every media key it may have: the original, each size, and the poster made and the one due.</summary>
+    /// <summary>
+    /// The media key of what the worker makes from next: the original until the sizes are made, so it is kept until
+    /// then, and the 480p size for every poster after.
+    /// </summary>
+    public string SourceKey => Ready ? KeyOf(MenuVideoSize.Large) : OriginalKey!;
+
+    /// <summary>
+    /// Every media key it may have: the original until it is deleted, each size, and the poster made and the one due.
+    /// </summary>
     public IEnumerable<string> Keys =>
         MenuVideoSize.All.Select(KeyOf)
-            .Prepend(OriginalKey)
             .Append(PosterKeyAt(PosterAtMs))
+            .Concat(OriginalKey is { } original ? [original] : [])
             .Concat(PosterMadeAtMs is { } at && at != PosterAtMs ? [PosterKeyAt(at)] : []);
 
-    /// <summary>Where a video's original, sizes and posters are kept: under its Restaurant, with its other media.</summary>
+    /// <summary>Where a video's original, while kept, its sizes and its posters are: under its Restaurant, with its other media.</summary>
     public static string Folder(Guid restaurantId, Guid videoId) => $"restaurants/{restaurantId:N}/menu-videos/{videoId:N}";
 }

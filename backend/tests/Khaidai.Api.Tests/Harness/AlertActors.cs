@@ -66,6 +66,14 @@ public static class ManagerWork
         }
     }
 
+    /// <summary>Runs the scheduled job with this name once, and no other.</summary>
+    public static async Task RunJob(this KhaidaiApp app, string name)
+    {
+        await using var scope = app.Services.CreateAsyncScope();
+
+        await scope.ServiceProvider.GetServices<IScheduledJob>().Single(j => j.Name == name).Run(CancellationToken.None);
+    }
+
     /// <summary>The Alerts screen on a Manager's device: HTTP for state, SignalR for hints.</summary>
     public static Task<AlertsScreen> OpenAlertsScreen(this StaffDevice device, KhaidaiApp app) =>
         AlertsScreen.Open(app, device);

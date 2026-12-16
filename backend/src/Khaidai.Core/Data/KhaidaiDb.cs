@@ -236,6 +236,7 @@ public sealed class KhaidaiDb(DbContextOptions<KhaidaiDb> options) : DbContext(o
             e.Property(v => v.OriginalKey).HasMaxLength(300);
             e.Ignore(v => v.Ready);
             e.Ignore(v => v.PosterDue);
+            e.Ignore(v => v.SourceKey);
             e.Ignore(v => v.Keys);
             MadeVideoColumns(e, v => v.Small, "Small");
             MadeVideoColumns(e, v => v.Large, "Large");

@@ -104,6 +104,7 @@ public static class CoreServiceCollectionExtensions
         services.AddScoped<IScheduledJob, EscalateLateWaiterCalls>();
         services.AddScoped<IScheduledJob, MakeMenuPhotoSizes>();
         services.AddScoped<IScheduledJob, MakeMenuVideos>();
+        services.AddScoped<IScheduledJob, DeleteMenuVideoOriginals>();
         services.AddScoped<IScheduledJob, DeleteExpiredPlans>();
         services.AddScoped<IScheduledJob, RecalculatePopular>();
 

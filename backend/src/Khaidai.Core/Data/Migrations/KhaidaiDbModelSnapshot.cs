@@ -376,7 +376,6 @@ namespace Khaidai.Core.Data.Migrations
                         .HasColumnType("uuid");
 
                     b.Property<string>("OriginalKey")
-                        .IsRequired()
                         .HasMaxLength(300)
                         .HasColumnType("character varying(300)");
 
