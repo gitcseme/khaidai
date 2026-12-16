@@ -360,7 +360,7 @@ One Staff member can hold several Roles. Khaidai Admin is not a Restaurant Role.
 ### Media
 
 - Photos are cropped to a fixed shape and compressed in the browser before upload; video is trimmed to **15 s** in the browser.
-- Originals go to object storage. The worker runs **ffmpeg** to make 360p and 480p H.264 MP4s, a poster frame (changeable by the Restaurant), and resized photo sizes in modern formats (thumbnails about 15–30 KB). Everything is served from a CDN.
+- Originals go to object storage. The worker runs **ffmpeg** to make 360p and 480p H.264 MP4s, a poster frame (changeable by the Restaurant), and resized photo sizes in modern formats (thumbnails about 15–30 KB). Everything is served from a CDN. A video's original is kept only until its sizes and first poster are made, then deleted: later posters come from the 480p size, and a size added later would need the Restaurant to upload the video again. Photo originals are kept.
 - Videos use `preload="none"`; the poster shows length and approximate size.
 - Upload limits per Restaurant (photos per Menu Item, video allowed) are enforced on the server; lowering a limit keeps existing media.
 

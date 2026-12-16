@@ -12,7 +12,8 @@ const LONG_CLIP = path.join(__dirname, "fixtures", "dish-20s.mp4");
 test("Khaidai Admin allows video, a Manager trims one to 15 s and picks its poster, and Guests tap to play it muted", async ({
   browser,
 }) => {
-  test.setTimeout(240_000); // a fresh authenticator code, the trimmer's first download, and the worker transcoding
+  // A fresh authenticator code, the trimmer's first download, and the worker transcoding and deleting the original.
+  test.setTimeout(330_000);
 
   // The demo Restaurant's Menu stays between runs, so this run's names are its own.
   const run = Math.random().toString(36).slice(2, 7);
@@ -61,6 +62,14 @@ test("Khaidai Admin allows video, a Manager trims one to 15 s and picks its post
   await expect(video).toContainText(/15(\.\d)? s · poster at 1 s/);
   const firstPoster = await preview.getAttribute("poster");
   expect(firstPoster).toBeTruthy();
+
+  // Within a minute or so the worker deletes the upload, kept next to the poster until then, whatever its format.
+  const poster = new URL(firstPoster!, manager.url());
+  for (const extension of ["mp4", "mov", "webm"]) {
+    const original = new URL(`original.${extension}`, poster).href;
+    await expect.poll(async () => (await manager.request.get(original)).status(), { timeout: 90_000 }).toBe(404);
+  }
+  expect((await manager.request.get(poster.href)).status()).toBe(200);
 
   // Paused at the best moment, that moment becomes the poster.
   await preview.evaluate(async (element: HTMLVideoElement) => {

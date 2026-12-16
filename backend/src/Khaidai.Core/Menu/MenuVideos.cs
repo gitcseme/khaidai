@@ -65,18 +65,19 @@ public sealed class MenuVideos(KhaidaiDb db, IMediaStore store, Ffmpeg ffmpeg, T
         }
 
         var id = Guid.CreateVersion7();
+        var originalKey = $"{MenuItemVideo.Folder(restaurantId, id)}/original{extension}";
         var added = new MenuItemVideo
         {
             Id = id,
             RestaurantId = restaurantId,
             MenuItemId = itemId,
-            OriginalKey = $"{MenuItemVideo.Folder(restaurantId, id)}/original{extension}",
+            OriginalKey = originalKey,
             Seconds = video.Seconds,
             AddedAt = clock.GetUtcNow(),
             PosterAtMs = FirstPosterAt(video.Seconds),
         };
 
-        await store.Put(added.OriginalKey, content);
+        await store.Put(originalKey, content);
         try
         {
             db.MenuItemVideos.Add(added);

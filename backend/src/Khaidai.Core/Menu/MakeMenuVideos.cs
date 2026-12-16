@@ -87,7 +87,7 @@ public sealed class MakeMenuVideos(
         }
 
         var video = await db.MenuItemVideos.SingleAsync(v => v.Id == videoId, cancellationToken);
-        var source = await Read(video.Ready ? video.KeyOf(MenuVideoSize.Large) : video.OriginalKey, cancellationToken);
+        var source = await Read(video.SourceKey, cancellationToken);
         if (source is null)
         {
             logger.LogError("Menu video {VideoId} lost its files, so it is removed.", video.Id);

@@ -65,6 +65,58 @@ public sealed class MenuVideoTests(KhaidaiApp app)
     }
 
     [Fact]
+    public async Task The_original_is_deleted_once_the_videos_sizes_and_poster_are_made_and_never_before()
+    {
+        var (star, kacchi, editor) = await RestaurantWithVideoAllowed();
+        var guest = app.NewGuestPhone();
+        await editor.AddedVideo(kacchi, await Videos.Clip());
+
+        // Until the sizes are made, the original is the only copy: it must still be there to make them from.
+        await app.RunJob(DeleteOriginals);
+        await app.RunDueJobs();
+
+        var video = (await guest.Menu(star.TableKey)).Items.Single().Video!;
+        Assert.Equal(HttpStatusCode.OK, (await guest.Http.GetAsync(video.Large.Url)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await guest.Http.GetAsync(OriginalUrl(video))).StatusCode);
+    }
+
+    [Fact]
+    public async Task An_original_that_couldnt_be_deleted_is_logged_and_goes_at_the_next_run_while_Guests_see_the_video()
+    {
+        var (star, kacchi, editor) = await RestaurantWithVideoAllowed();
+        var guest = app.NewGuestPhone();
+
+        var video = await VideoWithItsOriginalStillKept(star, kacchi, editor, guest);
+
+        var original = OriginalUrl(video);
+        Assert.Equal(HttpStatusCode.OK, (await guest.Http.GetAsync(video.Small.Url)).StatusCode);
+        var logged = Assert.Single(
+            app.WarningLog.Warnings,
+            p => p.Exception is not null && p.Exception.Message.Contains(original["/media/".Length..]));
+        Assert.StartsWith("Couldn't delete the original of Menu video", logged.Message);
+
+        await app.RunDueJobs();
+
+        Assert.Equal(HttpStatusCode.NotFound, (await guest.Http.GetAsync(original)).StatusCode);
+        Assert.Equal(video, (await guest.Menu(star.TableKey)).Items.Single().Video);
+    }
+
+    [Fact]
+    public async Task Removing_a_video_whose_original_is_still_kept_deletes_the_original_too()
+    {
+        var (star, kacchi, editor) = await RestaurantWithVideoAllowed();
+        var guest = app.NewGuestPhone();
+        var video = await VideoWithItsOriginalStillKept(star, kacchi, editor, guest);
+
+        (await editor.RemoveVideo(kacchi)).EnsureSuccessStatusCode();
+
+        foreach (var url in (string[])[OriginalUrl(video), video.PosterUrl, video.Small.Url, video.Large.Url])
+        {
+            Assert.Equal(HttpStatusCode.NotFound, (await guest.Http.GetAsync(url)).StatusCode);
+        }
+    }
+
+    [Fact]
     public async Task A_phone_downloads_a_video_a_range_at_a_time()
     {
         var (star, kacchi, editor) = await RestaurantWithVideoAllowed();
@@ -101,7 +153,9 @@ public sealed class MenuVideoTests(KhaidaiApp app)
         var guest = app.NewGuestPhone();
         await editor.AddedVideo(kacchi, await Videos.Clip());
         await app.RunDueJobs();
-        var first = (await guest.Menu(star.TableKey)).Items.Single().Video!.PosterUrl;
+        var made = (await guest.Menu(star.TableKey)).Items.Single().Video!;
+        var first = made.PosterUrl;
+        Assert.Equal(HttpStatusCode.NotFound, (await guest.Http.GetAsync(OriginalUrl(made))).StatusCode);
 
         (await editor.ChangePoster(kacchi, 2.5)).EnsureSuccessStatusCode();
 
@@ -150,7 +204,7 @@ public sealed class MenuVideoTests(KhaidaiApp app)
 
         Assert.Null((await guest.Menu(star.TableKey)).Items.Single().Video);
         Assert.Null((await editor.Item(kacchi)).Video);
-        foreach (var url in (string[])[shown.PosterUrl, shown.Small.Url, shown.Large.Url])
+        foreach (var url in (string[])[OriginalUrl(shown), shown.PosterUrl, shown.Small.Url, shown.Large.Url])
         {
             Assert.Equal(HttpStatusCode.NotFound, (await guest.Http.GetAsync(url)).StatusCode);
         }
@@ -218,6 +272,12 @@ public sealed class MenuVideoTests(KhaidaiApp app)
         Assert.Equal(("KhaidaiAdmin", "Added a video to Kacchi Biryani"), (edit.Editor, edit.What));
     }
 
+    /// <summary>The scheduled job that deletes the originals of videos already made.</summary>
+    private const string DeleteOriginals = "delete-menu-video-originals";
+
+    /// <summary>Where a video's original is served from while it is kept: next to its sizes.</summary>
+    private static string OriginalUrl(MenuVideoDto video) => video.Large.Url.Replace("/480p.mp4", "/original.mp4");
+
     /// <summary>A Restaurant with one Menu Item, whose Manager Khaidai Admin lets add a video.</summary>
     private async Task<(SeededRestaurant Star, Guid Kacchi, MenuEditor Editor)> RestaurantWithVideoAllowed()
     {
@@ -225,6 +285,28 @@ public sealed class MenuVideoTests(KhaidaiApp app)
         await (await app.SignedInAdmin()).AllowVideo(star.Slug);
 
         return (star, star.Items["Kacchi Biryani"], (await app.SignedInStaff(star, StaffRole.Manager)).MenuEditor());
+    }
+
+    /// <summary>
+    /// A video Guests see whose original couldn't be deleted yet: just like one made before originals were deleted at
+    /// all.
+    /// </summary>
+    private async Task<MenuVideoDto> VideoWithItsOriginalStillKept(
+        SeededRestaurant star,
+        Guid kacchi,
+        MenuEditor editor,
+        GuestPhone guest)
+    {
+        await editor.AddedVideo(kacchi, await Videos.Clip());
+        using (app.MediaStore.RefuseDeletes())
+        {
+            await app.RunDueJobs();
+        }
+
+        var video = (await guest.Menu(star.TableKey)).Items.Single().Video!;
+        Assert.Equal(HttpStatusCode.OK, (await guest.Http.GetAsync(OriginalUrl(video))).StatusCode);
+
+        return video;
     }
 
     /// <summary>A video's type, codec, size and whole seconds, as a phone would play it.</summary>

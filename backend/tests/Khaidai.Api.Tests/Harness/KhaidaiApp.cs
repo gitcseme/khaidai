@@ -1,8 +1,10 @@
 using System.Net.Http.Json;
+using Khaidai.Core.Media;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Time.Testing;
 using Testcontainers.PostgreSql;
 
@@ -18,6 +20,12 @@ public sealed class KhaidaiApp : WebApplicationFactory<Program>, IAsyncLifetime
 
     /// <summary>Where the local media store keeps this run's photos; deleted with the app.</summary>
     private readonly string _mediaRoot = Path.Combine(Path.GetTempPath(), $"khaidai-media-{Guid.NewGuid():N}");
+
+    /// <summary>The media store, which a test can make fail.</summary>
+    public UnreliableMediaStore MediaStore => (UnreliableMediaStore)Services.GetRequiredService<IMediaStore>();
+
+    /// <summary>The warnings and errors the backend logged.</summary>
+    public WarningLog WarningLog { get; } = new();
 
     /// <summary>The PIN the harness's Staff members choose, unless a test picks its own.</summary>
     public const string StaffPin = "2580";
@@ -205,6 +213,12 @@ public sealed class KhaidaiApp : WebApplicationFactory<Program>, IAsyncLifetime
         {
             services.RemoveAll<TimeProvider>();
             services.AddSingleton<TimeProvider>(Clock);
+            services.AddSingleton<ILoggerProvider>(WarningLog);
+
+            // The backend's own store, wrapped.
+            var store = services.Single(s => s.ServiceType == typeof(IMediaStore));
+            services.Replace(ServiceDescriptor.Singleton<IMediaStore>(provider =>
+                new UnreliableMediaStore((IMediaStore)store.ImplementationFactory!(provider))));
             services.AddSingleton<IStartupFilter, SensitiveActionProbe>();
         });
     }
