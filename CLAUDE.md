@@ -11,6 +11,7 @@ Needs the .NET 10 SDK, Node 24 and Docker. See `README.md` for the demo logins.
 ```sh
 docker compose up -d postgres                                      # local database
 dotnet run --project backend/src/Khaidai.Api --launch-profile http # API on :5080; migrates and seeds a demo Restaurant in Development
+dotnet run --project backend/src/Khaidai.Worker                    # worker: scheduled jobs, photo and video processing; start the API first, it migrates
 cd web && npm install && npm run dev:guest                         # Guest app on :3000 (http://localhost:3000/t/demo-7)
 cd web && npm run dev:staff                                        # Staff app on :5173
 
@@ -31,7 +32,7 @@ dotnet ef migrations add <Name> --project backend/src/Khaidai.Core # migrations 
   - `Core/Media` is plumbing too, because hosting is undecided: `IMediaStore` keeps uploads (`LocalMediaStore`, a folder: `<repo>/.media` in Development, a temp folder in tests), and `IMediaUrls` gives their CDN-style URLs, which the API serves under `/media` for now. What a module keeps there and which sizes it makes stay in the module, such as `Menu/MenuItemPhoto`.
   - `Khaidai.Api/Modules/*Endpoints.cs` are minimal-API endpoint groups. They keep their request/response records next to them and call into the Core services. Keep constants and enums inside their module; there is no shared kernel.
   - A Core service that can say no returns `Outcome<T>`: done, or a `Refusal` of some kind with its message, which lives next to its rule in the module (`Core/Outcome.cs` is plumbing only). Endpoints answer with `.Answer(...)`; `Api/Modules/Answers.cs` is the one place that maps a refusal's kind to an HTTP status and ProblemDetails.
-  - `Khaidai.Worker` is the future home of scheduled jobs and media processing.
+  - `Khaidai.Worker` runs the scheduled jobs and media processing on Hangfire: one recurring job per `IScheduledJob` that Core registers. Each job lives in its module. The worker has no live hub, so its jobs reach Manager screens through a Postgres channel that the API's `AlertRelay` listens on.
 - **Tenant isolation (ADR 0002)** has two layers:
   - Rows that implement `IRestaurantOwned` get an EF Core query filter.
   - Postgres row-level security also applies. `RestaurantScopeInterceptor` runs `SET ROLE khaidai_app` and sets `khaidai.restaurant_id` on every connection.

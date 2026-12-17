@@ -14,6 +14,7 @@ Needs the .NET 10 SDK, Node 24 and Docker.
 ```sh
 docker compose up -d postgres                                    # local database
 dotnet run --project backend/src/Khaidai.Api --launch-profile http # API on :5080 (migrates and seeds a demo Restaurant)
+dotnet run --project backend/src/Khaidai.Worker                  # worker: raises late Rounds, makes photo and video sizes (start the API first)
 cd web && npm install && npm run dev:guest                        # Guest app on :3000 → http://localhost:3000/t/demo-7
 cd web && npm run dev:staff                                       # Staff app on :5173 → http://localhost:5173/kitchen (demo Kitchen: 01700000007, demo Manager for /menu and /team: 01700000001, demo Owner for /orders on any day: 01700000009, PIN 1234 for all)
 ```

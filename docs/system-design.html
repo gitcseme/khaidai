@@ -1,0 +1,348 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Khaidai system design</title>
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fbfbf2,#0d1c24);--sea:light-dark(#bfe3ee,#12303c);--ink:light-dark(#13242e,#e9f1ee);--soft:light-dark(#42555f,#a9bdc3);--land:light-dark(#fffffa,#1b3d4a);--brown:light-dark(#8f4413,#e3a273);--route:light-dark(#c00d6e,#ff6db8);--routebg:light-dark(#fde3f1,#4d1637);--line:light-dark(#b9c6c4,#35525d)}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:16px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Segoe UI",system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3,button,nav,th,svg{font-family:Bahnschrift,"DIN Alternate","Segoe UI",system-ui,sans-serif}
+h1{font-size:clamp(32px,4vw,48px);line-height:1.05;margin:0 0 10px}
+h2{font-size:clamp(25px,2.6vw,34px);line-height:1.12;margin:0 0 10px;text-wrap:balance}
+h3{font-size:19px;margin:0 0 4px}
+p{margin:0 0 12px;max-width:70ch}
+code{font:.88em Consolas,ui-monospace,monospace;overflow-wrap:anywhere}
+a{color:var(--route)}
+.band{padding-block:clamp(28px,4vw,56px);padding-inline:max(4vw,16px)}
+.in{max-width:1280px;margin:auto}
+.sea{background:var(--sea)}
+.scroll{overflow-x:auto}
+nav{display:flex;gap:22px;padding:12px 0;font-size:15px;white-space:nowrap}
+nav a{color:var(--ink);padding:8px 0;flex:none}
+button{font-size:16px;min-height:44px;padding:8px 16px;border:2px solid var(--ink);border-radius:4px;background:transparent;color:var(--ink);cursor:pointer}
+button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+button:disabled{opacity:.4;cursor:default}
+:focus-visible{outline:3px solid var(--route);outline-offset:2px}
+#stories{display:flex;flex-wrap:wrap;gap:8px;margin:18px 0}
+.hero{display:grid;grid-template-columns:minmax(0,1fr) 350px;gap:24px;align-items:start}
+figure{margin:0}
+figcaption{font-size:14px;color:var(--soft);margin-top:6px}
+#map{display:block;width:100%;min-width:780px;height:auto}
+.panel{background:var(--land);padding:20px;border-radius:6px}
+.panel ol{list-style:none;margin:12px 0;padding:0}
+.panel li button{width:100%;text-align:left;border:0;border-radius:4px;padding:8px 10px;font:15px/1.4 "Segoe UI",system-ui,sans-serif;color:var(--soft)}
+.panel li button[aria-current]{background:var(--routebg);color:var(--ink)}
+.row{display:flex;gap:8px;flex-wrap:wrap}
+.box{fill:var(--land);stroke:var(--ink);stroke-width:2}
+.proc{fill:none;stroke:var(--brown);stroke-width:2;stroke-dasharray:7 5}
+.edge{fill:none;stroke:var(--soft);stroke-width:2;marker-end:url(#a)}
+.node{cursor:pointer}
+.node text{fill:var(--ink);text-anchor:middle;font-size:17px}
+.node .s{font-size:14px;fill:var(--soft)}
+.lab{font-size:14px;fill:var(--soft)}
+.plab{font-size:15px;fill:var(--brown)}
+.node.on .box{stroke:var(--route);stroke-width:4;fill:var(--routebg)}
+.edge.on{stroke:var(--route);stroke-width:5;marker-end:url(#b)}
+.node:focus{outline:none}
+.node:focus-visible .box{stroke:var(--route);stroke-dasharray:4 3}
+table{border-collapse:collapse;width:100%;margin-top:14px}
+th{text-align:left;font-size:15px;color:var(--brown);border-bottom:2px solid var(--ink);padding:8px 16px 8px 0;vertical-align:bottom}
+td{border-bottom:1px solid var(--line);padding:11px 16px 11px 0;vertical-align:top}
+td:first-child{font-weight:600}
+#comp th:last-child{width:25%}
+.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,400px),1fr));gap:32px 48px}
+.steps{counter-reset:n;list-style:none;padding:0;margin:14px 0}
+.steps li{counter-increment:n;padding:10px 0 10px 44px;position:relative;border-top:1px solid var(--line)}
+.steps li::before{content:counter(n);position:absolute;left:0;top:9px;width:28px;height:28px;border-radius:50%;background:var(--ink);color:var(--bg);display:grid;place-items:center;font-size:15px}
+.tree{font:15px/1.7 Consolas,ui-monospace,monospace;margin:14px 0;white-space:pre}
+@media(max-width:1000px){.hero{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:700px){
+.stack thead{display:none}
+.stack tr{display:block;padding:10px 0;border-bottom:1px solid var(--line)}
+.stack td{display:block;border:0;padding:2px 0}
+.stack td[data-l]::before{content:attr(data-l) ": ";color:var(--brown);font-weight:600}
+}
+@media(prefers-reduced-motion:no-preference){.edge.on{stroke-dasharray:12 6;animation:go .8s linear infinite}@keyframes go{to{stroke-dashoffset:-18}}}
+</style>
+</head>
+<body>
+<header class="band sea"><div class="in">
+<h1>How Khaidai works</h1>
+<p>Two web apps talk to one API, which applies the rules and reads and writes the data. A separate worker does slow and timed jobs. Pick a story to follow it through the system, or click any box to see what it does.</p>
+<div id="stories" role="group" aria-label="Stories"></div>
+<div class="hero">
+<figure><div class="scroll" tabindex="0" role="region" aria-label="System map, scrolls sideways on small screens"><svg id="map" viewBox="0 0 1080 625" role="group" aria-label="Map of Khaidai's components and how they connect"></svg></div>
+<figcaption>Dashed frames are running processes. Arrows point from the part that starts the exchange. Not drawn: the API also runs ffprobe, part of ffmpeg, to check each uploaded video.</figcaption></figure>
+<section class="panel" id="panel" aria-live="polite"></section>
+</div></div></header>
+
+<div class="band" style="padding-block:0;border-bottom:1px solid var(--line)"><div class="in scroll"><nav aria-label="Sections">
+<a href="#components">Components</a><a href="#core">Core modules</a><a href="#live">Live updates</a><a href="#tenants">Restaurant isolation</a><a href="#signin">Sign-in</a><a href="#jobs">Worker jobs</a><a href="#media">Photos and video</a><a href="#plans">Plans</a><a href="#data">Data</a><a href="#local">On this machine</a></nav></div></div>
+
+<main>
+<section class="band" id="components"><div class="in">
+<h2>Each component has one job</h2>
+<table class="stack" id="comp"><thead><tr><th>Component</th><th>What it does</th><th>What it leaves to others</th><th>Code</th></tr></thead><tbody></tbody></table>
+</div></section>
+
+<section class="band sea" id="core"><div class="in">
+<h2>The rules live in Core, and both the API and the worker use it</h2>
+<p>Core (<code>backend/src/Khaidai.Core</code>) is a library, not a running program. The first seven folders are the business. The last three are shared plumbing.</p>
+<table class="stack" id="mods"><thead><tr><th>Folder</th><th>What it owns</th><th>Main classes</th></tr></thead><tbody></tbody></table>
+<p style="margin-top:18px">A Core service that can say no returns an <code>Outcome</code>: done, or a refusal with its message. <code>Api/Modules/Answers.cs</code> is the one place that turns a refusal into an HTTP status, such as 409 for a conflict or 423 for a locked account.</p>
+</div></section>
+
+<section class="band" id="live"><div class="in">
+<h2>Live screens get a nudge, then fetch the data themselves</h2>
+<p>The live hub (SignalR) never sends Orders or Bills. It only says "something changed", and the screen reloads over normal HTTP. Screens also reload after every reconnect, so a lost nudge does no lasting harm.</p>
+<ol class="steps"><li>A Core service saves its change, then reports what happened, such as <code>RoundArrived</code>. It never reports a refusal.</li><li><code>LiveHints.cs</code> decides which groups of screens should hear about it.</li><li>Each screen in those groups receives a topic, such as <code>kitchen.rounds</code>, and reloads.</li></ol>
+<table class="stack" id="hubs"><thead><tr><th>Group</th><th>Who listens</th><th>What nudges it</th></tr></thead><tbody></tbody></table>
+</div></section>
+
+<section class="band sea" id="tenants"><div class="in">
+<h2>Two locks keep each Restaurant's data apart</h2>
+<p>All Restaurants share one database. Each request that needs a Restaurant's data is tied to exactly one Restaurant before its endpoint runs. Without that, it sees no Restaurant-owned rows at all.</p>
+<div class="two"><div><h3>How the Restaurant is chosen</h3>
+<table><thead><tr><th>Request</th><th>Decided by</th></tr></thead><tbody>
+<tr><td>Guest at a Table</td><td>The key in the Table's QR link</td></tr>
+<tr><td>Public Menu</td><td>The name in the link, <code>/r/…</code></td></tr>
+<tr><td>Plan</td><td>The key in the Plan's link</td></tr>
+<tr><td>Staff</td><td>Their session, never the URL</td></tr>
+<tr><td>Khaidai Admin</td><td>The Restaurant named in the back office URL</td></tr></tbody></table></div>
+<div><h3>What then enforces it</h3><ol class="steps"><li><b>In the app:</b> an EF Core filter adds the Restaurant to every query.</li><li><b>In Postgres:</b> the app works as the limited role <code>khaidai_app</code>, and row-level security hides every other Restaurant's rows, even if a query slips past the filter.</li></ol><p>A test fails if a new Restaurant-owned table is missing its database policy.</p></div></div>
+</div></section>
+
+<section class="band" id="signin"><div class="in">
+<h2>Guests, Staff and Khaidai Admin are recognised in three separate ways</h2>
+<table class="stack"><thead><tr><th>Who</th><th>How they get in</th><th>How long it lasts</th><th>After wrong tries</th></tr></thead><tbody>
+<tr><td>Guest</td><td>No account. The phone gets a random device token in a cookie, then the Guest enters the Table Code that Staff tell them</td><td>Until the Table's Order closes</td><td>5 wrong codes: wait 5 minutes</td></tr>
+<tr><td>Staff</td><td>Phone number and 4-digit PIN, from any device. Sensitive actions ask for the PIN again</td><td>30 days, renewed with use. A repeated PIN counts for 2 minutes</td><td>5 wrong PINs: locked for 5 minutes. 3 lockouts in a row: locked until the PIN is cleared</td></tr>
+<tr><td>Khaidai Admin</td><td>Email, password and a code from an authenticator app</td><td>12 hours</td><td>5 wrong tries: locked for 15 minutes</td></tr></tbody></table>
+<p style="margin-top:16px">What a Staff member may do comes from their Roles (Kitchen, Waiter, Cashier, Manager, Owner). <code>StaffPermissions.cs</code> holds that table, and the API checks it.</p>
+</div></section>
+
+<section class="band sea" id="jobs"><div class="in">
+<h2>The worker runs seven jobs on a timer</h2>
+<p>Hangfire starts them and keeps its schedule in the same Postgres database. The worker has no live hub. When it raises an alert, it notifies Postgres, and the API passes the nudge on to Manager screens.</p>
+<table class="stack"><thead><tr><th>Job</th><th>Runs</th><th>What it does</th></tr></thead><tbody>
+<tr><td>make-menu-photo-sizes</td><td>Every 5 s</td><td>Makes the thumbnail and large version of new Menu photos</td></tr>
+<tr><td>make-menu-videos</td><td>Every 5 s</td><td>Makes the 360p and 480p videos and the poster</td></tr>
+<tr><td>escalate-late-rounds</td><td>Every 15 s</td><td>Raises Rounds the Kitchen hasn't Accepted in time (3 minutes unless the Restaurant changes it)</td></tr>
+<tr><td>escalate-late-waiter-calls</td><td>Every 15 s</td><td>Raises Waiter Calls nobody has answered in time</td></tr>
+<tr><td>flag-idle-orders</td><td>Every minute</td><td>Flags open Orders with no new Round for 3 hours, by default. It never closes them</td></tr>
+<tr><td>delete-expired-plans</td><td>Every minute</td><td>Deletes Plans nobody has changed for 30 days</td></tr>
+<tr><td>recalculate-popular</td><td>Hourly; every 15 s in Development</td><td>Ranks up to 5 Menu Items by paid Orders over the past 7 days</td></tr></tbody></table>
+</div></section>
+
+<section class="band" id="media"><div class="in">
+<h2>The browser prepares uploads, and the worker makes what Guests see</h2>
+<div class="two"><div><h3>Menu photo</h3><ol class="steps"><li><b>Staff app:</b> crops to 4:3 and compresses to JPEG.</li><li><b>API:</b> checks it and stores the original.</li><li><b>Worker:</b> SkiaSharp makes a 320 × 240 thumbnail and a 960 × 720 version, both WebP.</li><li><b>Guest app:</b> shows the photo once both exist.</li></ol></div>
+<div><h3>Menu video</h3><ol class="steps"><li><b>Staff app:</b> trims a long video to 15 s, using ffmpeg compiled for the browser (about 30 MB, fetched only when needed).</li><li><b>API:</b> ffprobe checks that it is a video and how long it lasts, then the original is stored.</li><li><b>Worker:</b> ffmpeg makes 360p and 480p MP4s and grabs a frame. SkiaSharp saves that frame as the poster.</li><li><b>Guest app:</b> shows the poster, and loads the video only on tap.</li></ol></div></div>
+</div></section>
+
+<section class="band sea" id="plans"><div class="in">
+<h2>A Plan lets a group pick their food before they arrive</h2>
+<p>A Guest starts a Plan from a Restaurant's public Menu and shares its link. Friends add their picks from their own phones. At the Table, the Plan fills a Cart. The Restaurant sees nothing until that Cart is sent as a Round.</p>
+<div class="two"><div><h3>Before the visit</h3><ol class="steps"><li><b>Start:</b> tapping "+ Plan" on the public Menu at <code>/r/…</code> creates the Plan, with a private link and a 6-character Plan Code.</li><li><b>Share:</b> anyone with the link opens <code>/p/…</code>, gives a name and joins. No account is needed, and a Plan holds up to 20 people.</li><li><b>Pick:</b> each phone changes only its own picks. Everyone sees all the picks and one Estimated Bill at today's prices.</li></ol></div>
+<div><h3>At the Table</h3><ol class="steps"><li><b>Choose:</b> after entering the Table Code, the Guest picks a Plan this phone has opened, types its Plan Code or pastes its link.</li><li><b>Check:</b> Core compares every pick with the Menu as it is now.</li><li><b>Fill the Cart:</b> everyone's picks go into that phone's Cart, each marked with who picked it. The Guest then sends it like any other Round.</li></ol></div></div>
+<h3 style="margin-top:20px">What happens to picks when the Menu has changed</h3>
+<table class="stack"><thead><tr><th>Since it was picked</th><th>In the Cart</th></tr></thead><tbody>
+<tr><td>The price changed</td><td>Added at today's price, and the Guest is shown the old and new price</td></tr>
+<tr><td>It is Sold Out, or outside its Serving Hours</td><td>Added as a disabled line. It isn't sent or counted until it can be ordered again</td></tr>
+<tr><td>It was Hidden, or its Options changed</td><td>Left out, and the Guest is told why</td></tr></tbody></table>
+<div class="two" style="margin-top:24px"><div><h3>Limits</h3><p>A Plan works only at its own Restaurant. Choosing it doesn't use it up, so it can be chosen again.</p><p>Five wrong Plan Codes in a row make the phone wait 5 minutes. The link is too long to guess, so it has no such limit.</p><p>The worker deletes a Plan 30 days after its last change.</p></div>
+<div><h3>Where the code is</h3><p><code>Core/Planning/Plans.cs</code> starts, joins and changes a Plan. <code>PlanChoosing.cs</code> brings it to the Table. <code>DeleteExpiredPlans.cs</code> is the worker's job.</p><p>The API side is <code>Api/Modules/PlanEndpoints.cs</code>. The screens are in <code>web/guest/app/p</code> and <code>ChoosePlan.tsx</code>.</p></div></div>
+</div></section>
+
+<section class="band" id="data"><div class="in">
+<h2>Everything hangs off the Restaurant</h2>
+<div class="two"><div class="scroll"><div class="tree">Restaurant
+├─ Table             QR key, Table Code, visit
+│  ├─ JoinedPhone    a Guest's phone and Cart
+│  ├─ WaiterCall
+│  ├─ TableMessage
+│  └─ Order          one visit, and its Bill
+│     ├─ Round       one sending to Kitchen
+│     │  └─ RoundLine
+│     │     └─ RoundLineOption
+│     └─ Payment     cash or card
+├─ Category
+│  └─ MenuItem
+│     ├─ OptionGroup → Option
+│     ├─ MenuItemPhoto
+│     └─ MenuItemVideo
+├─ Plan              link key, Plan Code
+│  ├─ PlanPerson     a Guest and their picks
+│  └─ PlanOpening    a phone that opened it
+└─ StaffMember → StaffSession</div></div>
+<div><h3>Good to know</h3><p>There is no Bill table. A Bill is worked out from the Order's Rounds, and its number and details are kept on the Order.</p><p>A sent line keeps its own copy of the price, so later Menu edits never change an Order.</p><p>Money is stored in poisha: 100 poisha is 1 taka.</p><p>Restaurants, Areas and Khaidai Admin accounts aren't Restaurant-owned rows, because they are shared or belong to the platform.</p><p>The tree leaves out small helper tables, such as the Menu edit history and wrong-code counters.</p></div></div>
+</div></section>
+
+<section class="band sea" id="local"><div class="in">
+<h2>On this machine, it is five things running side by side</h2>
+<table class="stack"><thead><tr><th>What</th><th>Address</th><th>Start it with</th><th>If it isn't running</th></tr></thead><tbody>
+<tr><td>Postgres (Docker)</td><td><code>localhost:5432</code></td><td><code>docker compose up -d postgres</code></td><td>The API and worker can't work</td></tr>
+<tr><td>API</td><td><code>localhost:5080</code></td><td><code>dotnet run --project backend/src/Khaidai.Api --launch-profile http</code></td><td>Both apps have no data. It also creates the tables and demo Restaurant, so start it before the worker</td></tr>
+<tr><td>Worker</td><td>None</td><td><code>dotnet run --project backend/src/Khaidai.Worker</code></td><td>Ordering still works, but new photos and videos never appear and nothing late is raised</td></tr>
+<tr><td>Guest app</td><td><a href="http://localhost:3000/t/demo-7">localhost:3000/t/demo-7</a></td><td><code>cd web; npm run dev:guest</code></td><td>Guests can't open the Menu</td></tr>
+<tr><td>Staff app</td><td><a href="http://localhost:5173/kitchen">localhost:5173/kitchen</a></td><td><code>cd web; npm run dev:staff</code></td><td>Staff can't work</td></tr></tbody></table>
+<div class="two" style="margin-top:28px"><div><h3>Where things are kept</h3><p>Data is in Docker, in the Postgres container's <code>khaidai-pg</code> volume. Uploads are in the <code>.media</code> folder at the root of the project. ffmpeg runs in Docker too, so you don't install it.</p><p>Run <code>npm install</code> once in <code>web</code> first. Demo sign-ins are in <code>README.md</code>. A <code>.env.local</code> file can move the ports and database for a second checkout.</p></div>
+<div><h3>Not decided yet</h3><p>Hosting is still open. For now uploads go to a local folder, and the API serves them under <code>/media</code>. Both sit behind small interfaces (<code>IMediaStore</code> and <code>IMediaUrls</code>), so cloud storage and a CDN can replace them later.</p></div></div>
+<p style="margin-top:20px;color:var(--soft);font-size:14px">Written from the code on the develop branch, 17 December 2026. The decisions behind it are in <code>docs/adr</code>, and the words used are defined in <code>GLOSSARY.md</code>.</p>
+</div></section>
+</main>
+<script>
+{
+const $=s=>document.querySelector(s);
+// Components: [x, y, width, height, title, subtitle, what it does, what it leaves to others, code]
+const N={
+phone:[20,90,150,90,"Guest's phone","any browser","Shows the Menu, keeps the Guest's Cart, and sends Rounds. Nothing to install and no account.","All rules and prices","web/guest"],
+guest:[230,90,160,90,"Guest app","Next.js :3000","Builds Menu pages on the server, so they open fast on cheap phones and search engines can read them. Passes the phone's /api, /hubs and /media requests on to the API.","Database access, which only goes through the API","web/guest"],
+dev:[20,330,150,90,"Staff device","tablet, phone, PC","Runs the Staff app: the Kitchen tablet rings for new Rounds, the counter takes Payments, Managers edit the Menu.","All rules and permissions","web/staff"],
+staff:[230,330,160,90,"Staff app","React + Vite :5173","One app for Kitchen, Tables, Alerts, Orders, Menu, Team, Settings and the Khaidai Admin back office. It shows the screens a person's Roles allow.","The permission check that counts, which the API makes","web/staff"],
+api:[470,90,140,90,"Endpoints","HTTP /api","Receive every request, work out who is asking and for which Restaurant, call Core, and turn the result into an HTTP answer.","Business rules, which are in Core","backend/src/Khaidai.Api/Modules"],
+core:[660,90,130,90,"Core","the rules","Holds the business rules: who can order, what a Bill comes to, when a Table is free again. It is a library that runs inside both the API and the worker.","HTTP and screens","backend/src/Khaidai.Core"],
+hub:[470,330,140,90,"Live hub","SignalR /hubs","Keeps an open connection to live screens and tells them when to reload.","The data itself, which screens fetch over HTTP","Api/Modules/LiveHub.cs, LiveHints.cs"],
+relay:[660,330,130,90,"Alert relay","listens","Listens to a Postgres channel for alerts the worker raised, and passes them to the live hub.","Deciding what is late, which the worker does","Api/Modules/AlertRelay.cs"],
+worker:[470,505,320,90,"Worker","7 timed jobs (Hangfire) + Core","A separate process for slow or timed work: photo sizes, videos, late Rounds, idle Orders, Popular. It keeps heavy work away from the API.","Requests from the apps","backend/src/Khaidai.Worker"],
+db:[880,90,180,90,"Postgres","all data :5432","The only database. It also enforces Restaurant isolation, stores the worker's schedule, and carries alerts from the worker to the API.","Photo and video files","Core/Data"],
+media:[880,330,180,90,"Media store",".media folder","Keeps photo and video files, originals and finished sizes. The API serves them under /media.","Which sizes to make","Core/Media/MediaStore.cs"],
+ffmpeg:[880,505,180,90,"ffmpeg","in Docker, locally","Checks uploaded videos and makes the 360p, 480p and poster versions. Used only for Menu videos.","Photos, which SkiaSharp handles","Core/Media/Ffmpeg.cs"]};
+// Connections: [path, label, label x, label y, text anchor]
+const E={
+pg:["M170 135H224","opens",197,125],
+ds:["M170 375H224","opens",197,365],
+ga:["M390 115H464","/api",428,106],
+sa:["M390 345H410V150H464","/api",417,310,"start"],
+ac:["M610 135H654","calls",632,125],
+cd:["M790 115H874","SQL",838,106],
+ch:["M690 180V225H560V324","what happened",625,217],
+cm:["M770 180V265H970V324","files",918,257],
+hg:["M490 330V250H310V186","“reload”",360,242],
+hs:["M470 375H396","“reload”",420,397],
+rh:["M660 375H616","tells",637,365],
+dr:["M880 140H830V375H796","notify",800,320,"end"],
+wd:["M790 525H855V165H874","SQL",847,480,"end"],
+wm:["M790 550H868V395H874","files",876,470,"start"],
+wf:["M790 582H874","runs",830,574]};
+// Stories: [name, steps of [components, connections, text]]
+const S=[
+["Open the Menu",[
+["phone guest","pg","A Guest scans the QR code. The phone opens /t/ followed by the Table's key."],
+["guest api","ga","The Guest app's server asks the API for that Table's Menu."],
+["api core db","ac cd","The key decides the Restaurant. Core reads its Menu, leaving out Hidden Menu Items."],
+["guest phone","pg","The phone receives a finished page, so the Menu shows before any script runs."],
+["phone guest api core db","pg ga ac cd","To order, the Guest enters the Table Code. Core links this phone to the Table's current visit."],
+["hub guest phone","hg pg","The phone joins its Table's live group, so it sees what others at the Table pick."]]],
+["Make a Plan",[
+["phone guest api","pg ga","From home, a Guest opens the Restaurant's public Menu, taps “+ Plan” on a dish, and names the Plan."],
+["api core db","ac cd","Core saves the Plan with that first pick, a private link and a Plan Code."],
+["phone guest api core db","pg ga ac cd","The Guest shares the link. A friend opens it and joins with just a name."],
+["phone guest api core db","pg ga ac cd","Each friend picks dishes on their own phone. Core saves the picks and works out one Estimated Bill."],
+["core hub","ch","Core reports that the Plan changed."],
+["hub guest phone","hg pg","Every phone with the Plan open reloads it. No Staff screen hears anything."]]],
+["Use the Plan",[
+["phone guest api core db","pg ga ac cd","At the Table, the Guest enters the Table Code. Core lists the Plans this phone has opened for this Restaurant."],
+["phone guest api","pg ga","The Guest chooses one, or types a Plan Code or pastes a link."],
+["api core db","ac cd","Core finds the Plan and checks every pick against today's Menu, prices, Sold Out and Serving Hours."],
+["api guest phone","ga pg","Everyone's picks land in this phone's Cart, marked with who picked them. The phone shows what changed."],
+["phone guest api core db","pg ga ac cd","The Guest taps Send. From here it is a normal Round, and the Restaurant sees it for the first time."]]],
+["Send a Round",[
+["phone guest api","pg ga","The Guest taps Send. The phone makes the Round's id itself, so a retry can't order twice."],
+["api core","ac","Core checks that the phone is seated, the Menu Items can be ordered now, and the spam limits are met."],
+["core db","cd","In one transaction, Core locks the Table, opens an Order if there is none, and saves the Round with today's prices."],
+["core hub","ch","Once saved, Core reports that a Round arrived."],
+["hub staff dev","hs ds","Kitchen, Table Order and Manager screens are told to reload. The Kitchen tablet rings."],
+["hub guest phone","hg pg","Every phone at the Table reloads too, and the Round shows as waiting for the Kitchen."]]],
+["Kitchen Accepts",[
+["dev staff api","ds sa","Kitchen taps Accept and gives an ETA."],
+["api core","ac","The API checks the Staff session and its Kitchen permission. The session decides the Restaurant."],
+["core db","cd","Core records the step and the ETA."],
+["core hub","ch","Core reports that the Round changed."],
+["hub guest phone staff dev","hg hs pg ds","Phones at the Table show the countdown. Other Staff screens update, and any late-Round alert disappears."]]],
+["A Round is missed",[
+["worker db","wd","Every 15 seconds the worker looks for Rounds waiting longer than the Restaurant allows, 3 minutes by default."],
+["worker db","wd","It marks the Round as late and notifies a Postgres channel. The worker can't reach screens itself."],
+["db relay","dr","The alert relay, inside the API, is listening on that channel."],
+["relay hub","rh","It passes the news to the live hub."],
+["hub staff dev","hs ds","Manager screens reload and raise the Round. This works even if the Kitchen tablet is dead."]]],
+["Pay the Bill",[
+["dev staff api","ds sa","The Cashier records a cash or card Payment at the counter. Khaidai records it but doesn't charge cards."],
+["api core","ac","Core works out the Bill from the Order and refuses a Payment larger than what is owed."],
+["core db","cd","If it settles the Bill, one transaction takes the next Bill number, closes the Order, and gives the Table a new Table Code."],
+["core hub","ch","Core reports that the Order closed."],
+["hub guest phone staff dev","hg hs pg ds","The Table goes dark on Staff screens. Phones are unlinked from the Table but keep the paid Bill."]]],
+["Add a Menu video",[
+["dev staff","ds","A Manager picks a video. The browser trims it to 15 seconds if it is longer."],
+["staff api core ffmpeg","sa ac","The API receives it, and ffprobe confirms it is a real video and short enough."],
+["core media db","cm cd","Core stores the original file, and a row saying it still needs processing."],
+["worker db","wd","Within seconds, the worker finds that row."],
+["worker ffmpeg media","wf wm","ffmpeg makes the 360p and 480p versions and a poster frame, and the worker stores them."],
+["worker db","wd","The worker marks the video ready. Guests see it the next time they open the Menu."]]]];
+const C=[
+["Tenancy","Restaurants, their Tables, profile and settings, the finder, and Go live","RestaurantOnboarding, TableSetup, RestaurantOpening, RestaurantFinder"],
+["Menu","Categories, Menu Items, Options, photos, videos, Sold Out and Popular","MenuEditor, GuestMenu, SoldOutBoard, MenuPhotos, MenuVideos"],
+["Ordering","Joining a Table, Carts, Rounds, the Kitchen queue, Waiter Calls, Table Messages and alerts","TableJoining, RoundSender, KitchenQueue, RoundProgress, WaiterCalls"],
+["Billing","The Bill, Payments, Discounts, reopening a Bill and the Orders list","BillPayments, BillCorrections, BillRequests, OrdersList"],
+["Planning","Plans a group makes before they arrive, and choosing one at the Table","Plans, PlanChoosing, DeleteExpiredPlans"],
+["Staff","Staff accounts, PINs, Roles and sessions","StaffSignIn, StaffTeam, StaffPermissions"],
+["Admin","Khaidai Admin accounts and sign-in","AdminSignIn, AdminAccounts, Totp"],
+["Data","The database model, migrations and Restaurant isolation","KhaidaiDb, RestaurantScopeInterceptor"],
+["Sessions","Session tokens and lockout counting, shared by Staff and Khaidai Admin sign-in","ServerSession, Lockout"],
+["Media","Storing files, making their URLs, resizing images and running ffmpeg","IMediaStore, IMediaUrls, Images, Ffmpeg"]];
+const H=[
+["Kitchen","Kitchen screens","A Round arrives or changes, an Order moves or closes, something is marked Sold Out"],
+["Table Orders","Staff screens showing a Table's Order","Rounds, Payments and Bill corrections"],
+["Bill requests","Tables screens of Waiters, Cashiers and Managers","A Table asks for the Bill or calls a Waiter, an Order moves or closes, a Table Code changes"],
+["Alerts","Manager and Owner screens","Rounds and Waiter Calls change, or the worker raises something late or idle"],
+["Table","Phones seated at one Table, for this visit only","Carts, Rounds, the Bill, Waiter Calls, Table Messages, a phone being removed"],
+["Plan","Phones with one Plan open","Someone joins the Plan or changes their picks"]];
+
+const table=(sel,rows,code)=>{$(sel).tBodies[0].innerHTML=rows.map(r=>'<tr>'+r.map((c,i)=>`<td>${i===code?`<code>${c}</code>`:c}</td>`).join('')+'</tr>').join('')};
+table('#comp',Object.entries(N).filter(([k])=>k!=='phone'&&k!=='dev').map(([,n])=>[n[4],n[6],n[7],n[8]]),3);
+table('#mods',C,2);
+table('#hubs',H);
+document.querySelectorAll('.stack').forEach(t=>[...t.tBodies[0].rows].forEach(r=>[...r.cells].forEach((c,i)=>{if(i)c.dataset.l=t.tHead.rows[0].cells[i].textContent})));
+
+const mk=(id,c,size)=>`<marker id="${id}" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="${size}" markerHeight="${size}" orient="auto"><path d="M0 0 10 5 0 10z" fill="var(${c})"/></marker>`;
+$('#map').innerHTML=`<defs>${mk('a','--soft',6)}${mk('b','--route',3.5)}</defs>
+<rect class="proc" x="450" y="42" width="360" height="396" rx="8"/><text class="plab" x="462" y="68">API process :5080</text>
+<rect class="proc" x="450" y="470" width="360" height="140" rx="8"/><text class="plab" x="462" y="493">Worker process</text>`+
+Object.entries(E).map(([k,e])=>`<path class="edge" id="e-${k}" d="${e[0]}"/><text class="lab" x="${e[2]}" y="${e[3]}" text-anchor="${e[4]||'middle'}">${e[1]}</text>`).join('')+
+Object.entries(N).map(([k,[x,y,w,h,t,s]])=>`<g class="node" id="n-${k}" data-k="${k}" tabindex="0" role="button" aria-label="${t}: show what it does"><rect class="box" x="${x}" y="${y}" width="${w}" height="${h}" rx="6"/><text x="${x+w/2}" y="${y+41}">${t}</text><text class="s" x="${x+w/2}" y="${y+63}">${s}</text></g>`).join('');
+
+let story=3,step=0;
+const split=s=>s.split(' ').filter(Boolean);
+const light=(ns,es)=>{document.querySelectorAll('.on').forEach(x=>x.classList.remove('on'));ns.forEach(n=>$('#n-'+n).classList.add('on'));es.forEach(e=>$('#e-'+e).classList.add('on'))};
+function showStory(focus){
+ const [name,steps]=S[story];
+ document.querySelectorAll('#stories button').forEach((b,i)=>b.setAttribute('aria-pressed',i===story));
+ $('#panel').innerHTML=`<h3>${name}</h3><ol>${steps.map((s,i)=>`<li><button type="button" data-i="${i}" ${i===step?'aria-current="step"':''}>${i+1}. ${s[2]}</button></li>`).join('')}</ol><div class="row"><button type="button" id="prev" ${step?'':'disabled'}>Back</button><button type="button" id="next" ${step<steps.length-1?'':'disabled'}>Next step</button></div>`;
+ light(split(steps[step][0]),split(steps[step][1]));
+ if(focus){const b=$(focus);(b&&!b.disabled?b:$('#panel [aria-current]')).focus({preventScroll:true})}
+}
+function showNode(k){
+ const n=N[k];
+ document.querySelectorAll('#stories button').forEach(b=>b.setAttribute('aria-pressed',false));
+ $('#panel').innerHTML=`<h3>${n[4]}</h3><p>${n[6]}</p><p><b>Leaves to others:</b> ${n[7]}.</p><p><b>Code:</b> <code>${n[8]}</code></p><button type="button" id="back">Back to the story</button>`;
+ light([k],[]);
+}
+$('#stories').innerHTML=S.map((s,i)=>`<button type="button" data-s="${i}">${s[0]}</button>`).join('');
+$('#stories').onclick=e=>{const b=e.target.closest('button');if(b){story=+b.dataset.s;step=0;showStory()}};
+$('#panel').onclick=e=>{
+ const b=e.target.closest('button');
+ if(!b)return;
+ if(b.id==='back')return showStory('#next');
+ if(b.id==='prev')step--;else if(b.id==='next')step++;else step=+b.dataset.i;
+ showStory(b.id?'#'+b.id:'#panel [aria-current]');
+};
+$('#map').onclick=e=>{const g=e.target.closest('.node');if(g)showNode(g.dataset.k)};
+$('#map').onkeydown=e=>{const g=e.target.closest('.node');if(g&&(e.key==='Enter'||e.key===' ')){e.preventDefault();showNode(g.dataset.k)}};
+showStory();
+}
+</script>
+</body>
+</html>
